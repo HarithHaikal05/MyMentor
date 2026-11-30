@@ -31,12 +31,20 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    # Default Django applications
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+
+    # MyMentor applications
+    'accounts',
+    'scheduling',
+    'consultation',
+    'sentiment',
+    'notifications',
 ]
 
 MIDDLEWARE = [
