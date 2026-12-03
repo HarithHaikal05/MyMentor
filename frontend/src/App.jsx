@@ -1,5 +1,6 @@
-import SchedulingPreview from './pages/scheduling/SchedulingPreview';
+import './styles/scheduling.css';
+import StudentScheduling from './pages/scheduling/StudentScheduling';
 
 export default function App() {
-  return <SchedulingPreview />;
+  return <StudentScheduling />;
 }

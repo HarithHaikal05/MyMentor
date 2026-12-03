@@ -8,6 +8,7 @@ export default function SchedulingLayout({
   title,
   description,
   navigation = [],
+  headerAction,
   children,
 }) {
   const portalName =
@@ -76,15 +77,25 @@ export default function SchedulingLayout({
 
       <main className="mm-container mm-main">
         <div className="mm-page-heading">
-          <p className="mm-breadcrumb">
+        <p className="mm-breadcrumb">
             {portalName} / {activePage}
-          </p>
+        </p>
 
-          <h1>{title}</h1>
+        <div className="mm-heading-row">
+            <div>
+            <h1>{title}</h1>
 
-          <p className="mm-description">
-            {description}
-          </p>
+            <p className="mm-description">
+                {description}
+            </p>
+            </div>
+
+            {headerAction && (
+            <div className="mm-heading-action">
+                {headerAction}
+            </div>
+            )}
+        </div>
         </div>
 
         {children}

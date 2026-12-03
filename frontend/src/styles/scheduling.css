@@ -537,3 +537,146 @@ textarea.mm-input {
     padding: 18px;
   }
 }
+
+@media (max-width: 768px) {
+  .mm-heading-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mm-heading-action {
+    margin-right: 0;
+  }
+
+  .mm-table-heading {
+    flex-wrap: wrap;
+    padding: 18px;
+  }
+
+  .mm-filter {
+    width: 100%;
+  }
+}
+
+/* Phase 9 - Student appointments layout fixes */
+
+.mm-heading-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+}
+
+.mm-heading-action {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.mm-card.mm-table-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.mm-table-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 66px;
+  padding: 18px 24px;
+}
+
+.mm-table-heading h2 {
+  margin: 0;
+}
+
+.mm-input.mm-filter {
+  width: 170px;
+  min-height: 35px;
+  height: 35px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.mm-appointment-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mm-appointment-table th,
+.mm-appointment-table td {
+  padding: 16px 24px;
+  text-align: left;
+}
+
+.mm-appointment-table th:first-child {
+  width: 38%;
+}
+
+.mm-appointment-table th:nth-child(2) {
+  width: 17%;
+}
+
+.mm-appointment-table th:nth-child(3) {
+  width: 19%;
+}
+
+.mm-appointment-table td strong {
+  font-weight: 500;
+}
+
+.mm-table-time {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+button.mm-text-button,
+a.mm-text-button {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #592881;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button.mm-text-button:hover,
+a.mm-text-button:hover {
+  text-decoration: underline;
+}
+
+button.mm-text-danger {
+  color: #b42318;
+}
+
+.mm-appointment-table .mm-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .mm-heading-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mm-heading-action {
+    margin-left: 0;
+  }
+
+  .mm-table-heading {
+    flex-wrap: wrap;
+  }
+
+  .mm-input.mm-filter {
+    width: 100%;
+  }
+}

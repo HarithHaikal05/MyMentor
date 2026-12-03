@@ -1,3 +1,4 @@
+
 import StatusBadge from './StatusBadge';
 import { formatTime } from './TimeSlot';
 
@@ -28,20 +29,18 @@ export default function AppointmentTable({
 
   return (
     <div className="mm-table-wrapper">
-      <table className="mm-table">
+      <table className="mm-table mm-appointment-table">
         <thead>
           <tr>
-            <th>Date and time</th>
+            <th>Consultation</th>
 
-            <th>
-              {role === 'lecturer'
-                ? 'Student'
-                : 'Academic advisor'}
-            </th>
+            {role === 'lecturer' && (
+              <th>Student</th>
+            )}
 
-            <th>Topic</th>
+            <th>Date</th>
             <th>Status</th>
-            <th>Actions</th>
+            <th>Action</th>
           </tr>
         </thead>
 
@@ -50,35 +49,35 @@ export default function AppointmentTable({
             const slot =
               appointment.slot_details || {};
 
-            const startDateTime = new Date(
+            const start = new Date(
               `${slot.date}T${slot.start_time}+08:00`
             );
 
             const canCancel =
               appointment.status === 'scheduled' &&
-              startDateTime > new Date();
+              start > new Date();
 
             return (
               <tr key={appointment.id}>
                 <td>
                   <strong>
-                    {formatDate(slot.date)}
+                    {appointment.purpose}
                   </strong>
-
-                  <p className="mm-muted">
-                    {formatTime(slot.start_time)}
-                    {' – '}
-                    {formatTime(slot.end_time)}
-                  </p>
                 </td>
+
+                {role === 'lecturer' && (
+                  <td>
+                    {appointment.student_name}
+                  </td>
+                )}
 
                 <td>
-                  {role === 'lecturer'
-                    ? appointment.student_name
-                    : appointment.lecturer_name}
-                </td>
+                  {formatDate(slot.date)}
 
-                <td>{appointment.purpose}</td>
+                  <p className="mm-muted mm-table-time">
+                    {formatTime(slot.start_time)}
+                  </p>
+                </td>
 
                 <td>
                   <StatusBadge
@@ -91,19 +90,19 @@ export default function AppointmentTable({
                     {onView && (
                       <button
                         type="button"
-                        className="mm-button mm-button-secondary"
+                        className="mm-text-button"
                         onClick={() =>
                           onView(appointment)
                         }
                       >
-                        View
+                        View appointment
                       </button>
                     )}
 
                     {canCancel && onCancel && (
                       <button
                         type="button"
-                        className="mm-button mm-button-secondary"
+                        className="mm-text-button mm-text-danger"
                         onClick={() =>
                           onCancel(appointment)
                         }
