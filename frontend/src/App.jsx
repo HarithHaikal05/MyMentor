@@ -7,6 +7,8 @@ import SchedulingLogin from './pages/scheduling/SchedulingLogin';
 
 import LecturerScheduling from './pages/scheduling/LecturerScheduling';
 
+import StudentScheduling from './pages/scheduling/StudentScheduling';
+
 import {
   getCurrentUser,
   logoutUser,
@@ -213,20 +215,10 @@ export default function App() {
 
       {user.role === 'student' && (
 
-        <div className="mm-page-state">
-
-          <h2>Student portal</h2>
-
-          <p>
-            Welcome, {user.name}.
-          </p>
-
-          <p>
-            Student scheduling integration
-            will be available in Phase 11F.
-          </p>
-
-        </div>
+        <StudentScheduling
+          key={user.id}
+          user={user}
+        />
 
       )}
 

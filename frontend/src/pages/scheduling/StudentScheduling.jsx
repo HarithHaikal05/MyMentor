@@ -1,15 +1,24 @@
 
-import { useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 
 import BookAppointment from './BookAppointment';
 import MyAppointments from './MyAppointments';
 
 import {
-  demoStudent,
-  demoAdvisor,
-  demoSlots,
-  demoAppointments,
-} from './demoData';
+  getAvailabilitySlots,
+  getAppointments,
+  bookAppointment,
+  cancelAppointment,
+} from '../../services/schedulingApi';
+
+
+// =====================================
+// NAVIGATION
+// =====================================
 
 function getCurrentPage() {
   return window.location.hash === '#book'
@@ -17,13 +26,27 @@ function getCurrentPage() {
     : 'appointments';
 }
 
-export default function StudentScheduling() {
+
+export default function StudentScheduling({
+  user,
+}) {
+
   const [page, setPage] = useState(getCurrentPage);
 
+  const [slots, setSlots] = useState([]);
+
   const [appointments, setAppointments] =
-    useState(demoAppointments);
+    useState([]);
+
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] = useState('');
 
   const [message, setMessage] = useState('');
+
+
+  const advisor = user.assigned_advisor;
+
 
   const navigation = [
     {
@@ -32,7 +55,9 @@ export default function StudentScheduling() {
     },
   ];
 
+
   useEffect(() => {
+
     function handleHashChange() {
       setPage(getCurrentPage());
     }
@@ -48,143 +73,250 @@ export default function StudentScheduling() {
         handleHashChange
       );
     };
+
   }, []);
 
-  async function handleBook(data) {
-    const slot = demoSlots.find(
-      (item) => item.id === Number(data.slot)
-    );
 
-    if (!slot || !slot.is_active) {
-      throw new Error('Invalid availability slot.');
-    }
+  // =====================================
+  // RETRIEVE DATABASE RECORDS
+  // =====================================
 
-    const start = new Date(
-      `${slot.date}T${slot.start_time}+08:00`
-    );
+  const loadData = useCallback(async () => {
 
-    if (start <= new Date()) {
-      throw new Error(
-        'This time slot is no longer available.'
-      );
-    }
-
-    const alreadyBooked = appointments.some(
-      (appointment) =>
-        Number(appointment.slot) === slot.id &&
-        appointment.status !== 'cancelled'
-    );
-
-    if (alreadyBooked) {
-      throw new Error(
-        'This time slot has already been booked.'
-      );
-    }
-
-    const newAppointment = {
-      id: Math.max(
-        0,
-        ...appointments.map((item) => item.id)
-      ) + 1,
-
-      student_name: demoStudent.name,
-      lecturer_name: demoAdvisor.name,
-
-      purpose: data.purpose,
-      meeting_format: data.meeting_format,
-
-      status: 'scheduled',
-      cancellation_reason: '',
-
-      slot: slot.id,
-      slot_details: slot,
-
-      created_at: new Date().toISOString(),
-    };
-
-    setAppointments((previous) => [
-      newAppointment,
-      ...previous,
+    const [
+      slotRecords,
+      appointmentRecords,
+    ] = await Promise.all([
+      getAvailabilitySlots(),
+      getAppointments(),
     ]);
 
-    setMessage('Appointment booked successfully (demo).');
+    setSlots(slotRecords);
 
-    window.location.hash = '#appointments';
-    setPage('appointments');
+    setAppointments(appointmentRecords);
+
+  }, []);
+
+
+  const initialize = useCallback(async () => {
+
+    setLoading(true);
+    setError('');
+
+    try {
+
+      await loadData();
+
+    } catch (err) {
+
+      setError(
+        err.message ||
+        'Unable to retrieve scheduling records.'
+      );
+
+    } finally {
+
+      setLoading(false);
+
+    }
+
+  }, [loadData]);
+
+
+  useEffect(() => {
+
+    initialize();
+
+  }, [initialize]);
+
+
+  // =====================================
+  // REFRESH AFTER DATABASE CHANGES
+  // =====================================
+
+  async function refreshAfterWrite() {
+
+    try {
+
+      await loadData();
+
+    } catch {
+
+      setError(
+        'Your changes were saved, but the records ' +
+        'could not be refreshed. Please reload the page.'
+      );
+
+    }
+
   }
 
-  async function handleCancel(appointmentId, reason) {
-    if (!reason.trim()) {
-      throw new Error(
-        'A cancellation reason is required.'
-      );
-    }
 
-    const appointment = appointments.find(
-      (item) => item.id === appointmentId
+  // =====================================
+  // BOOK APPOINTMENT
+  // =====================================
+
+  async function handleBook(data) {
+
+    setMessage('');
+    setError('');
+
+    const appointment = await bookAppointment({
+      slot: data.slot,
+      purpose: data.purpose,
+    });
+
+    setMessage(
+      'Appointment booked successfully.'
     );
 
-    if (!appointment) {
-      throw new Error('Appointment not found.');
-    }
+    await refreshAfterWrite();
 
-    if (appointment.status !== 'scheduled') {
-      throw new Error(
-        'Only scheduled appointments can be cancelled.'
-      );
-    }
+    window.location.hash = '#appointments';
 
-    const slot = appointment.slot_details;
+    setPage('appointments');
 
-    const start = new Date(
-      `${slot.date}T${slot.start_time}+08:00`
-    );
+    return appointment;
 
-    if (start <= new Date()) {
-      throw new Error(
-        'This appointment has already started.'
-      );
-    }
+  }
 
-    setAppointments((previous) =>
-      previous.map((item) =>
-        item.id === appointmentId
-          ? {
-              ...item,
-              status: 'cancelled',
-              cancellation_reason: reason.trim(),
-              cancelled_by: demoStudent.id,
-              cancelled_at: new Date().toISOString(),
-            }
-          : item
-      )
+
+  // =====================================
+  // CANCEL APPOINTMENT
+  // =====================================
+
+  async function handleCancel(
+    appointmentId,
+    reason
+  ) {
+
+    setMessage('');
+    setError('');
+
+    const appointment = await cancelAppointment(
+      appointmentId,
+      reason
     );
 
     setMessage(
-      'Appointment cancelled successfully (demo).'
+      'Appointment cancelled successfully.'
     );
+
+    await refreshAfterWrite();
+
+    return appointment;
+
   }
 
+
+  // =====================================
+  // LOADING STATE
+  // =====================================
+
+  if (loading) {
+
+    return (
+      <div className="mm-page-state">
+
+        <div className="mm-spinner" />
+
+        <p>Loading scheduling records...</p>
+
+      </div>
+    );
+
+  }
+
+
+  // =====================================
+  // ERROR STATE
+  // =====================================
+
+  if (error) {
+
+    return (
+      <div className="mm-page-state">
+
+        <h2>Unable to load records</h2>
+
+        <p className="mm-error">
+          {error}
+        </p>
+
+        <button
+          type="button"
+          className="mm-button"
+          onClick={initialize}
+        >
+          Try again
+        </button>
+
+      </div>
+    );
+
+  }
+
+
+  // =====================================
+  // BOOK APPOINTMENT PAGE
+  // =====================================
+
   if (page === 'book') {
+
+    if (!advisor) {
+
+      return (
+        <div className="mm-page-state">
+
+          <h2>No academic advisor assigned</h2>
+
+          <p>
+            Please contact your administrator
+            to request an academic advisor.
+          </p>
+
+          <button
+            type="button"
+            className="mm-button"
+            onClick={() => {
+              window.location.hash =
+                '#appointments';
+            }}
+          >
+            Back to appointments
+          </button>
+
+        </div>
+      );
+
+    }
+
     return (
       <BookAppointment
-        student={demoStudent}
-        advisor={demoAdvisor}
-        slots={demoSlots}
+        student={user}
+        advisor={advisor}
+        slots={slots}
         appointments={appointments}
         navigation={navigation}
         onBook={handleBook}
       />
     );
+
   }
+
+
+  // =====================================
+  // MY APPOINTMENTS PAGE
+  // =====================================
 
   return (
     <MyAppointments
-      student={demoStudent}
+      student={user}
       appointments={appointments}
       navigation={navigation}
       onCancel={handleCancel}
       message={message}
     />
   );
+
 }
