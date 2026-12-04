@@ -7,20 +7,37 @@ from .views import (
     AppointmentViewSet,
 )
 
+from .session_views import (
+    csrf_token,
+    login_user,
+    current_user,
+    logout_user,
+)
+
+
 router = DefaultRouter()
 
 router.register(
-    r'slots',
+    'slots',
     AvailabilitySlotViewSet,
     basename='availability-slot'
 )
 
 router.register(
-    r'appointments',
+    'appointments',
     AppointmentViewSet,
     basename='appointment'
 )
 
+
 urlpatterns = [
+
+    # Temporary scheduling authentication
+    path('auth/csrf/', csrf_token),
+    path('auth/login/', login_user),
+    path('auth/me/', current_user),
+    path('auth/logout/', logout_user),
+
+    # Scheduling API endpoints
     path('', include(router.urls)),
 ]
