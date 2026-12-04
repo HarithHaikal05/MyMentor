@@ -790,3 +790,131 @@ button.mm-text-danger {
     width: 100%;
   }
 }
+
+/* =====================================
+   PHASE 11E - AUTHENTICATION
+   ===================================== */
+
+.mm-login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f8f4fa;
+}
+
+.mm-login-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 40px;
+  background: #ffffff;
+  border: 1px solid #e3dce8;
+  border-radius: 16px;
+  box-sizing: border-box;
+  box-shadow: 0 8px 30px rgba(50, 22, 77, 0.05);
+}
+
+.mm-login-brand {
+  text-align: center;
+  font-size: 28px;
+  font-weight: 800;
+  color: #592881;
+  margin-bottom: 28px;
+}
+
+.mm-login-heading {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.mm-login-heading h1 {
+  font-size: 28px;
+  color: #32164d;
+  margin: 0 0 8px;
+}
+
+.mm-login-heading p {
+  color: #62596b;
+  font-size: 14px;
+  margin: 0;
+}
+
+.mm-login-button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.mm-login-footer {
+  text-align: center;
+  font-size: 12px;
+  color: #62596b;
+  margin: 24px 0 0;
+}
+
+
+/* Temporary authenticated session bar */
+
+.mm-session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+  padding: 10px 5%;
+  background: #f1e8fa;
+  border-bottom: 1px solid #e3dce8;
+  color: #592881;
+  font-size: 13px;
+}
+
+.mm-session-error {
+  padding: 12px 24px;
+  background: #fce8e6;
+  color: #a12622;
+  margin: 0;
+}
+
+
+/* Loading and error states */
+
+.mm-page-state {
+  min-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  color: #62596b;
+}
+
+.mm-page-state h2 {
+  color: #32164d;
+}
+
+.mm-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #e8dff0;
+  border-top-color: #592881;
+  border-radius: 50%;
+  animation: mm-spin 0.8s linear infinite;
+}
+
+@keyframes mm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 480px) {
+  .mm-login-card {
+    padding: 24px;
+  }
+
+  .mm-session-bar {
+    justify-content: space-between;
+    gap: 10px;
+  }
+}

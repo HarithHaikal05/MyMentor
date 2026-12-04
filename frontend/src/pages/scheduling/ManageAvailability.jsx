@@ -84,8 +84,8 @@ export default function ManageAvailability({
 
     setMessage(
       data.id
-        ? 'Time slot updated successfully (demo).'
-        : 'Time slot added successfully (demo).'
+        ? 'Time slot updated successfully.'
+        : 'Time slot added successfully.'
     );
   }
 
@@ -102,7 +102,7 @@ export default function ManageAvailability({
     try {
       await onRemove(slot.id);
       setMessage(
-        'Time slot removed successfully (demo).'
+        'Time slot removed successfully.'
       );
     } catch (err) {
       setError(err.message);
@@ -173,7 +173,9 @@ export default function ManageAvailability({
             <tbody>
               {filteredSlots.map((slot) => {
                 const booking = getBooking(slot.id);
-
+                const booked = Boolean(
+                  slot.is_booked || booking
+                );
                 const hasEnded = new Date(
                   `${slot.date}T${slot.end_time}+08:00`
                 ) <= new Date();
@@ -203,14 +205,14 @@ export default function ManageAvailability({
                     <td>
                       <span
                         className={`mm-status ${
-                          booking
+                          booked
                             ? 'mm-status-booked'
                             : hasEnded || hasStarted
                             ? 'mm-status-expired'
                             : 'mm-status-available'
                         }`}
                       >
-                        {booking
+                        {booked
                           ? 'Booked'
                           : hasEnded || hasStarted
                           ? 'Unavailable'
@@ -220,13 +222,16 @@ export default function ManageAvailability({
 
                     <td>
                       <div className="mm-actions">
-                        {booking ? (
+                        {booked ? (
                           <button
                             type="button"
                             className="mm-text-button"
-                            onClick={() =>
-                              onViewBooking(booking.id)
-                            }
+                            disabled={!booking}
+                            onClick={() => {
+                              if (booking) {
+                                onViewBooking(booking.id);
+                              }
+                            }}
                           >
                             View booking
                           </button>

@@ -1,33 +1,57 @@
 
-import { useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 
 import ManageAvailability from './ManageAvailability';
 import ManageAppointments from './ManageAppointments';
 
 import {
-  demoLecturer,
-  lecturerSlots,
-  lecturerAppointments,
-} from './lecturerDemoData';
+  getAvailabilitySlots,
+  getAppointments,
+  createAvailability,
+  updateAvailability,
+  removeAvailability,
+  cancelAppointment,
+} from '../../services/schedulingApi';
+
 
 function getCurrentPage() {
-  return window.location.hash === '#lecturer-appointments'
+  return window.location.hash ===
+    '#lecturer-appointments'
     ? 'appointments'
     : 'availability';
 }
 
-export default function LecturerScheduling() {
+
+export default function LecturerScheduling({
+  user,
+}) {
+
   const [page, setPage] = useState(getCurrentPage);
 
-  const [slots, setSlots] = useState(lecturerSlots);
+  const [slots, setSlots] = useState([]);
 
   const [appointments, setAppointments] =
-    useState(lecturerAppointments);
+    useState([]);
 
-  const [selectedBookingId, setSelectedBookingId] =
-    useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] = useState('');
 
   const [message, setMessage] = useState('');
+
+  const [
+    selectedBookingId,
+    setSelectedBookingId,
+  ] = useState(null);
+
+
+  // =====================================
+  // NAVIGATION
+  // =====================================
 
   const navigation = [
     {
@@ -40,7 +64,9 @@ export default function LecturerScheduling() {
     },
   ];
 
+
   useEffect(() => {
+
     function handleHashChange() {
       setPage(getCurrentPage());
     }
@@ -56,195 +82,261 @@ export default function LecturerScheduling() {
         handleHashChange
       );
     };
+
   }, []);
 
-  function isBooked(slotId) {
-    return appointments.some(
-      (appointment) =>
-        Number(appointment.slot) === Number(slotId) &&
-        appointment.status !== 'cancelled'
-    );
+
+  // =====================================
+  // LOAD DATABASE RECORDS
+  // =====================================
+
+  const loadData = useCallback(async () => {
+
+    const [
+      slotRecords,
+      appointmentRecords,
+    ] = await Promise.all([
+      getAvailabilitySlots(),
+      getAppointments(),
+    ]);
+
+    setSlots(slotRecords);
+
+    setAppointments(appointmentRecords);
+
+  }, []);
+
+
+  const initialize = useCallback(async () => {
+
+    setLoading(true);
+    setError('');
+
+    try {
+
+      await loadData();
+
+    } catch (err) {
+
+      setError(
+        err.message ||
+        'Unable to retrieve scheduling records.'
+      );
+
+    } finally {
+
+      setLoading(false);
+
+    }
+
+  }, [loadData]);
+
+
+  useEffect(() => {
+
+    initialize();
+
+  }, [initialize]);
+
+
+  // =====================================
+  // REFRESH AFTER SUCCESSFUL WRITE
+  // =====================================
+
+  async function refreshAfterWrite() {
+
+    setError('');
+
+    try {
+
+      await loadData();
+
+    } catch (err) {
+
+      setError(
+        'The change was saved, but records could not ' +
+        'be refreshed. Please reload the page.'
+      );
+
+    }
+
   }
+
+
+  // =====================================
+  // CREATE / UPDATE AVAILABILITY
+  // =====================================
 
   async function handleSaveAvailability(data) {
-    if (data.end_time <= data.start_time) {
-      throw new Error(
-        'End time must be after start time.'
-      );
-    }
 
-    const start = new Date(
-      `${data.date}T${data.start_time}+08:00`
-    );
-
-    if (start <= new Date()) {
-      throw new Error(
-        'Availability must be in the future.'
-      );
-    }
+    setMessage('');
+    setError('');
 
     if (data.id) {
-      const existingSlot = slots.find(
-        (slot) =>
-          slot.id === data.id && slot.is_active
+
+      await updateAvailability(
+        data.id,
+        data
       );
 
-      if (!existingSlot) {
-        throw new Error('Time slot not found.');
-      }
-
-      const hasHistory = appointments.some(
-        (appointment) =>
-          Number(appointment.slot) === Number(data.id)
+      setMessage(
+        'Time slot updated successfully.'
       );
 
-      if (hasHistory) {
-        throw new Error(
-          'A slot with appointment history cannot be modified.'
-        );
-      }
+    } else {
+
+      await createAvailability(data);
+
+      setMessage(
+        'Time slot added successfully.'
+      );
+
     }
 
-    const overlappingSlot = slots.some(
-      (slot) =>
-        slot.is_active &&
-        slot.id !== data.id &&
-        slot.date === data.date &&
-        slot.start_time < data.end_time &&
-        slot.end_time > data.start_time
-    );
+    await refreshAfterWrite();
 
-    if (overlappingSlot) {
-      throw new Error(
-        'This time overlaps with an existing availability slot.'
-      );
-    }
-
-    if (data.id) {
-      setSlots((previous) =>
-        previous.map((slot) =>
-          slot.id === data.id
-            ? { ...slot, ...data }
-            : slot
-        )
-      );
-
-      return;
-    }
-
-    const newSlot = {
-      ...data,
-
-      id: Math.max(
-        0,
-        ...slots.map((slot) => slot.id),
-        ...appointments.map(
-          (appointment) => Number(appointment.slot)
-        )
-      ) + 1,
-
-      lecturer: demoLecturer.id,
-      is_active: true,
-      created_at: new Date().toISOString(),
-    };
-
-    setSlots((previous) => [
-      ...previous,
-      newSlot,
-    ]);
   }
+
+
+  // =====================================
+  // REMOVE AVAILABILITY
+  // =====================================
 
   async function handleRemoveAvailability(slotId) {
-    if (isBooked(slotId)) {
-      throw new Error(
-        'A booked availability slot cannot be removed.'
-      );
-    }
 
-    setSlots((previous) =>
-      previous.map((slot) =>
-        slot.id === slotId
-          ? { ...slot, is_active: false }
-          : slot
-      )
+    setMessage('');
+    setError('');
+
+    await removeAvailability(slotId);
+
+    setMessage(
+      'Time slot removed successfully.'
     );
+
+    await refreshAfterWrite();
+
   }
 
-  async function handleCancel(appointmentId, reason) {
-    if (!reason.trim()) {
-      throw new Error(
-        'A cancellation reason is required.'
-      );
-    }
 
-    const appointment = appointments.find(
-      (item) => item.id === appointmentId
-    );
+  // =====================================
+  // CANCEL APPOINTMENT
+  // =====================================
 
-    if (!appointment) {
-      throw new Error('Appointment not found.');
-    }
+  async function handleCancel(
+    appointmentId,
+    reason
+  ) {
 
-    if (appointment.status !== 'scheduled') {
-      throw new Error(
-        'Only scheduled appointments can be cancelled.'
-      );
-    }
+    setMessage('');
+    setError('');
 
-    const slot = appointment.slot_details;
-
-    const start = new Date(
-      `${slot.date}T${slot.start_time}+08:00`
-    );
-
-    if (start <= new Date()) {
-      throw new Error(
-        'This appointment has already started.'
-      );
-    }
-
-    setAppointments((previous) =>
-      previous.map((item) =>
-        item.id === appointmentId
-          ? {
-              ...item,
-              status: 'cancelled',
-              cancellation_reason: reason.trim(),
-              cancelled_by: demoLecturer.id,
-              cancelled_at: new Date().toISOString(),
-            }
-          : item
-      )
+    await cancelAppointment(
+      appointmentId,
+      reason
     );
 
     setMessage(
-      'Appointment cancelled successfully (demo).'
+      'Appointment cancelled successfully.'
     );
+
+    await refreshAfterWrite();
+
   }
+
+
+  // =====================================
+  // VIEW BOOKING
+  // =====================================
 
   function handleViewBooking(appointmentId) {
+
     setSelectedBookingId(appointmentId);
 
-    window.location.hash = '#lecturer-appointments';
+    window.location.hash =
+      '#lecturer-appointments';
+
     setPage('appointments');
+
   }
 
+
+  // =====================================
+  // LOADING STATE
+  // =====================================
+
+  if (loading) {
+
+    return (
+      <div className="mm-page-state">
+
+        <div className="mm-spinner" />
+
+        <p>Loading scheduling records...</p>
+
+      </div>
+    );
+
+  }
+
+
+  // =====================================
+  // ERROR STATE
+  // =====================================
+
+  if (error) {
+
+    return (
+      <div className="mm-page-state">
+
+        <h2>Unable to load records</h2>
+
+        <p className="mm-error">
+          {error}
+        </p>
+
+        <button
+          type="button"
+          className="mm-button"
+          onClick={initialize}
+        >
+          Try again
+        </button>
+
+      </div>
+    );
+
+  }
+
+
+  // =====================================
+  // LECTURER APPOINTMENTS
+  // =====================================
+
   if (page === 'appointments') {
+
     return (
       <ManageAppointments
-        lecturer={demoLecturer}
+        lecturer={user}
         appointments={appointments}
         navigation={navigation}
         onCancel={handleCancel}
-        initialAppointmentId={selectedBookingId}
+        initialAppointmentId={
+          selectedBookingId
+        }
         message={message}
       />
     );
+
   }
+
+
+  // =====================================
+  // LECTURER AVAILABILITY
+  // =====================================
 
   return (
     <ManageAvailability
-      lecturer={demoLecturer}
+      lecturer={user}
       slots={slots}
       appointments={appointments}
       navigation={navigation}
@@ -253,4 +345,5 @@ export default function LecturerScheduling() {
       onViewBooking={handleViewBooking}
     />
   );
+
 }
