@@ -108,7 +108,9 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
         return queryset.none()
 
     # Create availability.
+
     def create(self, request, *args, **kwargs):
+
         serializer = self.get_serializer(
             data=request.data
         )
@@ -121,13 +123,18 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
             lecturer=request.user,
             date=data['date'],
             start_time=data['start_time'],
-            end_time=data['end_time']
+            end_time=data['end_time'],
+            meeting_format=data.get(
+                'meeting_format',
+                AvailabilitySlot.MeetingFormat.ONLINE
+            )
         )
 
         return Response(
             self.get_serializer(slot).data,
             status=status.HTTP_201_CREATED
         )
+
 
     # Update availability.
     def partial_update(self, request, *args, **kwargs):

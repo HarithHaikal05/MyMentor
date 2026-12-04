@@ -3,7 +3,9 @@ from rest_framework import serializers
 from .models import AvailabilitySlot, Appointment
 
 
+
 class AvailabilitySlotSerializer(serializers.ModelSerializer):
+
     lecturer_name = serializers.StringRelatedField(
         source='lecturer',
         read_only=True
@@ -13,6 +15,7 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AvailabilitySlot
+
         fields = [
             'id',
             'lecturer',
@@ -20,15 +23,17 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
             'date',
             'start_time',
             'end_time',
+            'meeting_format',
             'is_active',
             'is_booked',
-            'created_at',
+            'created_at'
         ]
 
         read_only_fields = [
             'id',
             'lecturer',
-            'created_at',
+            'is_active',
+            'created_at'
         ]
 
     def get_is_booked(self, obj):
@@ -37,6 +42,7 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
         ).exists()
 
     def validate(self, data):
+
         start_time = data.get(
             'start_time',
             getattr(self.instance, 'start_time', None)
@@ -50,13 +56,16 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
         if start_time and end_time:
             if end_time <= start_time:
                 raise serializers.ValidationError({
-                    'end_time': 'End time must be after start time.'
+                    'end_time':
+                        'End time must be after start time.'
                 })
 
         return data
 
 
+
 class AppointmentSerializer(serializers.ModelSerializer):
+
     student_name = serializers.StringRelatedField(
         source='student',
         read_only=True
@@ -72,6 +81,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    meeting_format = serializers.CharField(
+        source='slot.meeting_format',
+        read_only=True
+    )
+
     class Meta:
         model = Appointment
 
@@ -83,25 +97,27 @@ class AppointmentSerializer(serializers.ModelSerializer):
             'slot',
             'slot_details',
             'purpose',
+            'meeting_format',
             'status',
             'cancellation_reason',
             'cancelled_by',
             'cancelled_at',
             'completed_at',
             'created_at',
-            'updated_at',
+            'updated_at'
         ]
 
         read_only_fields = [
             'id',
             'student',
+            'meeting_format',
             'status',
             'cancellation_reason',
             'cancelled_by',
             'cancelled_at',
             'completed_at',
             'created_at',
-            'updated_at',
+            'updated_at'
         ]
 
 

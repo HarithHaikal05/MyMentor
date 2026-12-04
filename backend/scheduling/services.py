@@ -71,18 +71,25 @@ def is_slot_booked(slot):
 # CREATE AVAILABILITY
 # ==========================================
 
+
 @transaction.atomic
 def create_availability(
     lecturer,
     date,
     start_time,
-    end_time
+    end_time,
+    meeting_format=AvailabilitySlot.MeetingFormat.ONLINE
 ):
+
     get_user_model().objects.select_for_update().get(
         pk=lecturer.pk
     )
 
-    validate_slot_time(date, start_time, end_time)
+    validate_slot_time(
+        date,
+        start_time,
+        end_time
+    )
 
     check_slot_overlap(
         lecturer,
@@ -91,11 +98,17 @@ def create_availability(
         end_time
     )
 
+    if meeting_format not in AvailabilitySlot.MeetingFormat.values:
+        raise ValidationError(
+            "Invalid meeting format."
+        )
+
     return AvailabilitySlot.objects.create(
         lecturer=lecturer,
         date=date,
         start_time=start_time,
         end_time=end_time,
+        meeting_format=meeting_format,
         is_active=True
     )
 
@@ -104,8 +117,10 @@ def create_availability(
 # UPDATE AVAILABILITY
 # ==========================================
 
+
 @transaction.atomic
 def update_availability(slot, lecturer, data):
+
     get_user_model().objects.select_for_update().get(
         pk=lecturer.pk
     )
@@ -130,10 +145,32 @@ def update_availability(slot, lecturer, data):
         )
 
     date = data.get('date', slot.date)
-    start_time = data.get('start_time', slot.start_time)
-    end_time = data.get('end_time', slot.end_time)
 
-    validate_slot_time(date, start_time, end_time)
+    start_time = data.get(
+        'start_time',
+        slot.start_time
+    )
+
+    end_time = data.get(
+        'end_time',
+        slot.end_time
+    )
+
+    meeting_format = data.get(
+        'meeting_format',
+        slot.meeting_format
+    )
+
+    if meeting_format not in AvailabilitySlot.MeetingFormat.values:
+        raise ValidationError(
+            "Invalid meeting format."
+        )
+
+    validate_slot_time(
+        date,
+        start_time,
+        end_time
+    )
 
     check_slot_overlap(
         lecturer,
@@ -146,6 +183,7 @@ def update_availability(slot, lecturer, data):
     slot.date = date
     slot.start_time = start_time
     slot.end_time = end_time
+    slot.meeting_format = meeting_format
 
     slot.save()
 

@@ -11,10 +11,15 @@ class AvailabilitySlotAdmin(admin.ModelAdmin):
         'date',
         'start_time',
         'end_time',
+        'meeting_format',
         'is_active'
     )
 
-    list_filter = ('date', 'is_active')
+    list_filter = (
+        'date',
+        'meeting_format',
+        'is_active'
+    )
 
 
 @admin.register(Appointment)

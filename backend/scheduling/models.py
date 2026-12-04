@@ -5,6 +5,11 @@ from django.core.exceptions import ValidationError
 
 
 class AvailabilitySlot(models.Model):
+    
+    class MeetingFormat(models.TextChoices):
+        ONLINE = 'online', 'Online consultation'
+        IN_PERSON = 'in_person', 'In-person consultation'
+
     lecturer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -15,6 +20,12 @@ class AvailabilitySlot(models.Model):
     start_time = models.TimeField()
     end_time = models.TimeField()
 
+    meeting_format = models.CharField(
+    max_length=20,
+    choices=MeetingFormat.choices,
+    default=MeetingFormat.ONLINE
+    )
+    
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
