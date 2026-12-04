@@ -32,11 +32,11 @@ export default function AppointmentTable({
       <table className="mm-table mm-appointment-table">
         <thead>
           <tr>
-            <th>Consultation</th>
-
-            {role === 'lecturer' && (
-              <th>Student</th>
-            )}
+            <th>
+              {role === 'lecturer'
+                ? 'Student'
+                : 'Consultation'}
+            </th>
 
             <th>Date</th>
             <th>Status</th>
@@ -61,15 +61,11 @@ export default function AppointmentTable({
               <tr key={appointment.id}>
                 <td>
                   <strong>
-                    {appointment.purpose}
+                    {role === 'lecturer'
+                      ? appointment.student_name
+                      : appointment.purpose}
                   </strong>
                 </td>
-
-                {role === 'lecturer' && (
-                  <td>
-                    {appointment.student_name}
-                  </td>
-                )}
 
                 <td>
                   {formatDate(slot.date)}

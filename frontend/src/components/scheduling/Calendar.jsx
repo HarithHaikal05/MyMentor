@@ -8,6 +8,7 @@ export default function Calendar({
   availableDates = [],
   selectedDate = '',
   onDateSelect,
+  allowAllDates = false,
 }) {
   const today = new Date();
 
@@ -99,12 +100,14 @@ export default function Calendar({
               <button
                 key={date}
                 type="button"
-                disabled={!isAvailable}
+                disabled={!isAvailable && !allowAllDates}
                 aria-label={date}
                 aria-pressed={isSelected}
                 className={`mm-calendar-day ${
                   isAvailable ? 'available' : ''
-                } ${isSelected ? 'selected' : ''}`}
+                } ${isSelected ? 'selected' : ''} ${
+                  allowAllDates ? 'selectable' : ''
+                }`}
                 onClick={() => onDateSelect?.(date)}
               >
                 {day}

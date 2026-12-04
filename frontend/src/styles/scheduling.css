@@ -680,3 +680,113 @@ button.mm-text-danger {
     width: 100%;
   }
 }
+
+/* =====================================
+   PHASE 10 - LECTURER SCHEDULING
+   ===================================== */
+
+.mm-availability-bottom {
+  display: grid;
+  grid-template-columns: 432fr 743fr;
+  align-items: start;
+  gap: 24px;
+  margin-top: 56px;
+}
+
+.mm-availability-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+
+.mm-availability-table th,
+.mm-availability-table td {
+  padding: 16px 24px;
+  text-align: left;
+}
+
+.mm-availability-table th:first-child {
+  width: 38%;
+}
+
+.mm-availability-table th:nth-child(2) {
+  width: 17%;
+}
+
+.mm-availability-table th:nth-child(3) {
+  width: 19%;
+}
+
+.mm-availability-table td strong {
+  font-weight: 500;
+}
+
+/* Availability status */
+
+.mm-status-available {
+  background: #e6f4ea;
+  color: #237a45;
+}
+
+.mm-status-booked {
+  background: #f1e8fa;
+  color: #5b2b87;
+}
+
+.mm-status-expired {
+  background: #f0edf2;
+  color: #5c5268;
+}
+
+/* Lecturer calendar */
+
+.mm-calendar-day.selectable {
+  cursor: pointer;
+}
+
+.mm-calendar-day.selectable:hover:not(.selected) {
+  background: #f1e8fa;
+}
+
+/* Time slot modal */
+
+.mm-time-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.mm-modal .mm-stack .mm-field {
+  margin: 0;
+}
+
+.mm-date-filter {
+  min-width: 165px;
+}
+
+.mm-information {
+  background: #f1e8fa;
+  border: 1px solid #d9cce4;
+  border-radius: 8px;
+  padding: 14px;
+  color: #5b2b87;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Responsive lecturer pages */
+
+@media (max-width: 768px) {
+  .mm-availability-bottom {
+    grid-template-columns: 1fr;
+    margin-top: 24px;
+  }
+
+  .mm-time-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .mm-date-filter {
+    width: 100%;
+  }
+}
