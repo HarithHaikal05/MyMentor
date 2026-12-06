@@ -13,6 +13,19 @@ function formatDate(date) {
     });
 }
 
+function formatMeetingType(format) {
+  switch (format) {
+    case 'online':
+      return 'Online consultation';
+
+    case 'in_person':
+      return 'In-person consultation';
+
+    default:
+      return 'Format not specified';
+  }
+}
+
 export default function AppointmentTable({
   appointments = [],
   role = 'student',
@@ -21,26 +34,44 @@ export default function AppointmentTable({
 }) {
   if (appointments.length === 0) {
     return (
-      <div className="mm-empty">
-        No appointments found.
+      <div className="mm-empty mm-empty-state">
+        <h3>No appointments found</h3>
+
+        <p>
+          There are no appointments to display.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="mm-table-wrapper">
+    <div
+      className="mm-table-wrapper"
+      role="region"
+      aria-label="Appointment records"
+      tabIndex={0}
+    >
       <table className="mm-table mm-appointment-table">
+
+        <caption className="mm-sr-only">
+          {role === 'lecturer'
+            ? 'Student consultation appointments'
+            : 'Your consultation appointments'}
+        </caption>
+
         <thead>
           <tr>
-            <th>
+            <th scope="col">
               {role === 'lecturer'
                 ? 'Student'
                 : 'Consultation'}
             </th>
 
-            <th>Date</th>
-            <th>Status</th>
-            <th>Action</th>
+            <th scope="col">Date and time</th>
+
+            <th scope="col">Status</th>
+
+            <th scope="col">Action</th>
           </tr>
         </thead>
 
@@ -57,23 +88,65 @@ export default function AppointmentTable({
               appointment.status === 'scheduled' &&
               start > new Date();
 
+            const primaryText =
+              role === 'lecturer'
+                ? appointment.student_name ||
+                  'Unknown student'
+                : appointment.purpose ||
+                  'Consultation';
+
+            const secondaryText =
+              role === 'lecturer'
+                ? appointment.purpose
+                : appointment.lecturer_name;
+
+            const meetingFormat =
+              slot.meeting_format ||
+              appointment.meeting_format;
+
             return (
               <tr key={appointment.id}>
+
+                {/* CONSULTATION / STUDENT */}
+
                 <td>
-                  <strong>
-                    {role === 'lecturer'
-                      ? appointment.student_name
-                      : appointment.purpose}
-                  </strong>
+                  <div className="mm-table-primary">
+                    {primaryText}
+                  </div>
+
+                  {secondaryText && (
+                    <p className="mm-table-secondary">
+                      {secondaryText}
+                    </p>
+                  )}
                 </td>
 
-                <td>
-                  {formatDate(slot.date)}
+                {/* DATE, TIME AND FORMAT */}
 
-                  <p className="mm-muted mm-table-time">
-                    {formatTime(slot.start_time)}
+                <td>
+                  <div className="mm-table-primary">
+                    {formatDate(slot.date)}
+                  </div>
+
+                  <p className="mm-table-secondary">
+                    {slot.start_time &&
+                    slot.end_time ? (
+                      <>
+                        {formatTime(slot.start_time)}
+                        {' – '}
+                        {formatTime(slot.end_time)}
+                      </>
+                    ) : (
+                      'Time not specified'
+                    )}
+                  </p>
+
+                  <p className="mm-table-format">
+                    {formatMeetingType(meetingFormat)}
                   </p>
                 </td>
+
+                {/* APPOINTMENT STATUS */}
 
                 <td>
                   <StatusBadge
@@ -81,12 +154,18 @@ export default function AppointmentTable({
                   />
                 </td>
 
+                {/* ACTIONS */}
+
                 <td>
-                  <div className="mm-actions">
+                  <div className="mm-actions mm-table-actions">
+
                     {onView && (
                       <button
                         type="button"
                         className="mm-text-button"
+                        aria-label={
+                          `View appointment ${appointment.id}: ${primaryText}`
+                        }
                         onClick={() =>
                           onView(appointment)
                         }
@@ -99,6 +178,9 @@ export default function AppointmentTable({
                       <button
                         type="button"
                         className="mm-text-button mm-text-danger"
+                        aria-label={
+                          `Cancel appointment ${appointment.id}: ${primaryText}`
+                        }
                         onClick={() =>
                           onCancel(appointment)
                         }
@@ -106,8 +188,10 @@ export default function AppointmentTable({
                         Cancel
                       </button>
                     )}
+
                   </div>
                 </td>
+
               </tr>
             );
           })}

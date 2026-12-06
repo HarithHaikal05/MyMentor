@@ -1,3 +1,4 @@
+
 import logo from '../../assets/mymentor-logo.png';
 import '../../styles/scheduling.css';
 
@@ -26,9 +27,30 @@ export default function SchedulingLayout({
 
   return (
     <div className="mm-scheduling">
+
+      {/* Keyboard accessibility */}
+      <a
+        href="#mm-main-content"
+        className="mm-skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+
+          const main = document.getElementById(
+            'mm-main-content'
+          );
+
+          main?.focus();
+          main?.scrollIntoView();
+        }}
+      >
+        Skip to main content
+      </a>
+
+      {/* Website header */}
       <header className="mm-header">
         <div className="mm-header-top">
           <div className="mm-container mm-header-row">
+
             <img
               src={logo}
               alt="MyMentor"
@@ -40,69 +62,96 @@ export default function SchedulingLayout({
             </span>
 
             <div className="mm-header-right">
+
               <span className="mm-institution">
                 USM Academic Mentoring
               </span>
 
-              <div className="mm-avatar">
+              <div
+                className="mm-avatar"
+                title={userName || portalName}
+                aria-label={userName || portalName}
+              >
                 {initials || '?'}
               </div>
+
             </div>
           </div>
         </div>
 
-        <nav className="mm-navigation">
-          <div className="mm-container mm-nav-row">
-            {navigation.map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                aria-current={
-                  activePage === item.label
-                    ? 'page'
-                    : undefined
-                }
-                className={`mm-nav-link ${
-                  activePage === item.label
-                    ? 'active'
-                    : ''
-                }`}
-              >
-                {item.label}
-              </a>
-            ))}
-          </div>
-        </nav>
+        {/* Portal navigation */}
+        {navigation.length > 0 && (
+          <nav
+            className="mm-navigation"
+            aria-label={`${portalName} navigation`}
+          >
+            <div className="mm-container mm-nav-row">
+
+              {navigation.map((item) => {
+                const isActive =
+                  activePage === item.label;
+
+                return (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    aria-current={
+                      isActive ? 'page' : undefined
+                    }
+                    className={`mm-nav-link ${
+                      isActive ? 'active' : ''
+                    }`}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
+
+            </div>
+          </nav>
+        )}
       </header>
 
-      <main className="mm-container mm-main">
+      {/* Main page content */}
+      <main
+        id="mm-main-content"
+        className="mm-container mm-main"
+        tabIndex={-1}
+      >
         <div className="mm-page-heading">
-        <p className="mm-breadcrumb">
+
+          <p className="mm-breadcrumb">
             {portalName} / {activePage}
-        </p>
+          </p>
 
-        <div className="mm-heading-row">
+          <div className="mm-heading-row">
+
             <div>
-            <h1>{title}</h1>
+              <h1>{title}</h1>
 
-            <p className="mm-description">
-                {description}
-            </p>
+              {description && (
+                <p className="mm-description">
+                  {description}
+                </p>
+              )}
             </div>
 
             {headerAction && (
-            <div className="mm-heading-action">
+              <div className="mm-heading-action">
                 {headerAction}
-            </div>
+              </div>
             )}
-        </div>
+
+          </div>
         </div>
 
         {children}
       </main>
 
+      {/* Website footer */}
       <footer className="mm-footer">
         <div className="mm-container mm-footer-row">
+
           <img
             src={logo}
             alt="MyMentor"
@@ -112,8 +161,10 @@ export default function SchedulingLayout({
           <span>
             Universiti Sains Malaysia / Academic mentoring
           </span>
+
         </div>
       </footer>
+
     </div>
   );
 }

@@ -3,8 +3,22 @@ import { useState } from 'react';
 
 import SchedulingLayout from '../../components/scheduling/SchedulingLayout';
 import Calendar from '../../components/scheduling/Calendar';
-import TimeSlot from '../../components/scheduling/TimeSlot';
+import TimeSlot, {
+  formatTime,
+} from '../../components/scheduling/TimeSlot';
 import AdvisorCard from '../../components/scheduling/AdvisorCard';
+
+function formatDate(date) {
+  if (!date) return 'Not selected';
+
+  return new Date(`${date}T00:00:00`)
+    .toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+}
 
 export default function BookAppointment({
   student,
@@ -14,9 +28,8 @@ export default function BookAppointment({
   navigation,
   onBook,
 }) {
-
   // =====================================
-  // FILTER AVAILABLE SLOTS
+  // AVAILABLE SLOTS
   // =====================================
 
   const availableSlots = slots.filter((slot) => {
@@ -38,17 +51,11 @@ export default function BookAppointment({
     );
   });
 
-
-  // =====================================
-  // AVAILABLE DATES
-  // =====================================
-
   const availableDates = [
     ...new Set(
       availableSlots.map((slot) => slot.date)
     ),
   ].sort();
-
 
   // =====================================
   // FORM STATE
@@ -62,41 +69,66 @@ export default function BookAppointment({
     useState('');
 
   const [meetingFormat, setMeetingFormat] =
-    useState('online');
+    useState(
+      availableSlots.find(
+        (slot) => slot.date === availableDates[0]
+      )?.meeting_format || 'online'
+    );
 
   const [purpose, setPurpose] = useState('');
-
   const [error, setError] = useState('');
-
-  const [submitting, setSubmitting] =
-    useState(false);
-
+  const [submitting, setSubmitting] = useState(false);
 
   // =====================================
-  // FILTER BY DATE AND MEETING FORMAT
+  // FILTER BY DATE AND FORMAT
   // =====================================
 
-  const filteredSlots = availableSlots.filter(
+  const filteredSlots = availableSlots
+    .filter(
+      (slot) =>
+        slot.date === selectedDate &&
+        slot.meeting_format === meetingFormat
+    )
+    .sort((a, b) =>
+      a.start_time.localeCompare(b.start_time)
+    );
+
+  const chosenSlot = filteredSlots.find(
     (slot) =>
-      slot.date === selectedDate &&
-      slot.meeting_format === meetingFormat
+      String(slot.id) === String(selectedSlot)
   );
 
+  const availableFormats = new Set(
+    availableSlots
+      .filter((slot) => slot.date === selectedDate)
+      .map((slot) => slot.meeting_format)
+  );
 
   // =====================================
-  // HANDLE DATE CHANGE
+  // FORM HANDLERS
   // =====================================
 
   function handleDateChange(date) {
     setSelectedDate(date);
     setSelectedSlot('');
     setError('');
+
+    const dateSlots = availableSlots.filter(
+      (slot) => slot.date === date
+    );
+
+    const currentFormatAvailable = dateSlots.some(
+      (slot) =>
+        slot.meeting_format === meetingFormat
+    );
+
+    if (
+      !currentFormatAvailable &&
+      dateSlots.length > 0
+    ) {
+      setMeetingFormat(dateSlots[0].meeting_format);
+    }
   }
-
-
-  // =====================================
-  // HANDLE MEETING FORMAT CHANGE
-  // =====================================
 
   function handleMeetingFormatChange(format) {
     setMeetingFormat(format);
@@ -104,23 +136,16 @@ export default function BookAppointment({
     setError('');
   }
 
-
-  // =====================================
-  // HANDLE TIME SLOT SELECTION
-  // =====================================
-
   function handleSlotSelect(slotId) {
     setSelectedSlot(String(slotId ?? ''));
     setError('');
   }
 
-
   // =====================================
-  // SUBMIT APPOINTMENT BOOKING
+  // BOOK APPOINTMENT
   // =====================================
 
   async function handleSubmit(event) {
-
     event.preventDefault();
 
     if (submitting) return;
@@ -132,12 +157,7 @@ export default function BookAppointment({
       return;
     }
 
-    const slot = filteredSlots.find(
-      (item) =>
-        String(item.id) === String(selectedSlot)
-    );
-
-    if (!slot) {
+    if (!chosenSlot) {
       setError('Please select an available time.');
       return;
     }
@@ -147,28 +167,28 @@ export default function BookAppointment({
       return;
     }
 
+    if (purpose.trim().length > 250) {
+      setError(
+        'The consultation topic must not exceed 250 characters.'
+      );
+      return;
+    }
+
     setSubmitting(true);
 
     try {
-
       await onBook({
-        slot: Number(slot.id),
+        slot: Number(chosenSlot.id),
         purpose: purpose.trim(),
       });
-
     } catch (err) {
-
       setError(
         err.message || 'Unable to book appointment.'
       );
-
     } finally {
-
       setSubmitting(false);
-
     }
   }
-
 
   // =====================================
   // PAGE INTERFACE
@@ -183,21 +203,25 @@ export default function BookAppointment({
       description="Choose a date and an available time with your academic advisor."
       navigation={navigation}
     >
-
       <div className="mm-two-column">
 
         <form
           className="mm-card mm-stack"
           onSubmit={handleSubmit}
+          aria-busy={submitting}
         >
+          <div>
+            <h2>Appointment details</h2>
 
-          <h2>Appointment details</h2>
-
+            <p className="mm-section-description">
+              Select your preferred consultation
+              schedule and provide a discussion topic.
+            </p>
+          </div>
 
           {/* PREFERRED DATE */}
 
           <div className="mm-field">
-
             <label htmlFor="preferred-date">
               Preferred date
             </label>
@@ -208,30 +232,30 @@ export default function BookAppointment({
               className="mm-input"
               value={selectedDate}
               min={availableDates[0]}
+              max={
+                availableDates[
+                  availableDates.length - 1
+                ]
+              }
               onChange={(event) =>
                 handleDateChange(event.target.value)
               }
               required
-              disabled={submitting}
+              disabled={
+                submitting ||
+                availableDates.length === 0
+              }
             />
 
+            <p className="mm-field-hint">
+              You can also select an available date
+              from the calendar.
+            </p>
           </div>
-
-
-          {/* AVAILABLE TIME */}
-
-          <TimeSlot
-            slots={filteredSlots}
-            selectedSlot={selectedSlot}
-            onSlotSelect={handleSlotSelect}
-            disabled={submitting}
-          />
-
 
           {/* MEETING FORMAT */}
 
           <div className="mm-field">
-
             <label htmlFor="meeting-format">
               Meeting format
             </label>
@@ -245,118 +269,197 @@ export default function BookAppointment({
                   event.target.value
                 )
               }
-              disabled={submitting}
+              disabled={
+                submitting ||
+                availableFormats.size === 0
+              }
               required
             >
-
-              <option value="online">
+              <option
+                value="online"
+                disabled={
+                  !availableFormats.has('online')
+                }
+              >
                 Online consultation
               </option>
 
-              <option value="in_person">
+              <option
+                value="in_person"
+                disabled={
+                  !availableFormats.has('in_person')
+                }
+              >
                 In-person consultation
               </option>
-
             </select>
-
           </div>
 
+          {/* AVAILABLE TIME */}
+
+          <TimeSlot
+            slots={filteredSlots}
+            selectedSlot={selectedSlot}
+            onSlotSelect={handleSlotSelect}
+            disabled={
+              submitting ||
+              filteredSlots.length === 0
+            }
+          />
+
+          {filteredSlots.length > 0 && (
+            <p
+              className="mm-field-hint"
+              role="status"
+            >
+              {filteredSlots.length}{' '}
+              {filteredSlots.length === 1
+                ? 'time slot available'
+                : 'time slots available'}
+              . All times are in Malaysia Time (MYT).
+            </p>
+          )}
 
           {/* AVAILABILITY MESSAGE */}
 
           {availableSlots.length === 0 ? (
-
-            <p role="status">
+            <div
+              className="mm-info-message"
+              role="status"
+            >
               Your academic advisor has no available
               consultation slots at the moment.
-            </p>
-
+              Please check again later.
+            </div>
           ) : filteredSlots.length === 0 ? (
-
-            <p role="status">
-              No available time slots for the selected
-              date and meeting format. Please select
-              another date or meeting format.
-            </p>
-
+            <div
+              className="mm-info-message"
+              role="status"
+            >
+              No available time slots for the
+              selected date and meeting format.
+              Please choose another available date.
+            </div>
           ) : null}
-
 
           {/* CONSULTATION TOPIC */}
 
           <div className="mm-field">
-
             <label htmlFor="topic">
-              Topic
+              Consultation topic
             </label>
 
-            <input
+            <textarea
               id="topic"
-              type="text"
-              className="mm-input"
-              placeholder="Academic planning"
+              className="mm-input mm-topic-input"
+              placeholder="For example, academic planning, course registration or study progress."
               value={purpose}
-              onChange={(event) =>
-                setPurpose(event.target.value)
-              }
+              onChange={(event) => {
+                setPurpose(event.target.value);
+                setError('');
+              }}
               maxLength={250}
+              rows={4}
               disabled={submitting}
+              aria-describedby="topic-hint"
               required
             />
 
+            <div className="mm-field-meta">
+              <span
+                id="topic-hint"
+                className="mm-field-hint"
+              >
+                Briefly describe what you would
+                like to discuss.
+              </span>
+
+              <span className="mm-character-count">
+                {purpose.length}/250
+              </span>
+            </div>
           </div>
 
+          {/* BOOKING SUMMARY */}
+
+          {chosenSlot && (
+            <section
+              className="mm-booking-summary"
+              aria-label="Booking summary"
+            >
+              <h3>Booking summary</h3>
+
+              <dl className="mm-summary-list">
+                <div>
+                  <dt>Academic advisor</dt>
+                  <dd>{advisor.name}</dd>
+                </div>
+
+                <div>
+                  <dt>Date</dt>
+                  <dd>{formatDate(selectedDate)}</dd>
+                </div>
+
+                <div>
+                  <dt>Time</dt>
+                  <dd>
+                    {formatTime(chosenSlot.start_time)}
+                    {' – '}
+                    {formatTime(chosenSlot.end_time)}
+                  </dd>
+                </div>
+
+                <div>
+                  <dt>Meeting format</dt>
+                  <dd>
+                    {meetingFormat === 'online'
+                      ? 'Online consultation'
+                      : 'In-person consultation'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
 
           {/* ERROR MESSAGE */}
 
           {error && (
-
-            <p
-              className="mm-error"
-              role="alert"
-            >
+            <p className="mm-error" role="alert">
               {error}
             </p>
-
           )}
-
 
           {/* FORM ACTIONS */}
 
-          <div className="mm-actions">
-
+          <div className="mm-actions mm-booking-actions">
             <button
               type="submit"
               className="mm-button"
               disabled={
                 submitting ||
-                filteredSlots.length === 0 ||
-                !selectedSlot
+                !chosenSlot ||
+                !purpose.trim()
               }
             >
-
               {submitting
                 ? 'Booking...'
                 : 'Confirm booking'}
-
             </button>
 
-            <a
-              href="#appointments"
-              className="mm-text-button"
-            >
-              Back to appointments
-            </a>
-
+            {!submitting && (
+              <a
+                href="#appointments"
+                className="mm-text-button"
+              >
+                Back to appointments
+              </a>
+            )}
           </div>
-
         </form>
-
 
         {/* BOOKING SIDEBAR */}
 
         <aside className="mm-stack mm-booking-sidebar">
-
           <AdvisorCard advisor={advisor} />
 
           <Calendar
@@ -369,10 +472,19 @@ export default function BookAppointment({
             }}
           />
 
+          <div className="mm-info-message">
+            <strong>Before booking</strong>
+
+            <p>
+              Make sure you are available at the
+              selected time. You can cancel your
+              appointment before the consultation
+              begins.
+            </p>
+          </div>
         </aside>
 
       </div>
-
     </SchedulingLayout>
   );
 }
