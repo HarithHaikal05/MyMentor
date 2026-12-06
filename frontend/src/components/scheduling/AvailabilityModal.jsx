@@ -1,3 +1,4 @@
+import FeedbackMessage from './FeedbackMessage';
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -335,11 +336,7 @@ export default function AvailabilityModal({
 
         {/* ERROR MESSAGE */}
 
-        {error && (
-          <p className="mm-error" role="alert">
-            {error}
-          </p>
-        )}
+        <FeedbackMessage type="error" title="Unable to save time slot" message={error} />
 
         {/* MODAL ACTIONS */}
 

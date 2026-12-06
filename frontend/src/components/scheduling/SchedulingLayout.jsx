@@ -27,7 +27,7 @@ export default function SchedulingLayout({
 
   return (
     <div className="mm-scheduling">
-
+      
       {/* Keyboard accessibility */}
       <a
         href="#mm-main-content"

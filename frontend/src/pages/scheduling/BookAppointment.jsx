@@ -1,3 +1,4 @@
+import FeedbackMessage from '../../components/scheduling/FeedbackMessage';
 
 import { useState } from 'react';
 
@@ -423,11 +424,7 @@ export default function BookAppointment({
 
           {/* ERROR MESSAGE */}
 
-          {error && (
-            <p className="mm-error" role="alert">
-              {error}
-            </p>
-          )}
+          <FeedbackMessage type="error" title="Unable to book appointment" message={error} />
 
           {/* FORM ACTIONS */}
 

@@ -1,3 +1,4 @@
+import LoadingIndicator from '../../components/scheduling/LoadingIndicator';
 
 import {
   useCallback,
@@ -214,17 +215,7 @@ export default function StudentScheduling({
   // =====================================
 
   if (loading) {
-
-    return (
-      <div className="mm-page-state">
-
-        <div className="mm-spinner" />
-
-        <p>Loading scheduling records...</p>
-
-      </div>
-    );
-
+    return <LoadingIndicator message="Loading your appointments..." />;
   }
 
 
@@ -239,7 +230,7 @@ export default function StudentScheduling({
 
         <h2>Unable to load records</h2>
 
-        <p className="mm-error">
+        <p className="mm-error" role="alert">
           {error}
         </p>
 

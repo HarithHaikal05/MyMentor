@@ -6,6 +6,7 @@ import AppointmentTable from '../../components/scheduling/AppointmentTable';
 import CancelModal from '../../components/scheduling/CancelModal';
 import StatusBadge from '../../components/scheduling/StatusBadge';
 import { formatTime } from '../../components/scheduling/TimeSlot';
+import FeedbackMessage from '../../components/scheduling/FeedbackMessage';
 
 function formatDate(date) {
   if (!date) return 'Not specified';
@@ -183,14 +184,10 @@ export default function ManageAppointments({
       description="Review student bookings and monitor consultation progress."
       navigation={navigation}
     >
-      {message && (
-        <div
-          className="mm-success-message"
-          role="status"
-        >
-          {message}
-        </div>
-      )}
+      <FeedbackMessage
+        type="success"
+        message={message}
+      />
 
       {/* APPOINTMENT STATISTICS */}
 

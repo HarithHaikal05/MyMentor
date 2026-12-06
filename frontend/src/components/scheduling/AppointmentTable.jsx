@@ -35,10 +35,11 @@ export default function AppointmentTable({
   if (appointments.length === 0) {
     return (
       <div className="mm-empty mm-empty-state">
+        <span className="mm-empty-icon" aria-hidden="true">▦</span>
         <h3>No appointments found</h3>
 
         <p>
-          There are no appointments to display.
+          {role === 'lecturer' ? 'No student bookings match the current selection.' : 'No consultations match the current selection.'}
         </p>
       </div>
     );
