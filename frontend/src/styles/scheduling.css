@@ -3037,3 +3037,30 @@ a.mm-text-button {
   font-size: 22px;
   cursor: pointer;
 }
+
+/* Clickable MyMentor logo */
+
+.mm-logo-link {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: 6px;
+
+  transition: opacity 0.2s ease;
+}
+
+.mm-logo-link:hover {
+  opacity: 0.8;
+}
+
+.mm-logo-link:focus-visible {
+  outline: 3px solid #8b4eb5;
+  outline-offset: 4px;
+}
+
+.mm-logo-link img {
+  display: block;
+}

@@ -1,4 +1,3 @@
-
 import logo from '../../assets/mymentor-logo.png';
 import '../../styles/scheduling.css';
 
@@ -17,6 +16,11 @@ export default function SchedulingLayout({
       ? 'Lecturer portal'
       : 'Student portal';
 
+  const homeHref =
+    role === 'lecturer'
+      ? '#availability'
+      : '#appointments';
+
   const initials = userName
     .trim()
     .split(/\s+/)
@@ -27,7 +31,7 @@ export default function SchedulingLayout({
 
   return (
     <div className="mm-scheduling">
-      
+
       {/* Keyboard accessibility */}
       <a
         href="#mm-main-content"
@@ -40,7 +44,11 @@ export default function SchedulingLayout({
           );
 
           main?.focus();
-          main?.scrollIntoView();
+
+          main?.scrollIntoView({
+            block: 'start',
+            behavior: 'instant',
+          });
         }}
       >
         Skip to main content
@@ -51,11 +59,19 @@ export default function SchedulingLayout({
         <div className="mm-header-top">
           <div className="mm-container mm-header-row">
 
-            <img
-              src={logo}
-              alt="MyMentor"
-              className="mm-logo"
-            />
+            {/* Clickable MyMentor logo */}
+            <a
+              href={homeHref}
+              className="mm-logo-link"
+              aria-label="MyMentor home"
+              title="Back to home"
+            >
+              <img
+                src={logo}
+                alt="MyMentor"
+                className="mm-logo"
+              />
+            </a>
 
             <span className="mm-portal-label">
               {portalName}
@@ -152,11 +168,19 @@ export default function SchedulingLayout({
       <footer className="mm-footer">
         <div className="mm-container mm-footer-row">
 
-          <img
-            src={logo}
-            alt="MyMentor"
-            className="mm-footer-logo"
-          />
+          {/* Clickable footer logo */}
+          <a
+            href={homeHref}
+            className="mm-logo-link"
+            aria-label="MyMentor home"
+            title="Back to home"
+          >
+            <img
+              src={logo}
+              alt="MyMentor"
+              className="mm-footer-logo"
+            />
+          </a>
 
           <span>
             Universiti Sains Malaysia / Academic mentoring
