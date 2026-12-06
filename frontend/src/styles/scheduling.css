@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 
 .mm-scheduling {
   --mm-primary: #5b2b87;
@@ -11,7 +11,7 @@
   --mm-text: #21172d;
   --mm-muted: #5c5268;
 
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   color: var(--mm-text);
   background: var(--mm-background);
   min-height: 100vh;
@@ -427,11 +427,6 @@ textarea.mm-input {
   color: #237a45;
 }
 
-.mm-status-cancelled {
-  background: #fce8e8;
-  color: #b42318;
-}
-
 /* Appointment table */
 
 .mm-table-wrapper {
@@ -478,10 +473,6 @@ textarea.mm-input {
   border-radius: 12px;
   background: white;
   color: var(--mm-text);
-}
-
-.mm-modal::backdrop {
-  background: rgba(33, 23, 45, 0.45);
 }
 
 .mm-modal h2 {
@@ -572,11 +563,6 @@ textarea.mm-input {
 .mm-heading-action {
   flex-shrink: 0;
   margin-left: auto;
-}
-
-.mm-card.mm-table-card {
-  padding: 0;
-  overflow: hidden;
 }
 
 .mm-table-heading {
@@ -852,7 +838,6 @@ button.mm-text-danger {
   margin: 24px 0 0;
 }
 
-
 /* Temporary authenticated session bar */
 
 .mm-session-bar {
@@ -873,7 +858,6 @@ button.mm-text-danger {
   color: #a12622;
   margin: 0;
 }
-
 
 /* Loading and error states */
 
@@ -919,7 +903,6 @@ button.mm-text-danger {
   }
 }
 
-
 /* =====================================
    PHASE 12E - UI/UX REFINEMENT
    ===================================== */
@@ -940,7 +923,7 @@ button.mm-text-danger {
   --mm-text: #21172d;
   --mm-muted: #5c5268;
 
-  font-family: 'Inter', Arial, sans-serif;
+  font-family: "Inter", Arial, sans-serif;
 }
 
 /* Page layout */
@@ -1214,11 +1197,6 @@ a.mm-text-button {
   overflow-x: auto;
 }
 
-.mm-appointment-table,
-.mm-availability-table {
-  min-width: 680px;
-}
-
 .mm-appointment-table th,
 .mm-availability-table th {
   padding: 14px 24px;
@@ -1317,7 +1295,7 @@ a.mm-text-button {
   overflow-y: auto;
   padding: 28px;
   border-radius: 12px;
-  font-family: 'Inter', Arial, sans-serif;
+  font-family: "Inter", Arial, sans-serif;
   box-shadow: 0 16px 48px rgba(50, 22, 77, 0.15);
 }
 
@@ -1606,7 +1584,6 @@ a.mm-text-button {
     height: 38px;
   }
 }
-
 
 /* =====================================
    PHASE 12E.3 - STUDENT PORTAL REFINEMENT
@@ -1928,7 +1905,6 @@ a.mm-text-button {
   }
 }
 
-
 /* =====================================
    PHASE 12E.4 - LECTURER PORTAL
    ===================================== */
@@ -2243,7 +2219,6 @@ a.mm-text-button {
   margin-top: 12px !important;
 }
 
-
 /* Time slot selector */
 
 .mm-slot-count {
@@ -2263,7 +2238,6 @@ a.mm-text-button {
 .mm-time-slot-field select:disabled {
   cursor: not-allowed;
 }
-
 
 /* Academic advisor card */
 
@@ -2355,7 +2329,6 @@ a.mm-text-button {
   line-height: 1.65;
 }
 
-
 /* Status badge icons */
 
 .mm-status {
@@ -2372,7 +2345,6 @@ a.mm-text-button {
   background: #efedf1;
   color: #625b6a;
 }
-
 
 /* Cancellation modal */
 
@@ -2441,7 +2413,6 @@ a.mm-text-button {
 .mm-cancel-modal textarea[aria-invalid="true"]:focus {
   outline-color: #b42318;
 }
-
 
 /* Shared component responsiveness */
 
@@ -2521,7 +2492,6 @@ a.mm-text-button {
   overflow-wrap: anywhere;
 }
 
-
 /* Responsive tables */
 
 .mm-table-wrapper {
@@ -2545,7 +2515,6 @@ a.mm-text-button {
   overflow-wrap: anywhere;
 }
 
-
 /* Responsive modal dialogs */
 
 .mm-modal {
@@ -2559,7 +2528,6 @@ a.mm-text-button {
 .mm-modal .mm-stack {
   min-width: 0;
 }
-
 
 /* Tablet devices */
 
@@ -2597,7 +2565,6 @@ a.mm-text-button {
     gap: 12px;
   }
 }
-
 
 /* Mobile and small tablets */
 
@@ -2705,7 +2672,6 @@ a.mm-text-button {
     min-height: 32px;
   }
 }
-
 
 /* Small mobile devices */
 
@@ -2856,211 +2822,34 @@ a.mm-text-button {
   }
 }
 
-/* =====================================
-   PHASE 12E.7 - ACCESSIBILITY
-   ===================================== */
-
-/* Skip navigation */
-
-.mm-skip-link {
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  z-index: 9999;
-
-  padding: 12px 18px;
-
-  background: #592881;
-  color: #ffffff;
-
-  border-radius: 6px;
-  font-weight: 600;
-  text-decoration: none;
-
-  transform: translateY(-200%);
+/* Phase 12E.7 — Accessibility and feedback */
+.mm-skip-link { position: fixed; top: 12px; left: 12px; z-index: 9999; }
+.mm-scheduling :is(a,button,input,select,textarea):focus-visible,
+.mm-login-page :focus-visible, .mm-session-bar :focus-visible {
+  outline: 3px solid #8b4eb5; outline-offset: 3px;
 }
-
-.mm-skip-link:focus {
-  transform: translateY(0);
-}
-
-
-/* Keyboard focus indicators */
-
-.mm-scheduling a:focus-visible,
-.mm-scheduling button:focus-visible,
-.mm-scheduling input:focus-visible,
-.mm-scheduling select:focus-visible,
-.mm-scheduling textarea:focus-visible,
-.mm-login-page :focus-visible,
-.mm-session-bar :focus-visible {
-  outline: 3px solid #8b4eb5;
-  outline-offset: 3px;
-}
-
-.mm-main:focus {
-  outline: none;
-}
-
-
-/* Disabled controls */
-
-.mm-button:disabled,
-.mm-text-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-
-/* Touch targets */
-
-.mm-scheduling .mm-button,
-.mm-login-page .mm-button {
-  min-height: 44px;
-}
-
-.mm-calendar-arrow {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-
-/* Invalid fields */
-
-.mm-input[aria-invalid="true"] {
-  border-color: #b42318;
-}
-
-.mm-input[aria-invalid="true"]:focus-visible {
-  outline-color: #b42318;
-}
-
-
-/* Reduced motion preferences */
-
+.mm-main:focus { outline: none; }
+.mm-input[aria-invalid="true"] { border-color: #b42318; }
+.mm-input[aria-invalid="true"]:focus-visible { outline-color: #b42318; }
+.mm-calendar-arrow { min-width: 44px; min-height: 44px; }
+.mm-feedback { display: flex; align-items: flex-start; gap: 12px; padding: 16px; margin-bottom: 20px; border: 1px solid; border-radius: 8px; font-size: 14px; line-height: 1.6; }
+.mm-feedback-success { background: #edf7ef; border-color: #c4e3ce; color: #216e39; }
+.mm-feedback-error { background: #fdf0f0; border-color: #efc7c7; color: #b42318; }
+.mm-feedback-warning { background: #fff7e5; border-color: #eed9aa; color: #805500; }
+.mm-feedback-info { background: #f3edf9; border-color: #dfcdeb; color: #592881; }
+.mm-feedback-icon { display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; border: 1.5px solid currentColor; border-radius: 50%; font-weight: 700; }
+.mm-feedback-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mm-feedback-content strong { display: block; margin-bottom: 3px; }
+.mm-feedback-content p { margin: 0; color: inherit; }
+.mm-feedback-dismiss { display: grid; place-items: center; min-width: 32px; min-height: 32px; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
+.mm-empty-icon { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #f1e8fa; color: #592881; font-size: 28px; }
+.mm-loading-state { font-family: Inter, Arial, sans-serif; }
 @media (prefers-reduced-motion: reduce) {
-  .mm-scheduling *,
-  .mm-scheduling *::before,
-  .mm-scheduling *::after,
-  .mm-login-page *,
-  .mm-session-bar * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* Reusable feedback messages */
-
-.mm-feedback {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-
-  padding: 16px;
-  margin-bottom: 20px;
-
-  border: 1px solid;
-  border-radius: 8px;
-
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.mm-feedback-success {
-  background: #edf7ef;
-  border-color: #c4e3ce;
-  color: #216e39;
-}
-
-.mm-feedback-error {
-  background: #fdf0f0;
-  border-color: #efc7c7;
-  color: #b42318;
-}
-
-.mm-feedback-warning {
-  background: #fff7e5;
-  border-color: #eed9aa;
-  color: #805500;
-}
-
-.mm-feedback-info {
-  background: #f3edf9;
-  border-color: #dfcdeb;
-  color: #592881;
-}
-
-.mm-feedback-icon {
-  display: grid;
-  place-items: center;
-
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.mm-feedback-content {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.mm-feedback-content strong {
-  display: block;
-  margin-bottom: 3px;
-}
-
-.mm-feedback-content p {
-  margin: 0;
-  color: inherit;
-}
-
-.mm-feedback-dismiss {
-  display: grid;
-  place-items: center;
-
-  min-width: 32px;
-  min-height: 32px;
-
-  border: 0;
-  background: transparent;
-  color: inherit;
-
-  font-size: 22px;
-  cursor: pointer;
+  .mm-scheduling *, .mm-scheduling *::before, .mm-scheduling *::after, .mm-login-page *, .mm-session-bar *, .mm-loading-state * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
 /* Clickable MyMentor logo */
-
-.mm-logo-link {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-
-  text-decoration: none;
-  cursor: pointer;
-  border-radius: 6px;
-
-  transition: opacity 0.2s ease;
-}
-
-.mm-logo-link:hover {
-  opacity: 0.8;
-}
-
-.mm-logo-link:focus-visible {
-  outline: 3px solid #8b4eb5;
-  outline-offset: 4px;
-}
-
-.mm-logo-link img {
-  display: block;
-}
+.mm-logo-link { display: inline-flex; align-items: center; flex-shrink: 0; text-decoration: none; cursor: pointer; border-radius: 6px; transition: opacity 0.2s ease; }
+.mm-logo-link:hover { opacity: 0.8; }
+.mm-logo-link:focus-visible { outline: 3px solid #8b4eb5; outline-offset: 4px; }
+.mm-logo-link img { display: block; }
