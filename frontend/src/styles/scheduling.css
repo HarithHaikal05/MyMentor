@@ -2149,3 +2149,336 @@ a.mm-text-button {
     gap: 4px;
   }
 }
+
+/* =====================================
+   PHASE 12E.5 - SHARED COMPONENTS
+   ===================================== */
+
+/* Calendar */
+
+.mm-calendar-header h3 {
+  margin: 0;
+  color: var(--mm-heading, #32164d);
+}
+
+.mm-calendar-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  line-height: 1;
+}
+
+.mm-calendar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 40px;
+  padding: 5px 2px;
+  border: 1px solid transparent;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.mm-calendar-day.available:not(.selected) {
+  background: var(--mm-accent, #f1e8fa);
+  color: var(--mm-primary, #592881);
+  font-weight: 600;
+}
+
+.mm-calendar-day.today {
+  border-color: var(--mm-primary, #592881);
+}
+
+.mm-calendar-day.today:disabled {
+  opacity: 1;
+}
+
+.mm-calendar-day.selected {
+  background: var(--mm-primary, #592881);
+  color: #ffffff;
+  border-color: var(--mm-primary, #592881);
+  font-weight: 700;
+}
+
+.mm-calendar-day:not(:disabled):not(.selected):hover {
+  background: #e6d5f4;
+  color: var(--mm-primary, #592881);
+}
+
+.mm-calendar-day:disabled:not(.today) {
+  background: transparent;
+  color: #81758c;
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.mm-calendar-dot {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mm-legend-square.today {
+  background: transparent;
+  border: 1px solid var(--mm-primary, #592881);
+}
+
+.mm-calendar-legend {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--mm-border, #e8e0ee);
+  gap: 12px 16px;
+}
+
+.mm-calendar-hint {
+  margin-top: 12px !important;
+}
+
+
+/* Time slot selector */
+
+.mm-slot-count {
+  color: var(--mm-primary, #592881);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mm-time-slot-field .mm-field-meta {
+  align-items: center;
+}
+
+.mm-time-slot-field select {
+  cursor: pointer;
+}
+
+.mm-time-slot-field select:disabled {
+  cursor: not-allowed;
+}
+
+
+/* Academic advisor card */
+
+.mm-advisor-card {
+  gap: 20px;
+}
+
+.mm-advisor-label {
+  color: var(--mm-muted, #5c5268);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.mm-advisor-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mm-advisor-avatar {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--mm-accent, #f1e8fa);
+  color: var(--mm-primary, #592881);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.mm-advisor-identity {
+  min-width: 0;
+}
+
+.mm-advisor-identity .mm-advisor-name {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.mm-advisor-identity .mm-muted {
+  font-size: 13px;
+  margin-top: 3px;
+}
+
+.mm-advisor-details {
+  display: grid;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--mm-border, #e8e0ee);
+}
+
+.mm-advisor-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mm-advisor-detail strong {
+  color: var(--mm-text, #21172d);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mm-advisor-email {
+  color: var(--mm-primary, #592881);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.mm-advisor-email:hover {
+  text-decoration: underline;
+}
+
+.mm-advisor-note {
+  padding: 14px;
+  border: 1px solid var(--mm-border, #e8e0ee);
+  border-radius: 8px;
+  background: var(--mm-background, #f9f7fc);
+  color: var(--mm-primary, #592881);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+
+/* Status badge icons */
+
+.mm-status {
+  align-items: center;
+  gap: 5px;
+}
+
+.mm-status svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.mm-status-unknown {
+  background: #efedf1;
+  color: #625b6a;
+}
+
+
+/* Cancellation modal */
+
+.mm-modal.mm-cancel-modal {
+  width: min(540px, calc(100% - 32px));
+}
+
+.mm-cancel-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mm-cancel-heading > div:last-child {
+  min-width: 0;
+}
+
+.mm-cancel-heading h2 {
+  margin: 0 0 6px;
+}
+
+.mm-cancel-heading .mm-muted {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.mm-cancel-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fce8e8;
+  color: #b42318;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.mm-cancel-summary {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  background: var(--mm-background, #f9f7fc);
+  border: 1px solid var(--mm-border, #e8e0ee);
+  border-radius: 8px;
+}
+
+.mm-cancel-summary h3 {
+  margin: 0;
+  color: var(--mm-heading, #32164d);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mm-cancel-actions {
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.mm-cancel-modal textarea[aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+.mm-cancel-modal textarea[aria-invalid="true"]:focus {
+  outline-color: #b42318;
+}
+
+
+/* Shared component responsiveness */
+
+@media (max-width: 480px) {
+  .mm-calendar-grid {
+    gap: 3px;
+  }
+
+  .mm-calendar-day {
+    min-height: 36px;
+    font-size: 12px;
+  }
+
+  .mm-calendar-weekday {
+    font-size: 11px;
+  }
+
+  .mm-calendar-legend {
+    gap: 10px;
+    font-size: 11px;
+  }
+
+  .mm-advisor-avatar {
+    width: 48px;
+    height: 48px;
+    font-size: 17px;
+  }
+
+  .mm-advisor-identity .mm-advisor-name {
+    font-size: 17px;
+  }
+
+  .mm-cancel-summary {
+    padding: 12px;
+  }
+
+  .mm-cancel-actions {
+    align-items: stretch;
+  }
+}

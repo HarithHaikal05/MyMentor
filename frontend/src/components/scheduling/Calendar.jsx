@@ -1,7 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 function formatDate(year, month, day) {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getToday() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function getMonth(date) {
+  const [year, month] = date.split('-').map(Number);
+  return new Date(year, month - 1, 1);
 }
 
 export default function Calendar({
@@ -10,11 +24,17 @@ export default function Calendar({
   onDateSelect,
   allowAllDates = false,
 }) {
-  const today = new Date();
+  const today = getToday();
 
   const [currentMonth, setCurrentMonth] = useState(
-    new Date(today.getFullYear(), today.getMonth(), 1)
+    () => getMonth(selectedDate || today)
   );
+
+  useEffect(() => {
+    if (selectedDate) {
+      setCurrentMonth(getMonth(selectedDate));
+    }
+  }, [selectedDate]);
 
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
@@ -39,15 +59,24 @@ export default function Calendar({
   );
 
   function changeMonth(offset) {
-    setCurrentMonth(
-      new Date(year, month + offset, 1)
+    setCurrentMonth((previous) =>
+      new Date(
+        previous.getFullYear(),
+        previous.getMonth() + offset,
+        1
+      )
     );
   }
 
   return (
-    <section className="mm-card">
+    <section
+      className="mm-card mm-calendar"
+      aria-label="Consultation calendar"
+    >
       <div className="mm-calendar-header">
-        <h3>{monthLabel}</h3>
+        <h3 aria-live="polite">
+          {monthLabel}
+        </h3>
 
         <div className="mm-calendar-navigation">
           <button
@@ -80,9 +109,15 @@ export default function Calendar({
           </span>
         ))}
 
-        {Array.from({ length: firstDay }, (_, index) => (
-          <span key={`empty-${index}`} />
-        ))}
+        {Array.from(
+          { length: firstDay },
+          (_, index) => (
+            <span
+              key={`empty-${index}`}
+              aria-hidden="true"
+            />
+          )
+        )}
 
         {Array.from(
           { length: daysInMonth },
@@ -96,21 +131,52 @@ export default function Calendar({
             const isSelected =
               selectedDate === date;
 
+            const isToday =
+              date === today;
+
+            const isDisabled =
+              !allowAllDates && !isAvailable;
+
+            const dateLabel = new Date(
+              `${date}T00:00:00`
+            ).toLocaleDateString('en-GB', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            });
+
             return (
               <button
                 key={date}
                 type="button"
-                disabled={!isAvailable && !allowAllDates}
-                aria-label={date}
-                aria-pressed={isSelected}
-                className={`mm-calendar-day ${
-                  isAvailable ? 'available' : ''
-                } ${isSelected ? 'selected' : ''} ${
-                  allowAllDates ? 'selectable' : ''
+                disabled={isDisabled}
+                aria-label={`${dateLabel}${
+                  isAvailable
+                    ? ', consultation slots available'
+                    : ''
                 }`}
+                aria-pressed={isSelected}
+                aria-current={
+                  isToday ? 'date' : undefined
+                }
+                className={[
+                  'mm-calendar-day',
+                  isAvailable && 'available',
+                  isSelected && 'selected',
+                  isToday && 'today',
+                  allowAllDates && 'selectable',
+                ].filter(Boolean).join(' ')}
                 onClick={() => onDateSelect?.(date)}
               >
-                {day}
+                <span>{day}</span>
+
+                {isAvailable && (
+                  <span
+                    className="mm-calendar-dot"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           }
@@ -120,14 +186,25 @@ export default function Calendar({
       <div className="mm-calendar-legend">
         <span className="mm-legend-item">
           <span className="mm-legend-square" />
-          Available
+          {allowAllDates ? 'Has time slots' : 'Available'}
         </span>
 
         <span className="mm-legend-item">
           <span className="mm-legend-square selected" />
           Selected
         </span>
+
+        <span className="mm-legend-item">
+          <span className="mm-legend-square today" />
+          Today
+        </span>
       </div>
+
+      {!allowAllDates && availableDates.length === 0 && (
+        <p className="mm-field-hint mm-calendar-hint">
+          No consultation dates are currently available.
+        </p>
+      )}
     </section>
   );
 }
