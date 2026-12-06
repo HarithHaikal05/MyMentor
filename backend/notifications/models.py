@@ -5,6 +5,7 @@ class SemesterRequirement(models.Model):
     semester_name = models.CharField(max_length=100)
     start_date = models.DateField()
     end_date = models.DateField()
+    reminder_deadline = models.DateField(null=True, blank=True)
     min_sessions = models.PositiveIntegerField(default=2)
     is_active = models.BooleanField(default=True)
 
