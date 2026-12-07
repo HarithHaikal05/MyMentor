@@ -1,16 +1,10 @@
-* {
-  box-sizing: border-box;
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
 }
 
-html,
-body,
 #root {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  max-width: none;
   min-height: 100vh;
-  background: #f8f7fb;
-  text-align: left;
-  display: block;
+  width: 100%;
 }
