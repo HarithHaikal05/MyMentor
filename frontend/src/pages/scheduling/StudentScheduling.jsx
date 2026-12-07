@@ -1,0 +1,313 @@
+import LoadingIndicator from '../../components/scheduling/LoadingIndicator';
+
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
+
+import BookAppointment from './BookAppointment';
+import MyAppointments from './MyAppointments';
+
+import {
+  getAvailabilitySlots,
+  getAppointments,
+  bookAppointment,
+  cancelAppointment,
+} from '../../services/schedulingApi';
+
+
+// =====================================
+// NAVIGATION
+// =====================================
+
+function getCurrentPage() {
+  return window.location.hash === '#book'
+    ? 'book'
+    : 'appointments';
+}
+
+
+export default function StudentScheduling({
+  user,
+}) {
+
+  const [page, setPage] = useState(getCurrentPage);
+
+  const [slots, setSlots] = useState([]);
+
+  const [appointments, setAppointments] =
+    useState([]);
+
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] = useState('');
+
+  const [message, setMessage] = useState('');
+
+
+  const advisor = user.assigned_advisor;
+
+
+  const navigation = [
+    {
+      label: 'Appointments',
+      href: '#appointments',
+    },
+  ];
+
+
+  useEffect(() => {
+
+    function handleHashChange() {
+      setPage(getCurrentPage());
+    }
+
+    window.addEventListener(
+      'hashchange',
+      handleHashChange
+    );
+
+    return () => {
+      window.removeEventListener(
+        'hashchange',
+        handleHashChange
+      );
+    };
+
+  }, []);
+
+
+  // =====================================
+  // RETRIEVE DATABASE RECORDS
+  // =====================================
+
+  const loadData = useCallback(async () => {
+
+    const [
+      slotRecords,
+      appointmentRecords,
+    ] = await Promise.all([
+      getAvailabilitySlots(),
+      getAppointments(),
+    ]);
+
+    setSlots(slotRecords);
+
+    setAppointments(appointmentRecords);
+
+  }, []);
+
+
+  const initialize = useCallback(async () => {
+
+    setLoading(true);
+    setError('');
+
+    try {
+
+      await loadData();
+
+    } catch (err) {
+
+      setError(
+        err.message ||
+        'Unable to retrieve scheduling records.'
+      );
+
+    } finally {
+
+      setLoading(false);
+
+    }
+
+  }, [loadData]);
+
+
+  useEffect(() => {
+
+    initialize();
+
+  }, [initialize]);
+
+
+  // =====================================
+  // REFRESH AFTER DATABASE CHANGES
+  // =====================================
+
+  async function refreshAfterWrite() {
+
+    try {
+
+      await loadData();
+
+    } catch {
+
+      setError(
+        'Your changes were saved, but the records ' +
+        'could not be refreshed. Please reload the page.'
+      );
+
+    }
+
+  }
+
+
+  // =====================================
+  // BOOK APPOINTMENT
+  // =====================================
+
+  async function handleBook(data) {
+
+    setMessage('');
+    setError('');
+
+    const appointment = await bookAppointment({
+      slot: data.slot,
+      purpose: data.purpose,
+    });
+
+    setMessage(
+      'Appointment booked successfully.'
+    );
+
+    await refreshAfterWrite();
+
+    window.location.hash = '#appointments';
+
+    setPage('appointments');
+
+    return appointment;
+
+  }
+
+
+  // =====================================
+  // CANCEL APPOINTMENT
+  // =====================================
+
+  async function handleCancel(
+    appointmentId,
+    reason
+  ) {
+
+    setMessage('');
+    setError('');
+
+    const appointment = await cancelAppointment(
+      appointmentId,
+      reason
+    );
+
+    setMessage(
+      'Appointment cancelled successfully.'
+    );
+
+    await refreshAfterWrite();
+
+    return appointment;
+
+  }
+
+
+  // =====================================
+  // LOADING STATE
+  // =====================================
+
+  if (loading) {
+    return <LoadingIndicator message="Loading your appointments..." />;
+  }
+
+
+  // =====================================
+  // ERROR STATE
+  // =====================================
+
+  if (error) {
+
+    return (
+      <div className="mm-page-state">
+
+        <h2>Unable to load records</h2>
+
+        <p className="mm-error" role="alert">
+          {error}
+        </p>
+
+        <button
+          type="button"
+          className="mm-button"
+          onClick={initialize}
+        >
+          Try again
+        </button>
+
+      </div>
+    );
+
+  }
+
+
+  // =====================================
+  // BOOK APPOINTMENT PAGE
+  // =====================================
+
+  if (page === 'book') {
+
+    if (!advisor) {
+
+      return (
+        <div className="mm-page-state">
+
+          <h2>No academic advisor assigned</h2>
+
+          <p>
+            Please contact your administrator
+            to request an academic advisor.
+          </p>
+
+          <button
+            type="button"
+            className="mm-button"
+            onClick={() => {
+              window.location.hash =
+                '#appointments';
+            }}
+          >
+            Back to appointments
+          </button>
+
+        </div>
+      );
+
+    }
+
+    return (
+      <BookAppointment
+        student={user}
+        advisor={advisor}
+        slots={slots}
+        appointments={appointments}
+        navigation={navigation}
+        onBook={handleBook}
+      />
+    );
+
+  }
+
+
+  // =====================================
+  // MY APPOINTMENTS PAGE
+  // =====================================
+
+  return (
+    <MyAppointments
+      student={user}
+      appointments={appointments}
+      navigation={navigation}
+      onCancel={handleCancel}
+      message={message}
+    />
+  );
+
+}
