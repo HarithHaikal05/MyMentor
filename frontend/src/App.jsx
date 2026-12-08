@@ -1,86 +1,255 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import './styles/scheduling.css';
+import SchedulingLogin from './pages/scheduling/SchedulingLogin';
+import LecturerScheduling from './pages/scheduling/LecturerScheduling';
+import StudentScheduling from './pages/scheduling/StudentScheduling';
+import {
+  getCurrentUser,
+  logoutUser,
+} from './services/schedulingApi';
 import LecturerSummaryForm from './consultation/LecturerSummaryForm';
 import StudentReflectionForm from './consultation/StudentReflectionForm';
 import ConsultationHistory from './consultation/ConsultationHistory';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('history');
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Module 2 navigation & appointment selection state
+  const [activeView, setActiveView] = useState('scheduling');
   const [appointmentId, setAppointmentId] = useState(1);
 
+  // ==========================================
+  // RESTORE EXISTING SESSION
+  // ==========================================
+  useEffect(() => {
+    async function restoreSession() {
+      try {
+        const currentUser = await getCurrentUser();
+        setUser(currentUser);
+      } catch (err) {
+        if (err.status !== 401 && err.status !== 403) {
+          setError(err.message);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    restoreSession();
+  }, []);
+
+  // ==========================================
+  // LOGIN
+  // ==========================================
+  function handleLogin(authenticatedUser) {
+    setUser(authenticatedUser);
+    setError('');
+    setActiveView('scheduling');
+
+    if (authenticatedUser.role === 'lecturer') {
+      window.location.hash = '#availability';
+    } else {
+      window.location.hash = '#appointments';
+    }
+  }
+
+  // ==========================================
+  // LOGOUT
+  // ==========================================
+  async function handleLogout() {
+    setLoggingOut(true);
+    setError('');
+
+    try {
+      await logoutUser();
+      setUser(null);
+      setActiveView('scheduling');
+      window.location.hash = '';
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  // ==========================================
+  // LOADING
+  // ==========================================
+  if (loading) {
+    return (
+      <div className="mm-page-state">
+        <div className="mm-spinner" />
+        <p>Loading MyMentor...</p>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // LOGIN PAGE
+  // ==========================================
+  if (!user) {
+    return (
+      <>
+        {error && (
+          <p className="mm-session-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <SchedulingLogin onLogin={handleLogin} />
+      </>
+    );
+  }
+
+  // ==========================================
+  // AUTHENTICATED PORTAL
+  // ==========================================
   return (
-    <div className="min-h-screen bg-gray-100 py-8 px-4">
-      <div className="max-w-3xl mx-auto mb-6 flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl shadow">
-        <div className="flex gap-2">
+    <>
+      <div className="mm-session-bar">
+        <span>
+          Signed in as {user.name}
+        </span>
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab('history')}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${
-              activeTab === 'history'
-                ? 'bg-blue-600 text-white'
+            onClick={() => setActiveView('scheduling')}
+            className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+              activeView === 'scheduling'
+                ? 'bg-[#4A1D7A] text-white'
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            History
+            Scheduling
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('lecturer')}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${
-              activeTab === 'lecturer'
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            Lecturer Form
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('student')}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${
-              activeTab === 'student'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            Student Form
-          </button>
+
+          {user.role === 'lecturer' && (
+            <button
+              type="button"
+              onClick={() => setActiveView('lecturer-summary')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                activeView === 'lecturer-summary'
+                  ? 'bg-[#4A1D7A] text-white'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              Consultation Summary
+            </button>
+          )}
+
+          {user.role === 'student' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveView('history')}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  activeView === 'history'
+                    ? 'bg-[#4A1D7A] text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Consultation History
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('student-reflection')}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  activeView === 'student-reflection'
+                    ? 'bg-[#4A1D7A] text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Submit Reflection
+              </button>
+            </>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 text-sm">
-          <label htmlFor="appointmentIdInput" className="text-gray-600 font-medium">
-            Appointment ID:
-          </label>
-          <input
-            id="appointmentIdInput"
-            type="number"
-            min={1}
-            value={appointmentId}
-            onChange={(e) => setAppointmentId(Number(e.target.value))}
-            className="w-20 border border-gray-300 rounded-lg px-2 py-1"
-          />
-        </div>
+        <button
+          type="button"
+          className="mm-text-button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+        >
+          {loggingOut ? 'Signing out...' : 'Sign out'}
+        </button>
       </div>
 
-      {activeTab === 'history' && (
-        <ConsultationHistory
-          onSelectRecord={(id) => {
-            setAppointmentId(id);
-            setActiveTab('student');
-          }}
+      {error && (
+        <p className="mm-session-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {/* Module 1: Scheduling Views */}
+      {activeView === 'scheduling' && user.role === 'lecturer' && (
+        <LecturerScheduling
+          key={user.id}
+          user={user}
         />
       )}
-      {activeTab === 'lecturer' && (
-        <LecturerSummaryForm
-          appointmentId={appointmentId}
-          onSubmitted={() => setActiveTab('history')}
+
+      {activeView === 'scheduling' && user.role === 'student' && (
+        <StudentScheduling
+          key={user.id}
+          user={user}
         />
       )}
-      {activeTab === 'student' && (
-        <StudentReflectionForm
-          appointmentId={appointmentId}
-          onSubmitted={() => setActiveTab('history')}
-        />
+
+      {activeView === 'scheduling' && !['student', 'lecturer'].includes(user.role) && (
+        <div className="mm-page-state">
+          <h2>Access denied</h2>
+          <p>
+            This account cannot access the scheduling portal.
+          </p>
+        </div>
       )}
-    </div>
+
+      {/* Module 2: Post-Consultation Views */}
+      {activeView !== 'scheduling' && (
+        <div className="min-h-screen bg-[#F7F6FA] py-8 px-4">
+          <div className="max-w-4xl mx-auto mb-4 flex items-center justify-end gap-2 text-sm">
+            <label htmlFor="appointmentIdInput" className="text-gray-600 font-medium">
+              Appointment ID:
+            </label>
+            <input
+              id="appointmentIdInput"
+              type="number"
+              min={1}
+              value={appointmentId}
+              onChange={(e) => setAppointmentId(Number(e.target.value))}
+              className="w-20 bg-white border border-gray-300 rounded-lg px-2.5 py-1"
+            />
+          </div>
+
+          {activeView === 'lecturer-summary' && user.role === 'lecturer' && (
+            <LecturerSummaryForm
+              appointmentId={appointmentId}
+              onSubmitted={() => setActiveView('scheduling')}
+            />
+          )}
+
+          {activeView === 'history' && user.role === 'student' && (
+            <ConsultationHistory
+              onSelectRecord={(id) => {
+                setAppointmentId(id);
+                setActiveView('student-reflection');
+              }}
+            />
+          )}
+
+          {activeView === 'student-reflection' && user.role === 'student' && (
+            <StudentReflectionForm
+              appointmentId={appointmentId}
+              onSubmitted={() => setActiveView('history')}
+            />
+          )}
+        </div>
+      )}
+    </>
   );
 }
