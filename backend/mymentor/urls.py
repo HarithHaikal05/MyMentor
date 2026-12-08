@@ -7,4 +7,6 @@ urlpatterns = [
     path('api/scheduling/', include('scheduling.urls')),
     # Module 2 - Post-Consultation Summary & Feedback
     path('api/consultation/', include('consultation.urls')),
+    # Module 4 - Notifications, Compliance Tracking & Escalations
+    path('api/notifications/', include('notifications.urls')),
 ]

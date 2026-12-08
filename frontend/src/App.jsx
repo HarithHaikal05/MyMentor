@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import './styles/scheduling.css';
+import SchedulingLayout from './components/scheduling/SchedulingLayout';
 import SchedulingLogin from './pages/scheduling/SchedulingLogin';
 import LecturerScheduling from './pages/scheduling/LecturerScheduling';
 import StudentScheduling from './pages/scheduling/StudentScheduling';
+import {
+  AdminSemesterSettings,
+  AdminEscalations,
+} from './modules/notifications/Module4App';
 import {
   getCurrentUser,
   logoutUser,
@@ -10,6 +15,70 @@ import {
 import LecturerSummaryForm from './consultation/LecturerSummaryForm';
 import StudentReflectionForm from './consultation/StudentReflectionForm';
 import ConsultationHistory from './consultation/ConsultationHistory';
+
+function AdminPortal({ user }) {
+  const [page, setPage] = useState(() =>
+    window.location.hash === '#admin-escalations'
+      ? 'escalations'
+      : 'settings'
+  );
+
+  const navigation = [
+    {
+      label: 'Settings',
+      href: '#admin-settings',
+    },
+    {
+      label: 'Escalations',
+      href: '#admin-escalations',
+    },
+  ];
+
+  useEffect(() => {
+    function handleHashChange() {
+      setPage(
+        window.location.hash === '#admin-escalations'
+          ? 'escalations'
+          : 'settings'
+      );
+    }
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  if (page === 'escalations') {
+    return (
+      <SchedulingLayout
+        role="admin"
+        userName={user.name}
+        activePage="Escalations"
+        title="Escalations"
+        description="Review consultation cases and check the status of escalation notices."
+        navigation={navigation}
+      >
+        <div className="m4-embedded">
+          <AdminEscalations />
+        </div>
+      </SchedulingLayout>
+    );
+  }
+
+  return (
+    <SchedulingLayout
+      role="admin"
+      userName={user.name}
+      activePage="Settings"
+      title="Semester settings"
+      description="Set semester dates, consultation requirements and reminder deadlines."
+      navigation={navigation}
+    >
+      <div className="m4-embedded">
+        <AdminSemesterSettings />
+      </div>
+    </SchedulingLayout>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -51,6 +120,8 @@ export default function App() {
 
     if (authenticatedUser.role === 'lecturer') {
       window.location.hash = '#availability';
+    } else if (authenticatedUser.role === 'admin') {
+      window.location.hash = '#admin-settings';
     } else {
       window.location.hash = '#appointments';
     }
@@ -124,7 +195,7 @@ export default function App() {
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            Scheduling
+            {user.role === 'admin' ? 'Admin Portal' : 'Scheduling'}
           </button>
 
           {user.role === 'lecturer' && (
@@ -185,7 +256,7 @@ export default function App() {
         </p>
       )}
 
-      {/* Module 1: Scheduling Views */}
+      {/* Module 1 & Module 4: Scheduling & Admin Views */}
       {activeView === 'scheduling' && user.role === 'lecturer' && (
         <LecturerScheduling
           key={user.id}
@@ -200,11 +271,18 @@ export default function App() {
         />
       )}
 
-      {activeView === 'scheduling' && !['student', 'lecturer'].includes(user.role) && (
+      {activeView === 'scheduling' && user.role === 'admin' && (
+        <AdminPortal
+          key={user.id}
+          user={user}
+        />
+      )}
+
+      {activeView === 'scheduling' && !['student', 'lecturer', 'admin'].includes(user.role) && (
         <div className="mm-page-state">
           <h2>Access denied</h2>
           <p>
-            This account cannot access the scheduling portal.
+            This account cannot access the portal.
           </p>
         </div>
       )}
