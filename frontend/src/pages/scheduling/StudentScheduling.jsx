@@ -1,4 +1,5 @@
 import LoadingIndicator from '../../components/scheduling/LoadingIndicator';
+import SchedulingLayout from '../../components/scheduling/SchedulingLayout';
 
 import {
   useCallback,
@@ -8,6 +9,7 @@ import {
 
 import BookAppointment from './BookAppointment';
 import MyAppointments from './MyAppointments';
+import { NotificationsScreen } from '../../modules/notifications/Module4App';
 
 import {
   getAvailabilitySlots,
@@ -22,9 +24,13 @@ import {
 // =====================================
 
 function getCurrentPage() {
-  return window.location.hash === '#book'
-    ? 'book'
-    : 'appointments';
+  if (window.location.hash === '#book') {
+    return 'book';
+  }
+  if (window.location.hash === '#student-notifications') {
+    return 'notifications';
+  }
+  return 'appointments';
 }
 
 
@@ -53,6 +59,10 @@ export default function StudentScheduling({
     {
       label: 'Appointments',
       href: '#appointments',
+    },
+    {
+      label: 'Notifications',
+      href: '#student-notifications',
     },
   ];
 
@@ -243,6 +253,34 @@ export default function StudentScheduling({
         </button>
 
       </div>
+    );
+
+  }
+
+
+  // =====================================
+  // MODULE 4 — STUDENT NOTIFICATIONS
+  // =====================================
+
+  if (page === 'notifications') {
+
+    return (
+      <SchedulingLayout
+        role="student"
+        userName={user.name}
+        activePage="Notifications"
+        title="Notifications"
+        description="Keep up with appointment reminders and feedback requests."
+        navigation={navigation}
+      >
+        <div className="m4-embedded">
+          <NotificationsScreen
+            role="STUDENT"
+            portalLabel="Student portal"
+            subtitle="Keep up with appointment reminders and feedback requests."
+          />
+        </div>
+      </SchedulingLayout>
     );
 
   }

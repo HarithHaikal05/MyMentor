@@ -42,7 +42,7 @@
 
 .m4-topbar {
   background: #ffffff;
-  border-bottom: 1px solid #eae6f3;
+  border-bottom: 1px solid #eae5f2;
   padding: 0 32px;
   height: 64px;
   display: flex;
@@ -65,10 +65,10 @@
 
 .m4-portal-tag {
   font-size: 12px;
-  color: #6b5f80;
-  background: #f3effa;
-  padding: 3px 10px;
-  border-radius: 999px;
+  color: #5b2c83;
+  background: #f2ebfb;
+  padding: 4px 12px;
+  border-radius: 6px;
   font-weight: 600;
 }
 
@@ -85,8 +85,8 @@
   height: 100%;
   padding: 0 4px;
   font-size: 14px;
-  font-weight: 500;
-  color: #665c78;
+  font-weight: 600;
+  color: #5c536d;
   cursor: pointer;
   border-bottom: 2px solid transparent;
 }
@@ -128,7 +128,8 @@
 
 .m4-breadcrumb {
   font-size: 13px;
-  color: #6b5f80;
+  font-weight: 600;
+  color: #5b2c83;
   margin-bottom: 8px;
 }
 
@@ -146,6 +147,7 @@
   font-weight: 800;
   color: #2e1049;
   margin: 0 0 6px;
+  letter-spacing: -0.02em;
 }
 
 .m4-subtitle {
@@ -154,31 +156,40 @@
   color: #665c78;
 }
 
+/* KPI Cards — aligned with SchedulingLayout & Colour Wireframes */
 .m4-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
   margin-bottom: 24px;
+}
+
+@media (max-width: 768px) {
+  .m4-kpi-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .m4-kpi-card {
   background: #ffffff;
-  border: 1px solid #eae6f3;
+  border: 1px solid #eae5f2;
   border-radius: 14px;
-  padding: 20px 22px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(46, 16, 73, 0.04);
 }
 
 .m4-kpi-label {
   font-size: 13px;
-  color: #665c78;
-  font-weight: 500;
+  color: #5c536d;
+  font-weight: 600;
 }
 
 .m4-kpi-value {
   font-size: 32px;
   font-weight: 800;
   color: #2e1049;
-  margin: 8px 0 4px;
+  margin: 10px 0 4px;
+  line-height: 1.15;
 }
 
 .m4-kpi-sub {
@@ -186,16 +197,18 @@
   color: #7c7191;
 }
 
+/* Main Content Cards */
 .m4-card {
   background: #ffffff;
-  border: 1px solid #eae6f3;
+  border: 1px solid #eae5f2;
   border-radius: 14px;
   overflow: hidden;
   margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(46, 16, 73, 0.04);
 }
 
 .m4-card-header {
-  padding: 18px 22px;
+  padding: 20px 24px 16px;
   border-bottom: 1px solid #f0ecf7;
   display: flex;
   justify-content: space-between;
@@ -203,13 +216,20 @@
   gap: 12px;
 }
 
+/* Match Semester Settings wireframe: no horizontal divider under form card title */
+.m4-card:has(> .m4-form) .m4-card-header {
+  border-bottom: none;
+  padding: 24px 28px 6px;
+}
+
 .m4-card-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   color: #2e1049;
 }
 
+/* Wireframe Tables */
 .m4-table {
   width: 100%;
   border-collapse: collapse;
@@ -219,15 +239,16 @@
   text-align: left;
   font-size: 12px;
   font-weight: 600;
-  color: #7c7191;
-  padding: 12px 22px;
-  border-bottom: 1px solid #f0ecf7;
-  background: #fcfbfe;
+  color: #6b617e;
+  padding: 13px 24px;
+  border-bottom: 1px solid #efeaf7;
+  background: #faf8fd;
 }
 
 .m4-table td {
-  padding: 16px 22px;
+  padding: 18px 24px;
   font-size: 14px;
+  color: #4f465f;
   border-bottom: 1px solid #f3effa;
   vertical-align: middle;
 }
@@ -237,44 +258,49 @@
 }
 
 .m4-cell-strong {
-  font-weight: 600;
+  font-weight: 700;
   color: #1f1630;
 }
 
 .m4-cell-sub {
   font-size: 12px;
   color: #6b5f80;
-  margin-top: 3px;
+  margin-top: 4px;
+  line-height: 1.45;
 }
 
+/* Wireframe Status Pills */
 .m4-badge {
-  display: inline-block;
-  padding: 4px 11px;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .m4-badge-purple {
-  background: #f2ebfb;
+  background: #f1e9fb;
   color: #5b2c83;
 }
 
 .m4-badge-amber {
-  background: #fef4dc;
+  background: #fef3d6;
   color: #9a6300;
 }
 
 .m4-badge-green {
-  background: #e8f7ee;
+  background: #e7f6ec;
   color: #1d6f42;
 }
 
 .m4-badge-red {
-  background: #fdecec;
+  background: #fdeaea;
   color: #b42318;
 }
 
+/* Buttons & Action Links */
 .m4-link-btn {
   background: none;
   border: none;
@@ -286,11 +312,49 @@
 }
 
 .m4-link-btn:hover {
+  color: #3f1b60;
   text-decoration: underline;
 }
 
 .m4-btn {
   background: #5b2c83;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 11px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.m4-btn:hover {
+  background: #472069;
+}
+
+.m4-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.m4-btn-secondary {
+  background: #ffffff;
+  color: #4b1f75;
+  border: 1px solid #d8cde8;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.m4-btn-secondary:hover {
+  background: #f8f5fc;
+}
+
+.m4-btn-danger {
+  background: #b42318;
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -300,95 +364,86 @@
   cursor: pointer;
 }
 
-.m4-btn:hover {
-  background: #472069;
+.m4-btn-danger:hover {
+  background: #911c13;
 }
 
-.m4-btn-secondary {
-  background: #ffffff;
-  color: #4b1f75;
-  border: 1px solid #d8cde8;
-  border-radius: 10px;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.m4-btn-danger {
-  background: #b42318;
-  color: #ffffff;
-  border: none;
-  border-radius: 10px;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
+/* Wireframe Forms (Semester Settings, Compliance Check, Test Reminder) */
 .m4-form {
-  padding: 22px;
+  padding: 16px 28px 28px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .m4-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .m4-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .m4-field label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #2e1049;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f1630;
 }
 
 .m4-field input,
 .m4-field textarea,
 .m4-field select {
-  padding: 11px 13px;
-  border: 1px solid #dcd5ea;
+  padding: 13px 16px;
+  border: 1px solid #d8d3e3;
   border-radius: 10px;
   font-size: 14px;
-  color: #1f1630;
+  color: #2f2840;
   font-family: inherit;
   background: #ffffff;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.m4-field input:focus,
+.m4-field textarea:focus,
+.m4-field select:focus {
+  border-color: #5b2c83;
+  box-shadow: 0 0 0 3px rgba(91, 44, 131, 0.14);
+}
+
+/* Feedback Banners & Empty States */
 .m4-banner {
-  padding: 12px 16px;
+  padding: 13px 18px;
   border-radius: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
   font-size: 14px;
   font-weight: 500;
 }
 
 .m4-banner-success {
-  background: #e8f7ee;
+  background: #e7f6ec;
   color: #1d6f42;
   border: 1px solid #b9e5cb;
 }
 
 .m4-banner-error {
-  background: #fdecec;
+  background: #fdeaea;
   color: #b42318;
   border: 1px solid #f5c2c0;
 }
 
 .m4-empty {
-  padding: 28px 22px;
-  color: #7c7191;
+  padding: 36px 24px;
+  color: #6b5f80;
   font-size: 14px;
+  text-align: center;
 }
 
+/* Modal Dialogs */
 .m4-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -404,7 +459,7 @@
   border-radius: 16px;
   max-width: 540px;
   width: 100%;
-  padding: 24px;
+  padding: 26px;
   box-shadow: 0 20px 50px rgba(31, 22, 48, 0.22);
 }
 
@@ -417,16 +472,32 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 20px;
   flex-wrap: wrap;
 }
 
 .m4-footer {
-  border-top: 1px solid #eae6f3;
+  border-top: 1px solid #eae5f2;
   background: #ffffff;
   padding: 16px 32px;
   font-size: 13px;
   color: #7c7191;
   display: flex;
   justify-content: space-between;
+}
+
+/* Embedded mode inside friend's SchedulingLayout */
+.m4-embedded .m4-breadcrumb,
+.m4-embedded .m4-header-row .m4-title,
+.m4-embedded .m4-header-row .m4-subtitle {
+  display: none;
+}
+
+.m4-embedded .m4-header-row {
+  justify-content: flex-end;
+  margin-bottom: 18px;
+}
+
+.m4-embedded .m4-header-row:not(:has(button)) {
+  display: none;
 }

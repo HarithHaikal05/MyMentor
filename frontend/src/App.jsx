@@ -1,18 +1,85 @@
-
 import { useEffect, useState } from 'react';
 
 import './styles/scheduling.css';
 
+import SchedulingLayout from './components/scheduling/SchedulingLayout';
 import SchedulingLogin from './pages/scheduling/SchedulingLogin';
-
 import LecturerScheduling from './pages/scheduling/LecturerScheduling';
-
 import StudentScheduling from './pages/scheduling/StudentScheduling';
+import {
+  AdminSemesterSettings,
+  AdminEscalations,
+} from './modules/notifications/Module4App';
 
 import {
   getCurrentUser,
   logoutUser,
 } from './services/schedulingApi';
+
+
+function AdminPortal({ user }) {
+  const [page, setPage] = useState(() =>
+    window.location.hash === '#admin-escalations'
+      ? 'escalations'
+      : 'settings'
+  );
+
+  const navigation = [
+    {
+      label: 'Settings',
+      href: '#admin-settings',
+    },
+    {
+      label: 'Escalations',
+      href: '#admin-escalations',
+    },
+  ];
+
+  useEffect(() => {
+    function handleHashChange() {
+      setPage(
+        window.location.hash === '#admin-escalations'
+          ? 'escalations'
+          : 'settings'
+      );
+    }
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  if (page === 'escalations') {
+    return (
+      <SchedulingLayout
+        role="admin"
+        userName={user.name}
+        activePage="Escalations"
+        title="Escalations"
+        description="Review consultation cases and check the status of escalation notices."
+        navigation={navigation}
+      >
+        <div className="m4-embedded">
+          <AdminEscalations />
+        </div>
+      </SchedulingLayout>
+    );
+  }
+
+  return (
+    <SchedulingLayout
+      role="admin"
+      userName={user.name}
+      activePage="Settings"
+      title="Semester settings"
+      description="Set semester dates, consultation requirements and reminder deadlines."
+      navigation={navigation}
+    >
+      <div className="m4-embedded">
+        <AdminSemesterSettings />
+      </div>
+    </SchedulingLayout>
+  );
+}
 
 
 export default function App() {
@@ -82,6 +149,13 @@ export default function App() {
 
       window.location.hash =
         '#availability';
+
+    } else if (
+      authenticatedUser.role === 'admin'
+    ) {
+
+      window.location.hash =
+        '#admin-settings';
 
     } else {
 
@@ -222,7 +296,16 @@ export default function App() {
 
       )}
 
-      {!['student', 'lecturer'].includes(
+      {user.role === 'admin' && (
+
+        <AdminPortal
+          key={user.id}
+          user={user}
+        />
+
+      )}
+
+      {!['student', 'lecturer', 'admin'].includes(
         user.role
       ) && (
 
@@ -232,7 +315,7 @@ export default function App() {
 
           <p>
             This account cannot access
-            the scheduling portal.
+            the portal.
           </p>
 
         </div>

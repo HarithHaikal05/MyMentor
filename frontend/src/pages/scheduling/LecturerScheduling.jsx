@@ -1,4 +1,5 @@
 import LoadingIndicator from '../../components/scheduling/LoadingIndicator';
+import SchedulingLayout from '../../components/scheduling/SchedulingLayout';
 
 import {
   useCallback,
@@ -8,6 +9,10 @@ import {
 
 import ManageAvailability from './ManageAvailability';
 import ManageAppointments from './ManageAppointments';
+import {
+  LecturerMenteeTracking,
+  NotificationsScreen,
+} from '../../modules/notifications/Module4App';
 
 import {
   getAvailabilitySlots,
@@ -20,10 +25,16 @@ import {
 
 
 function getCurrentPage() {
-  return window.location.hash ===
-    '#lecturer-appointments'
-    ? 'appointments'
-    : 'availability';
+  if (window.location.hash === '#lecturer-appointments') {
+    return 'appointments';
+  }
+  if (window.location.hash === '#lecturer-mentees') {
+    return 'mentees';
+  }
+  if (window.location.hash === '#lecturer-notifications') {
+    return 'notifications';
+  }
+  return 'availability';
 }
 
 
@@ -62,6 +73,14 @@ export default function LecturerScheduling({
     {
       label: 'Appointments',
       href: '#lecturer-appointments',
+    },
+    {
+      label: 'Mentees',
+      href: '#lecturer-mentees',
+    },
+    {
+      label: 'Notifications',
+      href: '#lecturer-notifications',
     },
   ];
 
@@ -294,6 +313,62 @@ export default function LecturerScheduling({
         </button>
 
       </div>
+    );
+
+  }
+
+
+  // =====================================
+  // MODULE 4 — LECTURER MENTEE TRACKING
+  // =====================================
+
+  if (page === 'mentees') {
+
+    return (
+      <SchedulingLayout
+        role="lecturer"
+        userName={user.name}
+        activePage="Mentees"
+        title="Mentee tracking"
+        description="Track the semester's consultation requirement for each assigned student."
+        navigation={navigation}
+      >
+        <div className="m4-embedded">
+          <LecturerMenteeTracking />
+        </div>
+      </SchedulingLayout>
+    );
+
+  }
+
+
+  // =====================================
+  // MODULE 4 — LECTURER NOTIFICATIONS
+  // =====================================
+
+  if (page === 'notifications') {
+
+    return (
+      <SchedulingLayout
+        role="lecturer"
+        userName={user.name}
+        activePage="Notifications"
+        title="Notifications"
+        description="See your consultation reminders and mentee follow-up alerts."
+        navigation={navigation}
+      >
+        <div className="m4-embedded">
+          <NotificationsScreen
+            role="LECTURER"
+            portalLabel="Lecturer portal"
+            subtitle="See your consultation reminders and mentee follow-up alerts."
+            onReviewAlert={() => {
+              window.location.hash = '#lecturer-mentees';
+              setPage('mentees');
+            }}
+          />
+        </div>
+      </SchedulingLayout>
     );
 
   }
