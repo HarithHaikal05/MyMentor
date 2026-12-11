@@ -103,3 +103,251 @@ class ConsultationSyncTests(TestCase):
         self.assertEqual(record.status, 'PENDING_STUDENT')
         self.assertEqual(apt.status, Appointment.Status.INCOMPLETE)
         self.assertIsNone(apt.completed_at)
+
+
+from rest_framework.test import APITestCase
+
+
+class ConsultationApiTests(APITestCase):
+    def setUp(self):
+        self.lecturer = User.objects.create_user(
+            username='api_cons_lecturer',
+            password='TestPassword123!',
+            first_name='Dr.',
+            last_name='Nadia',
+            role='lecturer',
+        )
+        self.other_lecturer = User.objects.create_user(
+            username='api_cons_other_lecturer',
+            password='TestPassword123!',
+            first_name='Dr.',
+            last_name='Other',
+            role='lecturer',
+        )
+        self.student = User.objects.create_user(
+            username='api_cons_student',
+            password='TestPassword123!',
+            first_name='Aina',
+            last_name='Rahman',
+            role='student',
+            assigned_advisor=self.lecturer,
+        )
+        self.other_student = User.objects.create_user(
+            username='api_cons_other_student',
+            password='TestPassword123!',
+            first_name='Other',
+            last_name='Student',
+            role='student',
+            assigned_advisor=self.other_lecturer,
+        )
+
+    def _create_appointment(self, status=Appointment.Status.INCOMPLETE, days_offset=-1):
+        target_date = timezone.localdate() + timedelta(days=days_offset)
+        slot = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=target_date,
+            start_time=time(10, 0),
+            end_time=time(11, 0),
+        )
+        return Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose='Mid-semester advising',
+            status=status,
+        )
+
+    def test_non_participant_forbidden(self):
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE)
+        PostConsultationRecord.objects.create(
+            appointment_id=apt.id,
+            lecturer=self.lecturer,
+            student=self.student,
+        )
+
+        for outsider in (self.other_student, self.other_lecturer):
+            self.client.force_authenticate(user=outsider)
+            self.assertEqual(self.client.get(f'/api/consultation/{apt.id}/').status_code, 403)
+            self.assertEqual(
+                self.client.post(
+                    f'/api/consultation/{apt.id}/lecturer/',
+                    {'lecturer_summary': 'Test', 'follow_up_questions': []},
+                    format='json',
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f'/api/consultation/{apt.id}/student/',
+                    {'student_reflection': 'Test', 'student_feedback': 'Good', 'answers': []},
+                    format='json',
+                ).status_code,
+                403,
+            )
+            self.assertEqual(self.client.get(f'/api/consultation/{apt.id}/feedback/').status_code, 403)
+
+    def test_submit_rejected_for_scheduled_or_cancelled_appointment(self):
+        scheduled_apt = self._create_appointment(status=Appointment.Status.SCHEDULED, days_offset=2)
+        cancelled_apt = self._create_appointment(status=Appointment.Status.CANCELLED, days_offset=3)
+
+        self.client.force_authenticate(user=self.lecturer)
+        for apt in (scheduled_apt, cancelled_apt):
+            res = self.client.post(
+                f'/api/consultation/{apt.id}/lecturer/',
+                {'lecturer_summary': 'Summary', 'follow_up_questions': []},
+                format='json',
+            )
+            self.assertEqual(res.status_code, 400)
+
+    def test_student_can_submit_before_lecturer_and_lecturer_followup_reopens_pending_student(self):
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE)
+
+        self.client.force_authenticate(user=self.student)
+        res1 = self.client.post(
+            f'/api/consultation/{apt.id}/student/',
+            {
+                'student_reflection': 'Initial reflection',
+                'student_feedback': 'Clear guidance',
+                'answers': [],
+            },
+            format='json',
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.data['status'], 'PENDING_LECTURER')
+        apt.refresh_from_db()
+        self.assertEqual(apt.status, Appointment.Status.INCOMPLETE)
+
+        self.client.force_authenticate(user=self.lecturer)
+        res2 = self.client.post(
+            f'/api/consultation/{apt.id}/lecturer/',
+            {
+                'lecturer_summary': 'Discussed coursework plan',
+                'follow_up_questions': ['Which elective did you choose?'],
+            },
+            format='json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.data['status'], 'PENDING_STUDENT')
+        apt.refresh_from_db()
+        self.assertEqual(apt.status, Appointment.Status.INCOMPLETE)
+        q_id = res2.data['follow_up_questions'][0]['id']
+
+        self.client.force_authenticate(user=self.student)
+        res3 = self.client.post(
+            f'/api/consultation/{apt.id}/student/',
+            {
+                'student_reflection': 'Initial reflection',
+                'student_feedback': 'Clear guidance',
+                'answers': [{'question_id': q_id, 'student_answer': 'Computer Security'}],
+            },
+            format='json',
+        )
+        self.assertEqual(res3.status_code, 200)
+        self.assertEqual(res3.data['status'], 'COMPLETED')
+        apt.refresh_from_db()
+        self.assertEqual(apt.status, Appointment.Status.COMPLETED)
+
+    def test_student_first_then_lecturer_without_questions_completes(self):
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE)
+
+        self.client.force_authenticate(user=self.student)
+        res1 = self.client.post(
+            f'/api/consultation/{apt.id}/student/',
+            {
+                'student_reflection': 'Great discussion',
+                'student_feedback': 'Helpful session',
+                'answers': [],
+            },
+            format='json',
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.data['status'], 'PENDING_LECTURER')
+
+        self.client.force_authenticate(user=self.lecturer)
+        res2 = self.client.post(
+            f'/api/consultation/{apt.id}/lecturer/',
+            {'lecturer_summary': 'Agreed on weekly milestones.', 'follow_up_questions': []},
+            format='json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.data['status'], 'COMPLETED')
+        apt.refresh_from_db()
+        self.assertEqual(apt.status, Appointment.Status.COMPLETED)
+
+    def test_lecturer_optional_questions_and_blank_answer_rejected(self):
+        apt_no_q = self._create_appointment(status=Appointment.Status.INCOMPLETE, days_offset=-2)
+        self.client.force_authenticate(user=self.lecturer)
+        res_empty_q = self.client.post(
+            f'/api/consultation/{apt_no_q.id}/lecturer/',
+            {'lecturer_summary': 'No questions needed.', 'follow_up_questions': []},
+            format='json',
+        )
+        self.assertEqual(res_empty_q.status_code, 200)
+
+        apt_with_q = self._create_appointment(status=Appointment.Status.INCOMPLETE, days_offset=-3)
+        res_q = self.client.post(
+            f'/api/consultation/{apt_with_q.id}/lecturer/',
+            {
+                'lecturer_summary': 'Please confirm timeline.',
+                'follow_up_questions': ['When will draft 1 be ready?'],
+            },
+            format='json',
+        )
+        self.assertEqual(res_q.status_code, 200)
+        q_id = res_q.data['follow_up_questions'][0]['id']
+
+        self.client.force_authenticate(user=self.student)
+        res_blank = self.client.post(
+            f'/api/consultation/{apt_with_q.id}/student/',
+            {
+                'student_reflection': 'Noted.',
+                'student_feedback': 'Good.',
+                'answers': [{'question_id': q_id, 'student_answer': '   '}],
+            },
+            format='json',
+        )
+        self.assertEqual(res_blank.status_code, 400)
+
+    def test_full_consultation_flow_completes_appointment(self):
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE)
+
+        self.client.force_authenticate(user=self.lecturer)
+        res_lec = self.client.post(
+            f'/api/consultation/{apt.id}/lecturer/',
+            {
+                'lecturer_summary': 'Reviewed FYP scope.',
+                'follow_up_questions': ['What dataset will you use?'],
+            },
+            format='json',
+        )
+        self.assertEqual(res_lec.status_code, 200)
+        self.assertEqual(res_lec.data['status'], 'PENDING_STUDENT')
+        q_id = res_lec.data['follow_up_questions'][0]['id']
+
+        self.client.force_authenticate(user=self.student)
+        res_stu = self.client.post(
+            f'/api/consultation/{apt.id}/student/',
+            {
+                'student_reflection': 'Narrowed FYP scope to 3 features.',
+                'student_feedback': 'Very encouraging and practical advice.',
+                'answers': [{'question_id': q_id, 'student_answer': 'USM survey dataset'}],
+            },
+            format='json',
+        )
+        self.assertEqual(res_stu.status_code, 200)
+        self.assertEqual(res_stu.data['status'], 'COMPLETED')
+        apt.refresh_from_db()
+        self.assertEqual(apt.status, Appointment.Status.COMPLETED)
+
+        self.assertEqual(self.client.get(f'/api/consultation/{apt.id}/feedback/').status_code, 403)
+        self.client.force_authenticate(user=self.lecturer)
+        res_fb = self.client.get(f'/api/consultation/{apt.id}/feedback/')
+        self.assertEqual(res_fb.status_code, 200)
+        self.assertTrue(res_fb.data['submitted'])
+        self.assertEqual(res_fb.data['student_feedback'], 'Very encouraging and practical advice.')
+
+    def test_pending_lecturer_consultations_includes_incomplete_appointments(self):
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE)
+        self.client.force_authenticate(user=self.lecturer)
+        res = self.client.get('/api/consultation/pending/')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual([item['appointment_id'] for item in res.data], [apt.id])
