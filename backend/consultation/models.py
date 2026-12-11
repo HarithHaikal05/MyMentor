@@ -40,8 +40,12 @@ class PostConsultationRecord(models.Model):
         """FR-30 & FR-31: Update submission status and check completion."""
         has_lecturer = bool(self.lecturer_submitted_at)
         has_student = bool(self.student_submitted_at)
+        has_unanswered = any(
+            not (q.student_answer or '').strip()
+            for q in self.follow_up_questions.all()
+        )
 
-        if has_lecturer and has_student:
+        if has_lecturer and has_student and not has_unanswered:
             self.status = 'COMPLETED'
         elif has_lecturer:
             self.status = 'PENDING_STUDENT'
@@ -51,6 +55,11 @@ class PostConsultationRecord(models.Model):
             self.status = 'PENDING_BOTH'
 
         self.save()
+
+        if self.status == 'COMPLETED':
+            from .services import sync_appointment_completion
+
+            sync_appointment_completion(self)
 
     def __str__(self):
         return f"Appointment #{self.appointment_id} ({self.status})"

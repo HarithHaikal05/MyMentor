@@ -348,6 +348,10 @@ def update_expired_appointments():
                 update_fields=['status', 'updated_at']
             )
 
+            from consultation.services import ensure_consultation_record
+
+            ensure_consultation_record(appointment)
+
             updated_count += 1
 
     return updated_count
