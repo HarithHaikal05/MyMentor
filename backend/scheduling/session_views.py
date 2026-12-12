@@ -43,9 +43,7 @@ def csrf_token(request):
     })
 
 
-@require_POST
-@csrf_protect
-def login_user(request):
+def login_with_roles(request, allowed_roles):
 
     try:
         data = json.loads(request.body)
@@ -84,7 +82,7 @@ def login_user(request):
             'detail': 'Invalid username or password.'
         }, status=401)
 
-    if user.role not in ['student', 'lecturer']:
+    if user.role not in allowed_roles:
         return JsonResponse({
             'detail': 'This account cannot access the scheduling portal.'
         }, status=403)
@@ -94,16 +92,20 @@ def login_user(request):
     return JsonResponse(serialize_user(user))
 
 
-@require_GET
-@ensure_csrf_cookie
-def current_user(request):
+@require_POST
+@csrf_protect
+def login_user(request):
+    return login_with_roles(request, ('student', 'lecturer'))
+
+
+def current_user_with_roles(request, allowed_roles):
 
     if not request.user.is_authenticated:
         return JsonResponse({
             'detail': 'Authentication required.'
         }, status=401)
 
-    if request.user.role not in ['student', 'lecturer']:
+    if request.user.role not in allowed_roles:
         return JsonResponse({
             'detail': 'Scheduling portal access denied.'
         }, status=403)
@@ -111,6 +113,12 @@ def current_user(request):
     return JsonResponse(
         serialize_user(request.user)
     )
+
+
+@require_GET
+@ensure_csrf_cookie
+def current_user(request):
+    return current_user_with_roles(request, ('student', 'lecturer'))
 
 
 @require_POST

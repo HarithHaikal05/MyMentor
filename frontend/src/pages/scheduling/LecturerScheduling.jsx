@@ -9,6 +9,8 @@ import {
 
 import ManageAvailability from './ManageAvailability';
 import ManageAppointments from './ManageAppointments';
+import ConsultationHistory from '../../consultation/ConsultationHistory';
+import LecturerSummaryForm from '../../consultation/LecturerSummaryForm';
 import {
   LecturerMenteeTracking,
   NotificationsScreen,
@@ -27,6 +29,12 @@ import {
 function getCurrentPage() {
   if (window.location.hash === '#lecturer-appointments') {
     return 'appointments';
+  }
+  if (window.location.hash === '#lecturer-summary') {
+    return 'summary';
+  }
+  if (window.location.hash === '#lecturer-history') {
+    return 'history';
   }
   if (window.location.hash === '#lecturer-mentees') {
     return 'mentees';
@@ -60,6 +68,11 @@ export default function LecturerScheduling({
     setSelectedBookingId,
   ] = useState(null);
 
+  const [
+    selectedSummaryId,
+    setSelectedSummaryId,
+  ] = useState(null);
+
 
   // =====================================
   // NAVIGATION
@@ -75,6 +88,14 @@ export default function LecturerScheduling({
       href: '#lecturer-appointments',
     },
     {
+      label: 'Consultation summary',
+      href: '#lecturer-summary',
+    },
+    {
+      label: 'Consultation history',
+      href: '#lecturer-history',
+    },
+    {
       label: 'Mentees',
       href: '#lecturer-mentees',
     },
@@ -88,7 +109,14 @@ export default function LecturerScheduling({
   useEffect(() => {
 
     function handleHashChange() {
-      setPage(getCurrentPage());
+      const nextPage = getCurrentPage();
+      setPage(nextPage);
+      if (nextPage !== 'appointments') {
+        setSelectedBookingId(null);
+      }
+      if (nextPage !== 'summary') {
+        setSelectedSummaryId(null);
+      }
     }
 
     window.addEventListener(
@@ -319,6 +347,73 @@ export default function LecturerScheduling({
 
 
   // =====================================
+  // MODULE 2 — CONSULTATION SUMMARY
+  // =====================================
+
+  if (page === 'summary') {
+
+    return (
+      <SchedulingLayout
+        role="lecturer"
+        userName={user.name}
+        activePage="Consultation summary"
+        title="Submit consultation summary"
+        description="Record the discussion, agreed action items, and follow-up questions for your mentee."
+        navigation={navigation}
+      >
+        <LecturerSummaryForm
+          appointments={appointments}
+          initialAppointmentId={selectedSummaryId}
+          onSubmitted={async () => {
+            setSelectedSummaryId(null);
+            setMessage('Consultation summary submitted successfully.');
+            await refreshAfterWrite();
+            window.location.hash = '#lecturer-appointments';
+            setPage('appointments');
+          }}
+          onCancel={() => {
+            setSelectedSummaryId(null);
+            window.location.hash = '#lecturer-appointments';
+            setPage('appointments');
+          }}
+        />
+      </SchedulingLayout>
+    );
+
+  }
+
+
+  // =====================================
+  // MODULE 2 — CONSULTATION HISTORY
+  // =====================================
+
+  if (page === 'history') {
+
+    return (
+      <SchedulingLayout
+        role="lecturer"
+        userName={user.name}
+        activePage="Consultation history"
+        title="Consultation history"
+        description="Review past consultation summaries, student reflections, and feedback."
+        navigation={navigation}
+      >
+        <ConsultationHistory
+          appointments={appointments}
+          role="lecturer"
+          onSelectRecord={(id) => {
+            setSelectedSummaryId(id);
+            window.location.hash = '#lecturer-summary';
+            setPage('summary');
+          }}
+        />
+      </SchedulingLayout>
+    );
+
+  }
+
+
+  // =====================================
   // MODULE 4 — LECTURER MENTEE TRACKING
   // =====================================
 
@@ -386,6 +481,11 @@ export default function LecturerScheduling({
         appointments={appointments}
         navigation={navigation}
         onCancel={handleCancel}
+        onOpenSummary={(apt) => {
+          setSelectedSummaryId(apt.id);
+          window.location.hash = '#lecturer-summary';
+          setPage('summary');
+        }}
         initialAppointmentId={
           selectedBookingId
         }

@@ -9,6 +9,8 @@ import {
 
 import BookAppointment from './BookAppointment';
 import MyAppointments from './MyAppointments';
+import ConsultationHistory from '../../consultation/ConsultationHistory';
+import StudentReflectionForm from '../../consultation/StudentReflectionForm';
 import { NotificationsScreen } from '../../modules/notifications/Module4App';
 
 import {
@@ -26,6 +28,12 @@ import {
 function getCurrentPage() {
   if (window.location.hash === '#book') {
     return 'book';
+  }
+  if (window.location.hash === '#consultation-history') {
+    return 'history';
+  }
+  if (window.location.hash === '#student-reflection') {
+    return 'reflection';
   }
   if (window.location.hash === '#student-notifications') {
     return 'notifications';
@@ -45,6 +53,9 @@ export default function StudentScheduling({
   const [appointments, setAppointments] =
     useState([]);
 
+  const [selectedConsultationId, setSelectedConsultationId] =
+    useState(null);
+
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState('');
@@ -61,6 +72,14 @@ export default function StudentScheduling({
       href: '#appointments',
     },
     {
+      label: 'Consultation history',
+      href: '#consultation-history',
+    },
+    {
+      label: 'Submit reflection',
+      href: '#student-reflection',
+    },
+    {
       label: 'Notifications',
       href: '#student-notifications',
     },
@@ -70,7 +89,11 @@ export default function StudentScheduling({
   useEffect(() => {
 
     function handleHashChange() {
-      setPage(getCurrentPage());
+      const nextPage = getCurrentPage();
+      setPage(nextPage);
+      if (nextPage !== 'reflection') {
+        setSelectedConsultationId(null);
+      }
     }
 
     window.addEventListener(
@@ -259,6 +282,81 @@ export default function StudentScheduling({
 
 
   // =====================================
+  // MODULE 2 — CONSULTATION HISTORY
+  // =====================================
+
+  if (page === 'history') {
+
+    return (
+      <SchedulingLayout
+        role="student"
+        userName={user.name}
+        activePage="Consultation history"
+        title="Consultation history"
+        description="Review completed sessions, revisit your advisor's feedback, and submit pending reflections."
+        navigation={navigation}
+        headerAction={(
+          <a
+            href="#student-reflection"
+            className="mm-button"
+            onClick={() => setSelectedConsultationId(null)}
+          >
+            Submit reflection
+          </a>
+        )}
+      >
+        <ConsultationHistory
+          appointments={appointments}
+          role="student"
+          onSelectRecord={(id) => {
+            setSelectedConsultationId(id);
+            window.location.hash = '#student-reflection';
+            setPage('reflection');
+          }}
+        />
+      </SchedulingLayout>
+    );
+
+  }
+
+
+  // =====================================
+  // MODULE 2 — SUBMIT REFLECTION
+  // =====================================
+
+  if (page === 'reflection') {
+
+    return (
+      <SchedulingLayout
+        role="student"
+        userName={user.name}
+        activePage="Submit reflection"
+        title="Submit reflection"
+        description="Review your advisor's consultation summary and record your key takeaways and next steps."
+        navigation={navigation}
+      >
+        <StudentReflectionForm
+          appointments={appointments}
+          initialAppointmentId={selectedConsultationId}
+          onSubmitted={async () => {
+            setSelectedConsultationId(null);
+            await refreshAfterWrite();
+            window.location.hash = '#consultation-history';
+            setPage('history');
+          }}
+          onCancel={() => {
+            setSelectedConsultationId(null);
+            window.location.hash = '#consultation-history';
+            setPage('history');
+          }}
+        />
+      </SchedulingLayout>
+    );
+
+  }
+
+
+  // =====================================
   // MODULE 4 — STUDENT NOTIFICATIONS
   // =====================================
 
@@ -344,6 +442,11 @@ export default function StudentScheduling({
       appointments={appointments}
       navigation={navigation}
       onCancel={handleCancel}
+      onOpenReflection={(apt) => {
+        setSelectedConsultationId(apt.id);
+        window.location.hash = '#student-reflection';
+        setPage('reflection');
+      }}
       message={message}
     />
   );

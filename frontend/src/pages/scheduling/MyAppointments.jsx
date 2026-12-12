@@ -42,6 +42,7 @@ export default function MyAppointments({
   appointments = [],
   navigation,
   onCancel,
+  onOpenReflection,
   message = '',
 }) {
   // =====================================
@@ -277,6 +278,7 @@ export default function MyAppointments({
             role="student"
             onView={handleViewAppointment}
             onCancel={handleOpenCancel}
+            onConsultationAction={onOpenReflection}
           />
         )}
       </section>
@@ -393,6 +395,21 @@ export default function MyAppointments({
             {/* MODAL ACTIONS */}
 
             <div className="mm-actions">
+              {selectedAppointment.status === 'incomplete' &&
+                onOpenReflection && (
+                <button
+                  type="button"
+                  className="mm-button"
+                  onClick={() => {
+                    const apt = selectedAppointment;
+                    handleCloseDetails();
+                    onOpenReflection(apt);
+                  }}
+                >
+                  Submit reflection
+                </button>
+              )}
+
               <button
                 type="button"
                 className="mm-button mm-button-secondary"

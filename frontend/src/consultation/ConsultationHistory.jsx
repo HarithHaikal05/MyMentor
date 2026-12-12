@@ -1,91 +1,249 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { extractApiError } from './api';
 
 const STATUS_CONFIG = {
   COMPLETED: {
     label: 'Completed',
-    style: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    badgeClass: 'mm-status mm-status-completed',
   },
   PENDING_STUDENT: {
     label: 'Reflection due',
-    style: 'bg-amber-50 text-amber-700 border border-amber-200',
+    badgeClass: 'mm-status mm-status-incomplete',
   },
   PENDING_LECTURER: {
     label: 'Summary due',
-    style: 'bg-amber-50 text-amber-700 border border-amber-200',
+    badgeClass: 'mm-status mm-status-incomplete',
   },
   PENDING_BOTH: {
-    label: 'Scheduled',
-    style: 'bg-purple-50 text-purple-700 border border-purple-200',
+    label: 'Submissions due',
+    badgeClass: 'mm-status mm-status-incomplete',
   },
 };
 
-export default function ConsultationHistory({ onSelectRecord }) {
+export default function ConsultationHistory({
+  appointments = [],
+  role = 'student',
+  onSelectRecord,
+}) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
-  const [semesterFilter, setSemesterFilter] = useState('Semester 1 · 2026/2027');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const dialogRef = useRef(null);
 
   useEffect(() => {
-    fetch('/api/consultation/history/', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : []))
+    let cancelled = false;
+    fetch('/api/consultation/history/', {
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(extractApiError(errData, 'Unable to load consultation records.'));
+        }
+        return res.json();
+      })
       .then((data) => {
-        setRecords(data);
+        if (cancelled) return;
+        setRecords(Array.isArray(data) ? data : []);
+        setError('');
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.message || 'Unable to load consultation records.');
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleActionClick = (rec) => {
-    if (rec.status === 'PENDING_STUDENT') {
-      onSelectRecord?.(rec.appointment_id);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (selectedRecord && !dialog.open) {
+      dialog.showModal();
+    } else if (!selectedRecord && dialog.open) {
+      dialog.close();
+    }
+  }, [selectedRecord]);
+
+  const appointmentMap = useMemo(() => {
+    const map = {};
+    appointments.forEach((apt) => {
+      map[apt.id] = apt;
+    });
+    return map;
+  }, [appointments]);
+
+  function isActionNeededForRole(rec) {
+    if (role === 'lecturer') {
+      return rec.status === 'PENDING_LECTURER' || rec.status === 'PENDING_BOTH';
+    }
+    return rec.status === 'PENDING_STUDENT' || rec.status === 'PENDING_BOTH';
+  }
+
+  const filteredRecords = useMemo(() => {
+    if (statusFilter === 'ALL') return records;
+    if (statusFilter === 'ACTION_NEEDED') {
+      return records.filter((rec) =>
+        role === 'lecturer'
+          ? rec.status === 'PENDING_LECTURER' || rec.status === 'PENDING_BOTH'
+          : rec.status === 'PENDING_STUDENT' || rec.status === 'PENDING_BOTH'
+      );
+    }
+    return records.filter((rec) => rec.status === statusFilter);
+  }, [records, statusFilter, role]);
+
+  const completedCount = records.filter((r) => r.status === 'COMPLETED').length;
+  const actionNeededCount = records.filter((r) =>
+    role === 'lecturer'
+      ? r.status === 'PENDING_LECTURER' || r.status === 'PENDING_BOTH'
+      : r.status === 'PENDING_STUDENT' || r.status === 'PENDING_BOTH'
+  ).length;
+
+  function formatAppointmentMeta(appointmentId) {
+    const apt = appointmentMap[appointmentId];
+    if (!apt) {
+      return {
+        title: `Consultation #${appointmentId}`,
+        subtitle: 'Academic advising session',
+      };
+    }
+    const purpose = apt.purpose || 'Academic advising session';
+    if (role === 'lecturer') {
+      const studentName = apt.student_name || '';
+      return {
+        title: purpose,
+        subtitle: studentName
+          ? `Student: ${studentName} · Session #${appointmentId}`
+          : `Session #${appointmentId}`,
+      };
+    }
+    const advisorName = apt.advisor_name || apt.lecturer_name || apt.advisor?.name || '';
+    return {
+      title: purpose,
+      subtitle: advisorName
+        ? `Advisor: ${advisorName} · Session #${appointmentId}`
+        : `Session #${appointmentId}`,
+    };
+  }
+
+  function handleActionClick(rec) {
+    if (isActionNeededForRole(rec) && onSelectRecord) {
+      onSelectRecord(rec.appointment_id);
     } else {
       setSelectedRecord(rec);
     }
-  };
+  }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Page Header matching Figma Screen 6 */}
-      <div>
-        <p className="text-xs font-medium text-purple-900/70">Student portal / History</p>
-        <h1 className="text-2xl font-bold text-[#240B44] mt-1">Consultation history</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Review completed sessions and revisit your advisor&apos;s feedback.
-        </p>
+    <div className="mm-stack">
+      <div className="mm-stat-grid">
+        <div className="mm-card mm-stat-card">
+          <p className="mm-stat-label">Total consultations</p>
+          <strong className="mm-stat-value">{records.length}</strong>
+          <span className="mm-field-hint">Recorded advising sessions</span>
+        </div>
+
+        <div className="mm-card mm-stat-card">
+          <p className="mm-stat-label">Completed consultations</p>
+          <strong className="mm-stat-value mm-stat-green">{completedCount}</strong>
+          <span className="mm-field-hint">Summary &amp; reflection finalized</span>
+        </div>
+
+        <div className="mm-card mm-stat-card">
+          <p className="mm-stat-label">Action needed</p>
+          <strong className="mm-stat-value mm-stat-amber">{actionNeededCount}</strong>
+          {actionNeededCount > 0 ? (
+            <button
+              type="button"
+              className="mm-text-button"
+              onClick={() => setStatusFilter('ACTION_NEEDED')}
+            >
+              {role === 'lecturer' ? 'Filter pending summaries' : 'Filter pending reflections'}
+            </button>
+          ) : (
+            <span className="mm-field-hint">
+              {role === 'lecturer' ? 'All summaries up to date' : 'All reflections up to date'}
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Main Card */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-[#240B44]">Completed consultations</h2>
+      <section className="mm-card mm-table-card" aria-labelledby="history-table-heading">
+        <div className="mm-table-heading">
+          <div>
+            <h2 id="history-table-heading">Consultation records</h2>
+            <p className="mm-section-description">
+              {role === 'lecturer'
+                ? 'Review past consultation summaries, mentee reflections, and session feedback.'
+                : 'View advisor notes, follow-up answers, and your submitted reflections.'}
+            </p>
+          </div>
+
           <select
-            value={semesterFilter}
-            onChange={(e) => setSemesterFilter(e.target.value)}
-            className="text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-700"
+            aria-label="Filter consultation records by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="mm-input mm-filter"
           >
-            <option value="Semester 1 · 2026/2027">Semester 1 · 2026/2027</option>
-            <option value="Semester 2 · 2025/2026">Semester 2 · 2025/2026</option>
+            <option value="ALL">All statuses</option>
+            <option value="ACTION_NEEDED">Needs my action</option>
+            <option value="PENDING_BOTH">Submissions due</option>
+            <option value="PENDING_STUDENT">Reflection due</option>
+            <option value="PENDING_LECTURER">Summary due</option>
+            <option value="COMPLETED">Completed</option>
           </select>
         </div>
 
         {loading ? (
-          <p className="p-6 text-sm text-gray-500">Loading consultation records...</p>
-        ) : records.length === 0 ? (
-          <p className="p-6 text-sm text-gray-500">No consultation records found yet.</p>
+          <div className="mm-empty">Loading consultation records...</div>
+        ) : error ? (
+          <p className="mm-error" role="alert">
+            {error}
+          </p>
+        ) : filteredRecords.length === 0 ? (
+          <div className="mm-empty-state">
+            <div className="mm-empty-icon" aria-hidden="true">
+              📋
+            </div>
+            <h3>No consultation records found</h3>
+            <p>
+              {statusFilter === 'ALL'
+                ? role === 'lecturer'
+                  ? 'Once a consultation session ends, its summary and student reflection will appear here.'
+                  : 'Once your advisor records a consultation summary or a session ends, it will appear here for review.'
+                : 'No consultations match the selected status filter.'}
+            </p>
+            {statusFilter !== 'ALL' && (
+              <button
+                type="button"
+                className="mm-button mm-button-secondary"
+                onClick={() => setStatusFilter('ALL')}
+              >
+                Show all records
+              </button>
+            )}
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="mm-table-wrapper" tabIndex={0}>
+            <table className="mm-table mm-appointment-table">
               <thead>
-                <tr className="border-b border-gray-200 text-xs font-semibold text-gray-500">
-                  <th className="py-3.5 px-6">Consultation</th>
-                  <th className="py-3.5 px-6">Date</th>
-                  <th className="py-3.5 px-6">Status</th>
-                  <th className="py-3.5 px-6 text-right">Action</th>
+                <tr>
+                  <th>Consultation</th>
+                  <th>Last updated</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-sm">
-                {records.map((rec) => {
+              <tbody>
+                {filteredRecords.map((rec) => {
                   const badge = STATUS_CONFIG[rec.status] || STATUS_CONFIG.PENDING_BOTH;
+                  const meta = formatAppointmentMeta(rec.appointment_id);
                   const formattedDate = rec.updated_at
                     ? new Date(rec.updated_at).toLocaleDateString('en-GB', {
                         day: '2-digit',
@@ -93,32 +251,36 @@ export default function ConsultationHistory({ onSelectRecord }) {
                         year: 'numeric',
                       })
                     : '—';
+                  const actionable = isActionNeededForRole(rec) && Boolean(onSelectRecord);
 
                   return (
-                    <tr key={rec.id} className="hover:bg-gray-50/70 transition">
-                      <td className="py-4 px-6 font-semibold text-gray-900">
-                        Consultation #{rec.appointment_id}
+                    <tr key={rec.id}>
+                      <td>
+                        <div className="mm-table-primary">{meta.title}</div>
+                        <p className="mm-table-secondary">{meta.subtitle}</p>
                       </td>
-                      <td className="py-4 px-6 text-gray-600">{formattedDate}</td>
-                      <td className="py-4 px-6">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge.style}`}
-                        >
-                          {badge.label}
-                        </span>
+                      <td>
+                        <strong>{formattedDate}</strong>
                       </td>
-                      <td className="py-4 px-6 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleActionClick(rec)}
-                          className="text-sm font-semibold text-[#4A1D7A] hover:underline"
-                        >
-                          {rec.status === 'PENDING_STUDENT'
-                            ? 'Submit reflection'
-                            : rec.status === 'COMPLETED'
-                              ? 'View summary'
-                              : 'View details'}
-                        </button>
+                      <td>
+                        <span className={badge.badgeClass}>{badge.label}</span>
+                      </td>
+                      <td>
+                        <div className="mm-actions mm-table-actions">
+                          <button
+                            type="button"
+                            className="mm-text-button"
+                            onClick={() => handleActionClick(rec)}
+                          >
+                            {actionable
+                              ? role === 'lecturer'
+                                ? 'Submit summary'
+                                : 'Submit reflection'
+                              : rec.status === 'COMPLETED'
+                                ? 'View summary'
+                                : 'View details'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -127,72 +289,93 @@ export default function ConsultationHistory({ onSelectRecord }) {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Record Detail Modal when clicking "View summary" / "View details" */}
-      {selectedRecord && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white border border-gray-200 rounded-xl max-w-2xl w-full p-6 space-y-5 shadow-lg max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+      <dialog
+        ref={dialogRef}
+        className="mm-modal"
+        aria-labelledby="consultation-record-dialog-title"
+        onClose={() => setSelectedRecord(null)}
+        onClick={(e) => {
+          if (e.target === dialogRef.current) setSelectedRecord(null);
+        }}
+      >
+        {selectedRecord && (
+          <div className="mm-stack">
+            <div className="mm-detail-heading">
               <div>
-                <p className="text-xs font-medium text-purple-900/70">Consultation Record</p>
-                <h3 className="text-lg font-bold text-[#240B44]">
-                  Consultation #{selectedRecord.appointment_id}
-                </h3>
+                <p className="mm-breadcrumb">Consultation record</p>
+                <h2 id="consultation-record-dialog-title">
+                  {formatAppointmentMeta(selectedRecord.appointment_id).title}
+                </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedRecord(null)}
-                className="text-sm font-medium text-gray-500 hover:text-gray-800 px-2.5 py-1 rounded-lg hover:bg-gray-100"
+              <span
+                className={
+                  (STATUS_CONFIG[selectedRecord.status] || STATUS_CONFIG.PENDING_BOTH).badgeClass
+                }
               >
-                Close
-              </button>
+                {(STATUS_CONFIG[selectedRecord.status] || STATUS_CONFIG.PENDING_BOTH).label}
+              </span>
             </div>
 
-            <div className="space-y-4 text-sm">
+            <dl className="mm-detail-list">
               <div>
-                <p className="font-semibold text-gray-900 mb-1">Lecturer&apos;s summary</p>
-                <div className="border border-gray-200 bg-gray-50/70 rounded-lg p-3 text-gray-700 whitespace-pre-line">
-                  {selectedRecord.lecturer_summary || 'No summary recorded yet.'}
-                </div>
+                <dt>Lecturer&apos;s summary &amp; agreed actions</dt>
+                <dd>{selectedRecord.lecturer_summary || 'No summary recorded yet.'}</dd>
               </div>
 
               {selectedRecord.follow_up_questions?.length > 0 && (
                 <div>
-                  <p className="font-semibold text-gray-900 mb-1.5">Follow-up questions &amp; answers</p>
-                  <div className="space-y-2.5">
-                    {selectedRecord.follow_up_questions.map((q) => (
-                      <div
-                        key={q.id}
-                        className="border border-gray-200 rounded-lg p-3 bg-purple-50/30 space-y-1"
-                      >
-                        <p className="font-medium text-[#240B44]">Q: {q.question_text}</p>
-                        <p className="text-gray-700">
-                          A: {q.student_answer || <span className="italic text-gray-400">Pending answer</span>}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
+                  <dt>Follow-up questions &amp; answers</dt>
+                  <dd>
+                    <div className="mm-stack" style={{ marginTop: '6px' }}>
+                      {selectedRecord.follow_up_questions.map((q) => (
+                        <div key={q.id} className="mm-info-message">
+                          <strong>Q: {q.question_text}</strong>
+                          <p>A: {q.student_answer || 'Pending student answer'}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </dd>
                 </div>
               )}
 
               <div>
-                <p className="font-semibold text-gray-900 mb-1">Student reflection</p>
-                <div className="border border-gray-200 bg-gray-50/70 rounded-lg p-3 text-gray-700 whitespace-pre-line">
-                  {selectedRecord.student_reflection || 'No reflection submitted yet.'}
-                </div>
+                <dt>Student reflection</dt>
+                <dd>{selectedRecord.student_reflection || 'No reflection submitted yet.'}</dd>
               </div>
 
               <div>
-                <p className="font-semibold text-gray-900 mb-1">Consultation evaluation feedback</p>
-                <div className="border border-gray-200 bg-gray-50/70 rounded-lg p-3 text-gray-700 whitespace-pre-line">
-                  {selectedRecord.student_feedback || 'No feedback submitted yet.'}
-                </div>
+                <dt>Consultation evaluation feedback</dt>
+                <dd>{selectedRecord.student_feedback || 'No feedback submitted yet.'}</dd>
               </div>
+            </dl>
+
+            <div className="mm-actions" style={{ justifyContent: 'flex-end' }}>
+              {isActionNeededForRole(selectedRecord) && onSelectRecord && (
+                <button
+                  type="button"
+                  className="mm-button"
+                  onClick={() => {
+                    const id = selectedRecord.appointment_id;
+                    setSelectedRecord(null);
+                    onSelectRecord(id);
+                  }}
+                >
+                  {role === 'lecturer' ? 'Submit summary' : 'Complete reflection'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="mm-button mm-button-secondary"
+                onClick={() => setSelectedRecord(null)}
+              >
+                Close
+              </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </div>
   );
 }

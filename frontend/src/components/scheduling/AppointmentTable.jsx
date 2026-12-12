@@ -31,6 +31,7 @@ export default function AppointmentTable({
   role = 'student',
   onView,
   onCancel,
+  onConsultationAction,
 }) {
   if (appointments.length === 0) {
     return (
@@ -172,6 +173,26 @@ export default function AppointmentTable({
                         }
                       >
                         View appointment
+                      </button>
+                    )}
+
+                    {appointment.status === 'incomplete' &&
+                      onConsultationAction && (
+                      <button
+                        type="button"
+                        className="mm-text-button"
+                        aria-label={
+                          role === 'lecturer'
+                            ? `Submit summary for appointment ${appointment.id}: ${primaryText}`
+                            : `Submit reflection for appointment ${appointment.id}: ${primaryText}`
+                        }
+                        onClick={() =>
+                          onConsultationAction(appointment)
+                        }
+                      >
+                        {role === 'lecturer'
+                          ? 'Submit summary'
+                          : 'Submit reflection'}
                       </button>
                     )}
 

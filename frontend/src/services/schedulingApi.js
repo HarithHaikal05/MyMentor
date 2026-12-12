@@ -1,5 +1,6 @@
 
 const API_BASE = '/api/scheduling';
+const AUTH_BASE = '/api/accounts';
 
 
 // =====================================
@@ -62,7 +63,8 @@ function getErrorMessage(data) {
 
 async function request(
   endpoint,
-  options = {}
+  options = {},
+  base = API_BASE
 ) {
   const method = (
     options.method || 'GET'
@@ -103,7 +105,7 @@ async function request(
 
   try {
     response = await fetch(
-      `${API_BASE}${endpoint}`,
+      `${base}${endpoint}`,
       {
         ...options,
         method,
@@ -162,7 +164,7 @@ async function request(
 // =====================================
 
 export async function initializeCsrf() {
-  return request('/auth/csrf/');
+  return request('/auth/csrf/', {}, AUTH_BASE);
 }
 
 
@@ -179,12 +181,12 @@ export async function loginUser(
       username,
       password,
     }),
-  });
+  }, AUTH_BASE);
 }
 
 
 export async function getCurrentUser() {
-  return request('/auth/me/');
+  return request('/auth/me/', {}, AUTH_BASE);
 }
 
 
@@ -193,7 +195,28 @@ export async function logoutUser() {
 
   return request('/auth/logout/', {
     method: 'POST',
-  });
+  }, AUTH_BASE);
+}
+
+
+export async function getAdminOverview() {
+  return request('/admin/overview/', {}, AUTH_BASE);
+}
+
+
+export async function assignStudentAdvisor(
+  studentId,
+  assignedAdvisorId
+) {
+  await initializeCsrf();
+
+  return request(`/admin/students/${studentId}/advisor/`, {
+    method: 'PATCH',
+
+    body: JSON.stringify({
+      assigned_advisor_id: assignedAdvisorId,
+    }),
+  }, AUTH_BASE);
 }
 
 

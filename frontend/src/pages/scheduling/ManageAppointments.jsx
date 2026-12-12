@@ -41,6 +41,7 @@ export default function ManageAppointments({
   appointments = [],
   navigation,
   onCancel,
+  onOpenSummary,
   initialAppointmentId = null,
   message = '',
 }) {
@@ -349,6 +350,7 @@ export default function ManageAppointments({
               setSelectedId(appointment.id)
             }
             onCancel={handleOpenCancel}
+            onConsultationAction={onOpenSummary}
           />
         )}
       </section>
@@ -467,6 +469,21 @@ export default function ManageAppointments({
             )}
 
             <div className="mm-actions">
+              {selectedAppointment.status === 'incomplete' &&
+                onOpenSummary && (
+                <button
+                  type="button"
+                  className="mm-button"
+                  onClick={() => {
+                    const apt = selectedAppointment;
+                    setSelectedId(null);
+                    onOpenSummary(apt);
+                  }}
+                >
+                  Submit summary
+                </button>
+              )}
+
               <button
                 type="button"
                 className="mm-button mm-button-secondary"

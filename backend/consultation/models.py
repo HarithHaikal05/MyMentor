@@ -56,10 +56,9 @@ class PostConsultationRecord(models.Model):
 
         self.save()
 
-        if self.status == 'COMPLETED':
-            from .services import sync_appointment_completion
+        from .services import sync_appointment_completion
 
-            sync_appointment_completion(self)
+        sync_appointment_completion(self)
 
     def __str__(self):
         return f"Appointment #{self.appointment_id} ({self.status})"

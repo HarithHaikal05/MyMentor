@@ -9,24 +9,60 @@ import {
   AdminEscalations,
 } from './modules/notifications/Module4App';
 import {
+  AdminAnalytics,
+  AdminProgramSetup,
+} from './pages/admin/AdminPortalViews';
+import {
   getCurrentUser,
   logoutUser,
 } from './services/schedulingApi';
-import LecturerSummaryForm from './consultation/LecturerSummaryForm';
-import StudentReflectionForm from './consultation/StudentReflectionForm';
-import ConsultationHistory from './consultation/ConsultationHistory';
+
+const ADMIN_PAGES = {
+  '#admin-escalations': {
+    key: 'escalations',
+    activePage: 'Escalations',
+    title: 'Escalations',
+    description: 'Review consultation cases and check the status of escalation notices.',
+  },
+  '#admin-users': {
+    key: 'users',
+    activePage: 'Program setup',
+    title: 'Program setup',
+    description: 'Manage mentor assignments and monitor student and advisor activity.',
+  },
+  '#admin-analytics': {
+    key: 'analytics',
+    activePage: 'Analytics',
+    title: 'Program analytics',
+    description: 'Review school-wide consultation activity and recent student feedback.',
+  },
+  '#admin-settings': {
+    key: 'settings',
+    activePage: 'Settings',
+    title: 'Semester settings',
+    description: 'Set semester dates, consultation requirements and reminder deadlines.',
+  },
+};
+
+function getAdminPageKey() {
+  return ADMIN_PAGES[window.location.hash]?.key || 'settings';
+}
 
 function AdminPortal({ user }) {
-  const [page, setPage] = useState(() =>
-    window.location.hash === '#admin-escalations'
-      ? 'escalations'
-      : 'settings'
-  );
+  const [page, setPage] = useState(getAdminPageKey);
 
   const navigation = [
     {
       label: 'Settings',
       href: '#admin-settings',
+    },
+    {
+      label: 'Program setup',
+      href: '#admin-users',
+    },
+    {
+      label: 'Analytics',
+      href: '#admin-analytics',
     },
     {
       label: 'Escalations',
@@ -36,46 +72,38 @@ function AdminPortal({ user }) {
 
   useEffect(() => {
     function handleHashChange() {
-      setPage(
-        window.location.hash === '#admin-escalations'
-          ? 'escalations'
-          : 'settings'
-      );
+      setPage(getAdminPageKey());
     }
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  if (page === 'escalations') {
-    return (
-      <SchedulingLayout
-        role="admin"
-        userName={user.name}
-        activePage="Escalations"
-        title="Escalations"
-        description="Review consultation cases and check the status of escalation notices."
-        navigation={navigation}
-      >
-        <div className="m4-embedded">
-          <AdminEscalations />
-        </div>
-      </SchedulingLayout>
-    );
-  }
+  const currentMeta =
+    Object.values(ADMIN_PAGES).find((item) => item.key === page) ||
+    ADMIN_PAGES['#admin-settings'];
 
   return (
     <SchedulingLayout
       role="admin"
       userName={user.name}
-      activePage="Settings"
-      title="Semester settings"
-      description="Set semester dates, consultation requirements and reminder deadlines."
+      activePage={currentMeta.activePage}
+      title={currentMeta.title}
+      description={currentMeta.description}
       navigation={navigation}
     >
-      <div className="m4-embedded">
-        <AdminSemesterSettings />
-      </div>
+      {page === 'users' && <AdminProgramSetup />}
+      {page === 'analytics' && <AdminAnalytics />}
+      {page === 'escalations' && (
+        <div className="m4-embedded">
+          <AdminEscalations />
+        </div>
+      )}
+      {page === 'settings' && (
+        <div className="m4-embedded">
+          <AdminSemesterSettings />
+        </div>
+      )}
     </SchedulingLayout>
   );
 }
@@ -85,10 +113,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
-
-  // Module 2 navigation & appointment selection state
-  const [activeView, setActiveView] = useState('scheduling');
-  const [appointmentId, setAppointmentId] = useState(1);
 
   // ==========================================
   // RESTORE EXISTING SESSION
@@ -116,7 +140,6 @@ export default function App() {
   function handleLogin(authenticatedUser) {
     setUser(authenticatedUser);
     setError('');
-    setActiveView('scheduling');
 
     if (authenticatedUser.role === 'lecturer') {
       window.location.hash = '#availability';
@@ -137,7 +160,6 @@ export default function App() {
     try {
       await logoutUser();
       setUser(null);
-      setActiveView('scheduling');
       window.location.hash = '';
     } catch (err) {
       setError(err.message);
@@ -181,64 +203,7 @@ export default function App() {
   return (
     <>
       <div className="mm-session-bar">
-        <span>
-          Signed in as {user.name}
-        </span>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveView('scheduling')}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-              activeView === 'scheduling'
-                ? 'bg-[#4A1D7A] text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            {user.role === 'admin' ? 'Admin Portal' : 'Scheduling'}
-          </button>
-
-          {user.role === 'lecturer' && (
-            <button
-              type="button"
-              onClick={() => setActiveView('lecturer-summary')}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                activeView === 'lecturer-summary'
-                  ? 'bg-[#4A1D7A] text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              Consultation Summary
-            </button>
-          )}
-
-          {user.role === 'student' && (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveView('history')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                  activeView === 'history'
-                    ? 'bg-[#4A1D7A] text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                Consultation History
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('student-reflection')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                  activeView === 'student-reflection'
-                    ? 'bg-[#4A1D7A] text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                Submit Reflection
-              </button>
-            </>
-          )}
-        </div>
+        <span>Signed in as {user.name}</span>
 
         <button
           type="button"
@@ -256,76 +221,22 @@ export default function App() {
         </p>
       )}
 
-      {/* Module 1 & Module 4: Scheduling & Admin Views */}
-      {activeView === 'scheduling' && user.role === 'lecturer' && (
-        <LecturerScheduling
-          key={user.id}
-          user={user}
-        />
+      {user.role === 'lecturer' && (
+        <LecturerScheduling key={user.id} user={user} />
       )}
 
-      {activeView === 'scheduling' && user.role === 'student' && (
-        <StudentScheduling
-          key={user.id}
-          user={user}
-        />
+      {user.role === 'student' && (
+        <StudentScheduling key={user.id} user={user} />
       )}
 
-      {activeView === 'scheduling' && user.role === 'admin' && (
-        <AdminPortal
-          key={user.id}
-          user={user}
-        />
+      {user.role === 'admin' && (
+        <AdminPortal key={user.id} user={user} />
       )}
 
-      {activeView === 'scheduling' && !['student', 'lecturer', 'admin'].includes(user.role) && (
+      {!['student', 'lecturer', 'admin'].includes(user.role) && (
         <div className="mm-page-state">
           <h2>Access denied</h2>
-          <p>
-            This account cannot access the portal.
-          </p>
-        </div>
-      )}
-
-      {/* Module 2: Post-Consultation Views */}
-      {activeView !== 'scheduling' && (
-        <div className="min-h-screen bg-[#F7F6FA] py-8 px-4">
-          <div className="max-w-4xl mx-auto mb-4 flex items-center justify-end gap-2 text-sm">
-            <label htmlFor="appointmentIdInput" className="text-gray-600 font-medium">
-              Appointment ID:
-            </label>
-            <input
-              id="appointmentIdInput"
-              type="number"
-              min={1}
-              value={appointmentId}
-              onChange={(e) => setAppointmentId(Number(e.target.value))}
-              className="w-20 bg-white border border-gray-300 rounded-lg px-2.5 py-1"
-            />
-          </div>
-
-          {activeView === 'lecturer-summary' && user.role === 'lecturer' && (
-            <LecturerSummaryForm
-              appointmentId={appointmentId}
-              onSubmitted={() => setActiveView('scheduling')}
-            />
-          )}
-
-          {activeView === 'history' && user.role === 'student' && (
-            <ConsultationHistory
-              onSelectRecord={(id) => {
-                setAppointmentId(id);
-                setActiveView('student-reflection');
-              }}
-            />
-          )}
-
-          {activeView === 'student-reflection' && user.role === 'student' && (
-            <StudentReflectionForm
-              appointmentId={appointmentId}
-              onSubmitted={() => setActiveView('history')}
-            />
-          )}
+          <p>This account cannot access the portal.</p>
         </div>
       )}
     </>

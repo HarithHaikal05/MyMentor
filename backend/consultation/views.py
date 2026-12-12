@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
@@ -7,13 +8,18 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from scheduling.models import Appointment
+from scheduling.services import update_expired_appointments
 from .models import FollowUpQuestion, PostConsultationRecord
 from .serializers import (
     LecturerSubmissionSerializer,
     PostConsultationRecordSerializer,
     StudentSubmissionSerializer,
 )
-from .services import ensure_consultation_record, ensure_consultation_record_for_id
+from .services import (
+    ensure_consultation_records,
+    ensure_ended_consultation_record,
+    get_appointment_for_consultation,
+)
 
 
 def _ensure_ended_status(appointment):
@@ -33,19 +39,24 @@ def pending_lecturer_consultations(request):
     if getattr(request.user, 'role', None) != 'lecturer':
         raise PermissionDenied('Only lecturers can view pending lecturer consultations.')
 
+    update_expired_appointments()
+
     incomplete_appointments = Appointment.objects.select_related(
         'slot__lecturer', 'student'
     ).filter(
         slot__lecturer=request.user,
         status=Appointment.Status.INCOMPLETE,
     )
-    for apt in incomplete_appointments:
-        ensure_consultation_record(apt)
+    ensure_consultation_records(incomplete_appointments)
 
-    records = PostConsultationRecord.objects.filter(
-        lecturer=request.user,
-        lecturer_submitted_at__isnull=True,
-    ).order_by('-updated_at')
+    records = (
+        PostConsultationRecord.objects.filter(
+            lecturer=request.user,
+            lecturer_submitted_at__isnull=True,
+        )
+        .prefetch_related('follow_up_questions')
+        .order_by('-updated_at')
+    )
     return Response(PostConsultationRecordSerializer(records, many=True).data)
 
 
@@ -53,29 +64,43 @@ def pending_lecturer_consultations(request):
 @permission_classes([IsAuthenticated])
 def get_consultation_detail(request, appointment_id):
     """FR-24: Students & lecturers view summary, questions, reflection, and feedback."""
-    _, record = ensure_consultation_record_for_id(appointment_id)
+    appointment = get_appointment_for_consultation(appointment_id)
     if (
-        request.user.id not in (record.student_id, record.lecturer_id)
+        request.user.id not in (appointment.student_id, appointment.slot.lecturer_id)
         and getattr(request.user, 'role', None) != 'admin'
     ):
         raise PermissionDenied('You do not have permission to view this consultation.')
+
+    record = ensure_ended_consultation_record(appointment)
     return Response(PostConsultationRecordSerializer(record).data)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def submit_lecturer_summary(request, appointment_id):
     """FR-22, FR-23, FR-28, FR-29, FR-31: Lecturer submits summary & follow-up questions."""
-    appointment, record = ensure_consultation_record_for_id(appointment_id)
+    appointment = get_appointment_for_consultation(appointment_id)
     if (
         getattr(request.user, 'role', None) != 'lecturer'
         or appointment.slot.lecturer_id != request.user.id
     ):
         raise PermissionDenied('Only the assigned lecturer can submit this summary.')
+
+    record = ensure_ended_consultation_record(appointment)
     _ensure_ended_status(appointment)
+
+    if appointment.status == Appointment.Status.COMPLETED or record.status == 'COMPLETED':
+        raise ValidationError('Completed consultations cannot be edited.')
 
     serializer = LecturerSubmissionSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+
+    existing_answers = {
+        q.question_text.strip(): q.student_answer
+        for q in record.follow_up_questions.all()
+        if (q.student_answer or '').strip()
+    }
 
     record.lecturer_summary = serializer.validated_data['lecturer_summary']
     record.lecturer_submitted_at = timezone.now()
@@ -83,7 +108,12 @@ def submit_lecturer_summary(request, appointment_id):
 
     record.follow_up_questions.all().delete()
     for q_text in serializer.validated_data['follow_up_questions']:
-        FollowUpQuestion.objects.create(record=record, question_text=q_text)
+        cleaned = q_text.strip()
+        FollowUpQuestion.objects.create(
+            record=record,
+            question_text=cleaned,
+            student_answer=existing_answers.get(cleaned),
+        )
 
     record.run_completion_check()
     return Response(PostConsultationRecordSerializer(record).data, status=status.HTTP_200_OK)
@@ -91,15 +121,21 @@ def submit_lecturer_summary(request, appointment_id):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def submit_student_reflection(request, appointment_id):
     """FR-25, FR-26, FR-27, FR-28, FR-31, FR-33: Student submits reflection, answers & feedback."""
-    appointment, record = ensure_consultation_record_for_id(appointment_id)
+    appointment = get_appointment_for_consultation(appointment_id)
     if (
         getattr(request.user, 'role', None) != 'student'
         or appointment.student_id != request.user.id
     ):
         raise PermissionDenied('Only the booked student can submit this reflection.')
+
+    record = ensure_ended_consultation_record(appointment)
     _ensure_ended_status(appointment)
+
+    if appointment.status == Appointment.Status.COMPLETED or record.status == 'COMPLETED':
+        raise ValidationError('Completed consultations cannot be edited.')
 
     serializer = StudentSubmissionSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -108,12 +144,15 @@ def submit_student_reflection(request, appointment_id):
         item['question_id']: item['student_answer']
         for item in serializer.validated_data['answers']
     }
-    for question in record.follow_up_questions.all():
+    questions = list(record.follow_up_questions.all())
+    for question in questions:
         if question.id not in answers_map or not answers_map[question.id].strip():
             return Response(
                 {'error': f'Answer required for question: "{question.question_text}"'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+    for question in questions:
         question.student_answer = answers_map[question.id]
         question.save()
 
@@ -130,18 +169,23 @@ def submit_student_reflection(request, appointment_id):
 @permission_classes([IsAuthenticated])
 def consultation_history(request):
     """FR-32: View consultation history for the logged-in student or lecturer."""
+    update_expired_appointments()
+
     incomplete_appointments = Appointment.objects.select_related(
         'slot__lecturer', 'student'
     ).filter(
         Q(student=request.user) | Q(slot__lecturer=request.user),
         status=Appointment.Status.INCOMPLETE,
     )
-    for apt in incomplete_appointments:
-        ensure_consultation_record(apt)
+    ensure_consultation_records(incomplete_appointments)
 
-    records = PostConsultationRecord.objects.filter(
-        Q(student=request.user) | Q(lecturer=request.user)
-    ).order_by('-updated_at')
+    records = (
+        PostConsultationRecord.objects.filter(
+            Q(student=request.user) | Q(lecturer=request.user)
+        )
+        .prefetch_related('follow_up_questions')
+        .order_by('-updated_at')
+    )
     return Response(PostConsultationRecordSerializer(records, many=True).data)
 
 
@@ -149,12 +193,14 @@ def consultation_history(request):
 @permission_classes([IsAuthenticated])
 def get_feedback_for_sentiment(request, appointment_id):
     """FR-33: Expose submitted student feedback to the sentiment analysis module."""
-    _, record = ensure_consultation_record_for_id(appointment_id)
+    appointment = get_appointment_for_consultation(appointment_id)
     if (
-        record.lecturer_id != request.user.id
+        appointment.slot.lecturer_id != request.user.id
         and getattr(request.user, 'role', None) != 'admin'
     ):
         raise PermissionDenied('Only the assigned lecturer or an admin can access feedback.')
+
+    record = ensure_ended_consultation_record(appointment)
     return Response({
         'appointment_id': record.appointment_id,
         'student_feedback': record.student_feedback,

@@ -1,6 +1,12 @@
 import logo from '../../assets/mymentor-logo.png';
 import '../../styles/scheduling.css';
 
+const PORTAL_BY_ROLE = {
+  lecturer: { name: 'Lecturer portal', homeHref: '#availability' },
+  admin: { name: 'Admin portal', homeHref: '#admin-settings' },
+  student: { name: 'Student portal', homeHref: '#appointments' },
+};
+
 export default function SchedulingLayout({
   role = 'student',
   userName = '',
@@ -11,15 +17,8 @@ export default function SchedulingLayout({
   headerAction,
   children,
 }) {
-  const portalName =
-    role === 'lecturer'
-      ? 'Lecturer portal'
-      : 'Student portal';
-
-  const homeHref =
-    role === 'lecturer'
-      ? '#availability'
-      : '#appointments';
+  const { name: portalName, homeHref } =
+    PORTAL_BY_ROLE[role] || PORTAL_BY_ROLE.student;
 
   const initials = userName
     .trim()
