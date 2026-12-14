@@ -2,6 +2,7 @@ from django.core.mail import send_mail
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from consultation.models import PostConsultationRecord
 from notifications.models import Escalation, Notification, SemesterRequirement
 
 
@@ -37,14 +38,101 @@ class Command(BaseCommand):
             fail_silently=False,
         )
 
+    def _has_unread_notification(self, recipient_email, notif_type, title):
+        return Notification.objects.filter(
+            recipient_email=recipient_email,
+            notification_type=notif_type,
+            title=title,
+            is_read=False,
+        ).exists()
+
+    def _send_pending_summary_reminders(self):
+        sent = 0
+        pending_records = (
+            PostConsultationRecord.objects.exclude(status="COMPLETED")
+            .select_related("lecturer", "student")
+            .prefetch_related("follow_up_questions")
+        )
+
+        for record in pending_records:
+            lecturer = record.lecturer
+            student = record.student
+            lecturer_name = lecturer.get_full_name() or lecturer.username
+            student_name = student.get_full_name() or student.username
+
+            has_unanswered_questions = any(
+                not (q.student_answer or "").strip()
+                for q in record.follow_up_questions.all()
+            )
+
+            # Remind lecturer if their summary is still unsubmitted
+            lecturer_pending = (
+                record.status in ("PENDING_BOTH", "PENDING_LECTURER")
+                or not record.lecturer_submitted_at
+            )
+            if lecturer_pending and lecturer.email:
+                title = f"Pending consultation summary (Appointment #{record.appointment_id})"
+                if not self._has_unread_notification(
+                    lecturer.email, "SUMMARY_PENDING", title
+                ):
+                    message = (
+                        f"Please submit your post-consultation summary for "
+                        f"Appointment #{record.appointment_id} with {student_name}."
+                    )
+                    self._create_and_email(
+                        recipient_name=lecturer_name,
+                        recipient_email=lecturer.email,
+                        recipient_role="LECTURER",
+                        notif_type="SUMMARY_PENDING",
+                        title=title,
+                        message=message,
+                    )
+                    sent += 1
+
+            # Remind student if their reflection or follow-up answers are still missing
+            student_pending = (
+                record.status in ("PENDING_BOTH", "PENDING_STUDENT")
+                or not record.student_submitted_at
+                or has_unanswered_questions
+            )
+            if student_pending and student.email:
+                title = f"Pending consultation reflection (Appointment #{record.appointment_id})"
+                if not self._has_unread_notification(
+                    student.email, "SUMMARY_PENDING", title
+                ):
+                    if record.student_submitted_at and has_unanswered_questions:
+                        message = (
+                            f"You still have unanswered follow-up questions for "
+                            f"Appointment #{record.appointment_id} with {lecturer_name}. "
+                            f"Please complete them to finish your session."
+                        )
+                    else:
+                        message = (
+                            f"Please submit your post-consultation reflection and feedback "
+                            f"for Appointment #{record.appointment_id} with {lecturer_name} "
+                            f"to complete your session."
+                        )
+                    self._create_and_email(
+                        recipient_name=student_name,
+                        recipient_email=student.email,
+                        recipient_role="STUDENT",
+                        notif_type="SUMMARY_PENDING",
+                        title=title,
+                        message=message,
+                    )
+                    sent += 1
+
+        return sent
+
     def handle(self, *args, **options):
         today = timezone.localdate()
         sent_count = 0
 
-        # 1. Upcoming 24-hour meetings & pending post-session summaries
-        # TODO (Team Integration): Replace --demo sample entries with queries to
-        # scheduling.Appointment (start_time within 24h) and
-        # consultation.Summary (missing lecturer summary or student reflection).
+        # 1. Pending post-session summaries & student reflections (Module 2 integration)
+        sent_count += self._send_pending_summary_reminders()
+
+        # 2. Upcoming 24-hour meetings (demo entries kept for standalone testing)
+        # TODO (Module 1 Integration): Query scheduling.Appointment for meetings within 24h.
         if options["demo"]:
             demo_reminders = [
                 (
@@ -76,7 +164,7 @@ class Command(BaseCommand):
                 self._create_and_email(*item)
                 sent_count += 1
 
-        # 2. Active semester compliance reminder check
+        # 3. Active semester compliance reminder check
         active_semester = SemesterRequirement.objects.filter(is_active=True).first()
         if active_semester:
             deadline = active_semester.reminder_deadline or active_semester.end_date
