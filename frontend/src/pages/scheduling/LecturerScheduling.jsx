@@ -11,6 +11,7 @@ import ManageAvailability from './ManageAvailability';
 import ManageAppointments from './ManageAppointments';
 import ConsultationHistory from '../../consultation/ConsultationHistory';
 import LecturerSummaryForm from '../../consultation/LecturerSummaryForm';
+import SentimentOverview from '../../sentiment/SentimentOverview';
 import {
   LecturerMenteeTracking,
   NotificationsScreen,
@@ -35,6 +36,9 @@ function getCurrentPage() {
   }
   if (window.location.hash === '#lecturer-history') {
     return 'history';
+  }
+  if (window.location.hash === '#lecturer-sentiment') {
+    return 'sentiment';
   }
   if (window.location.hash === '#lecturer-mentees') {
     return 'mentees';
@@ -94,6 +98,10 @@ export default function LecturerScheduling({
     {
       label: 'Consultation history',
       href: '#lecturer-history',
+    },
+    {
+      label: 'Sentiment analysis',
+      href: '#lecturer-sentiment',
     },
     {
       label: 'Mentees',
@@ -407,6 +415,28 @@ export default function LecturerScheduling({
             setPage('summary');
           }}
         />
+      </SchedulingLayout>
+    );
+
+  }
+
+
+  // =====================================
+  // MODULE 3 — SENTIMENT WORD ANALYSIS
+  // =====================================
+
+  if (page === 'sentiment') {
+
+    return (
+      <SchedulingLayout
+        role="lecturer"
+        userName={user.name}
+        activePage="Sentiment analysis"
+        title="Sentiment analysis"
+        description="Analyze student post-consultation feedback with VADER NLP and monitor at-risk students."
+        navigation={navigation}
+      >
+        <SentimentOverview />
       </SchedulingLayout>
     );
 
