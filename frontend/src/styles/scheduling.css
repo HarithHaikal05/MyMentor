@@ -3733,3 +3733,104 @@ a.mm-text-button {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Module 3 — Sentiment Word Analysis */
+.mm-stat-red {
+  color: #b42318;
+}
+
+.mm-at-risk-card {
+  border-left: 4px solid #b42318;
+}
+
+.mm-at-risk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 24px 24px;
+}
+
+.mm-at-risk-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid #f4c7c3;
+  border-radius: 10px;
+  background: #fff7f7;
+}
+
+.mm-at-risk-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mm-at-risk-quote {
+  margin: 0;
+  color: #3a2b35;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.mm-sentiment-score {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-sentiment-score-concerning {
+  color: #b42318;
+}
+
+.mm-sentiment-excerpt {
+  margin: 0;
+  max-width: 360px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #362e40;
+}
+
+.mm-sentiment-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.mm-sentiment-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e4dcf0;
+  border-radius: 10px;
+  background: #faf7fd;
+}
+
+.mm-sentiment-inline-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.mm-sentiment-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mm-token-chip {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1e8fa;
+  color: #592881;
+  font-size: 12px;
+  font-weight: 600;
+}

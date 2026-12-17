@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { extractApiError } from './api';
+import { analyzeConsultationSentiment } from '../sentiment/api';
 
 const STATUS_CONFIG = {
   COMPLETED: {
@@ -30,6 +31,9 @@ export default function ConsultationHistory({
   const [error, setError] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [sentimentResult, setSentimentResult] = useState(null);
+  const [sentimentLoading, setSentimentLoading] = useState(false);
+  const [sentimentError, setSentimentError] = useState('');
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -65,11 +69,26 @@ export default function ConsultationHistory({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (selectedRecord && !dialog.open) {
+      setSentimentResult(null);
+      setSentimentError('');
       dialog.showModal();
     } else if (!selectedRecord && dialog.open) {
       dialog.close();
     }
   }, [selectedRecord]);
+
+  async function handleRunRecordSentiment(appointmentId) {
+    setSentimentLoading(true);
+    setSentimentError('');
+    try {
+      const result = await analyzeConsultationSentiment(appointmentId);
+      setSentimentResult(result);
+    } catch (err) {
+      setSentimentError(err.message || 'Unable to run sentiment analysis.');
+    } finally {
+      setSentimentLoading(false);
+    }
+  }
 
   const appointmentMap = useMemo(() => {
     const map = {};
@@ -350,6 +369,63 @@ export default function ConsultationHistory({
                 <dd>{selectedRecord.student_feedback || 'No feedback submitted yet.'}</dd>
               </div>
             </dl>
+
+            {role === 'lecturer' && selectedRecord.student_feedback && (
+              <div className="mm-sentiment-panel">
+                <div className="mm-detail-heading">
+                  <div>
+                    <strong>VADER Sentiment Analysis</strong>
+                    <p className="mm-table-secondary">
+                      Evaluate student emotional tone and save to the At-Risk Overview.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="mm-button"
+                    disabled={sentimentLoading}
+                    onClick={() => handleRunRecordSentiment(selectedRecord.appointment_id)}
+                  >
+                    {sentimentLoading
+                      ? 'Analyzing...'
+                      : sentimentResult
+                        ? 'Re-run Sentiment Analysis'
+                        : 'Run Sentiment Analysis'}
+                  </button>
+                </div>
+
+                {sentimentError && (
+                  <p className="mm-error" role="alert">
+                    {sentimentError}
+                  </p>
+                )}
+
+                {sentimentResult && (
+                  <div className="mm-sentiment-inline-result">
+                    <span
+                      className={
+                        sentimentResult.label === 'Concerning'
+                          ? 'mm-status mm-status-cancelled'
+                          : sentimentResult.label === 'Positive'
+                            ? 'mm-status mm-status-completed'
+                            : 'mm-status mm-status-incomplete'
+                      }
+                    >
+                      {sentimentResult.label}
+                    </span>
+                    <strong>
+                      Compound score:{' '}
+                      {sentimentResult.compound_score > 0 ? '+' : ''}
+                      {sentimentResult.compound_score.toFixed(2)}
+                    </strong>
+                    <span className="mm-table-secondary">
+                      (Pos {(sentimentResult.scores.positive * 100).toFixed(0)}% · Neu{' '}
+                      {(sentimentResult.scores.neutral * 100).toFixed(0)}% · Neg{' '}
+                      {(sentimentResult.scores.negative * 100).toFixed(0)}%)
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="mm-actions" style={{ justifyContent: 'flex-end' }}>
               {isActionNeededForRole(selectedRecord) && onSelectRecord && (
