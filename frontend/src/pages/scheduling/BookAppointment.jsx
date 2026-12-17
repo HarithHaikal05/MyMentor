@@ -4,9 +4,8 @@ import { useState } from 'react';
 
 import SchedulingLayout from '../../components/scheduling/SchedulingLayout';
 import Calendar from '../../components/scheduling/Calendar';
-import TimeSlot, {
-  formatTime,
-} from '../../components/scheduling/TimeSlot';
+import TimeSlot from '../../components/scheduling/TimeSlot';
+import { formatTime } from '../../lib/format';
 import AdvisorCard from '../../components/scheduling/AdvisorCard';
 
 function formatDate(date) {
@@ -78,6 +77,7 @@ export default function BookAppointment({
 
   const [purpose, setPurpose] = useState('');
   const [error, setError] = useState('');
+  const [topicError, setTopicError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // =====================================
@@ -163,24 +163,39 @@ export default function BookAppointment({
       return;
     }
 
-    if (!purpose.trim()) {
-      setError('Please enter a consultation topic.');
+    const trimmedPurpose = purpose.trim();
+
+    if (!trimmedPurpose) {
+      setTopicError(
+        'Add a short topic so your advisor knows what to prepare.'
+      );
+      document.getElementById('topic')?.focus();
       return;
     }
 
-    if (purpose.trim().length > 250) {
-      setError(
+    if (trimmedPurpose.length < 10) {
+      setTopicError(
+        'Please add a little more detail (at least 10 characters).'
+      );
+      document.getElementById('topic')?.focus();
+      return;
+    }
+
+    if (trimmedPurpose.length > 250) {
+      setTopicError(
         'The consultation topic must not exceed 250 characters.'
       );
+      document.getElementById('topic')?.focus();
       return;
     }
 
+    setTopicError('');
     setSubmitting(true);
 
     try {
       await onBook({
         slot: Number(chosenSlot.id),
-        purpose: purpose.trim(),
+        purpose: trimmedPurpose,
       });
     } catch (err) {
       setError(
@@ -357,12 +372,16 @@ export default function BookAppointment({
               value={purpose}
               onChange={(event) => {
                 setPurpose(event.target.value);
+                setTopicError('');
                 setError('');
               }}
               maxLength={250}
               rows={4}
               disabled={submitting}
-              aria-describedby="topic-hint"
+              aria-invalid={topicError ? 'true' : undefined}
+              aria-describedby={
+                topicError ? 'topic-hint topic-error' : 'topic-hint'
+              }
               required
             />
 
@@ -372,13 +391,19 @@ export default function BookAppointment({
                 className="mm-field-hint"
               >
                 Briefly describe what you would
-                like to discuss.
+                like to discuss (10–250 characters).
               </span>
 
               <span className="mm-character-count">
                 {purpose.length}/250
               </span>
             </div>
+
+            {topicError && (
+              <p className="mm-field-error" id="topic-error" role="alert">
+                {topicError}
+              </p>
+            )}
           </div>
 
           {/* BOOKING SUMMARY */}
@@ -432,11 +457,7 @@ export default function BookAppointment({
             <button
               type="submit"
               className="mm-button"
-              disabled={
-                submitting ||
-                !chosenSlot ||
-                !purpose.trim()
-              }
+              disabled={submitting}
             >
               {submitting
                 ? 'Booking...'

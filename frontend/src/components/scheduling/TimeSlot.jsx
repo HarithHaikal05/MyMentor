@@ -1,29 +1,5 @@
 import { useId } from 'react';
-
-export function formatTime(time) {
-  if (!time) return '';
-
-  const [hours, minutes] = String(time).split(':');
-
-  const hour = Number(hours);
-  const minute = Number(minutes);
-
-  if (
-    !Number.isInteger(hour) ||
-    !Number.isInteger(minute) ||
-    hour < 0 ||
-    hour > 23 ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    return '';
-  }
-
-  const period = hour >= 12 ? 'PM' : 'AM';
-  const displayHour = hour % 12 || 12;
-
-  return `${displayHour}:${String(minute).padStart(2, '0')} ${period}`;
-}
+import { formatTime } from '../../lib/format';
 
 export default function TimeSlot({
   slots = [],

@@ -1,20 +1,24 @@
 
-from django.contrib.auth import authenticate, login, logout
+import json
+
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.http import JsonResponse
-from django.views.decorators.csrf import (
-    ensure_csrf_cookie,
-    csrf_protect,
-)
-from django.views.decorators.http import (
-    require_GET,
-    require_POST,
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.http import require_GET, require_POST
+
+from mymentor.throttling import (
+    clear_attempts,
+    client_ip,
+    is_rate_limited,
+    register_attempt,
 )
 
-import json
+
+User = get_user_model()
 
 
 def serialize_user(user):
-
     advisor = user.assigned_advisor
 
     return {
@@ -23,6 +27,7 @@ def serialize_user(user):
         'name': user.get_full_name() or user.username,
         'email': user.email,
         'role': user.role,
+        'email_verified': user.email_verified,
         'assigned_advisor': {
             'id': advisor.id,
             'name': (
@@ -43,50 +48,110 @@ def csrf_token(request):
     })
 
 
-def login_with_roles(request, allowed_roles):
+def _resolve_login_username(identifier):
+    user = User.objects.filter(username=identifier).first()
+
+    if user is None:
+        user = User.objects.filter(email__iexact=identifier).first()
+
+    return user.username if user else identifier
+
+
+def login_with_roles(request, allowed_roles, portal_label='portal'):
 
     try:
         data = json.loads(request.body)
 
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({
-            'detail': 'Invalid request data.'
+            'detail': 'Invalid request data.',
+            'code': 'invalid_request',
         }, status=400)
 
     if not isinstance(data, dict):
         return JsonResponse({
-            'detail': 'Invalid request data.'
+            'detail': 'Invalid request data.',
+            'code': 'invalid_request',
         }, status=400)
 
-    username = data.get('username')
+    identifier = data.get('username')
     password = data.get('password')
 
     if (
-        not isinstance(username, str)
+        not isinstance(identifier, str)
         or not isinstance(password, str)
-        or not username.strip()
+        or not identifier.strip()
         or not password
     ):
         return JsonResponse({
-            'detail': 'Username and password are required.'
+            'detail': 'Please enter your username or email and password.',
+            'code': 'missing_credentials',
+            'fields': {
+                'username': ['Enter your username or USM email address.'],
+                'password': ['Enter your password.'],
+            },
         }, status=400)
 
+    identifier = identifier.strip()
+
+    throttle_key = f'{client_ip(request)}:{identifier.lower()}'
+    if is_rate_limited(
+        'login',
+        throttle_key,
+        settings.LOGIN_THROTTLE_LIMIT,
+        settings.LOGIN_THROTTLE_WINDOW,
+    ):
+        return JsonResponse({
+            'detail': (
+                'Too many sign-in attempts. Please wait a few minutes, '
+                'then try again or reset your password.'
+            ),
+            'code': 'throttled',
+            'retry_after': settings.LOGIN_THROTTLE_WINDOW,
+        }, status=429)
+
+    username = _resolve_login_username(identifier)
     user = authenticate(
         request,
-        username=username.strip(),
+        username=username,
         password=password
     )
 
     if user is None:
+        register_attempt(
+            'login',
+            throttle_key,
+            settings.LOGIN_THROTTLE_WINDOW,
+        )
         return JsonResponse({
-            'detail': 'Invalid username or password.'
+            'detail': (
+                "We couldn't match that username or email and password. "
+                'Please check your details and try again.'
+            ),
+            'code': 'invalid_credentials',
         }, status=401)
 
     if user.role not in allowed_roles:
         return JsonResponse({
-            'detail': 'This account cannot access the scheduling portal.'
+            'detail': (
+                'This account cannot access the portal. '
+                'Please contact your programme administrator if you need help.'
+            ),
+            'code': 'role_not_allowed',
         }, status=403)
 
+    if not user.email_verified:
+        return JsonResponse({
+            'detail': (
+                'Your account is awaiting administrator approval. '
+                'Please contact your programme administrator if you have '
+                'not been approved yet.'
+            ),
+            'code': 'email_not_verified',
+            'email': user.email,
+        }, status=403)
+
+    clear_attempts('login', throttle_key)
     login(request, user)
 
     return JsonResponse(serialize_user(user))
@@ -102,12 +167,21 @@ def current_user_with_roles(request, allowed_roles):
 
     if not request.user.is_authenticated:
         return JsonResponse({
-            'detail': 'Authentication required.'
+            'detail': 'Authentication required.',
+            'code': 'not_authenticated',
         }, status=401)
 
     if request.user.role not in allowed_roles:
         return JsonResponse({
-            'detail': 'Scheduling portal access denied.'
+            'detail': 'Portal access denied.',
+            'code': 'role_not_allowed',
+        }, status=403)
+
+    if not request.user.email_verified:
+        return JsonResponse({
+            'detail': 'Your account is awaiting administrator approval.',
+            'code': 'email_not_verified',
+            'email': request.user.email,
         }, status=403)
 
     return JsonResponse(

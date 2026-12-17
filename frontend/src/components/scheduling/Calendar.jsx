@@ -32,6 +32,8 @@ export default function Calendar({
 
   useEffect(() => {
     if (selectedDate) {
+      // Keep the visible month in sync when the selected date changes elsewhere.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCurrentMonth(getMonth(selectedDate));
     }
   }, [selectedDate]);

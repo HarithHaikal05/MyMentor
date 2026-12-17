@@ -1,6 +1,48 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { notificationsApi } from './api';
 import './Module4.css';
+
+const REMINDER_TEMPLATES = {
+  STUDENT: {
+    MEETING_24H: {
+      title: 'Upcoming consultation reminder',
+      message:
+        'Reminder: You have a scheduled academic mentoring session in 24 hours.',
+    },
+    SUMMARY_PENDING: {
+      title: 'Your reflection is due',
+      message:
+        'Please submit your post-consultation reflection and feedback to complete your session.',
+    },
+    NON_COMPLIANCE: {
+      title: 'Semester compliance reminder',
+      message:
+        'You have not yet completed the required minimum consultations for this semester. Please book a session with your advisor.',
+    },
+  },
+  LECTURER: {
+    MEETING_24H: {
+      title: 'Upcoming consultation with Aina Rahman',
+      message:
+        'Reminder: Scheduled consultation with your mentee Aina Rahman tomorrow at 10:00 AM.',
+    },
+    SUMMARY_PENDING: {
+      title: 'Pending consultation summary',
+      message:
+        'Please submit your post-consultation summary and follow-up questions for your recent mentoring session.',
+    },
+    NON_COMPLIANCE: {
+      title: 'Non-Compliance Alert: Siti Lim',
+      message:
+        'Your mentee has not completed the minimum required consultations for this semester. Please review and confirm whether to escalate to the Dean.',
+    },
+  },
+};
+
+function getReminderTemplate(role, notificationType) {
+  const roleTemplates = REMINDER_TEMPLATES[role] || REMINDER_TEMPLATES.STUDENT;
+  return roleTemplates[notificationType] || roleTemplates.MEETING_24H;
+}
 
 function formatShortDate(dateStr) {
   if (!dateStr) return 'Not set';
@@ -37,6 +79,9 @@ function formatReceived(isoDate) {
 
 /* 1 & 3. Student + Lecturer Notifications Screen */
 export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert }) {
+  const defaultType = role === 'STUDENT' ? 'MEETING_24H' : 'NON_COMPLIANCE';
+  const defaultTemplate = getReminderTemplate(role, defaultType);
+
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState(null);
@@ -44,18 +89,12 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
   const [form, setForm] = useState({
     recipient_name: role === 'STUDENT' ? 'Aina Rahman' : 'Dr. Nadia',
     recipient_email: role === 'STUDENT' ? 'aina@student.usm.my' : 'nadia@usm.my',
-    notification_type: role === 'STUDENT' ? 'MEETING_24H' : 'NON_COMPLIANCE',
-    title:
-      role === 'STUDENT'
-        ? 'Upcoming consultation reminder'
-        : 'Upcoming consultation with Aina Rahman',
-    message:
-      role === 'STUDENT'
-        ? 'Reminder: You have a scheduled academic mentoring session in 24 hours.'
-        : 'Reminder: Scheduled consultation with your mentee Aina Rahman tomorrow at 10:00 AM.',
+    notification_type: defaultType,
+    title: defaultTemplate.title,
+    message: defaultTemplate.message,
   });
 
-  async function loadAlerts() {
+  const loadAlerts = useCallback(async () => {
     setLoading(true);
     try {
       const data = await notificationsApi.getAlerts(role);
@@ -65,11 +104,23 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
     } finally {
       setLoading(false);
     }
-  }
+  }, [role]);
 
   useEffect(() => {
+    // Initial data load on mount / role change.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAlerts();
-  }, [role]);
+  }, [loadAlerts]);
+
+  function handleReminderTypeChange(nextType) {
+    const template = getReminderTemplate(role, nextType);
+    setForm((prev) => ({
+      ...prev,
+      notification_type: nextType,
+      title: template.title,
+      message: template.message,
+    }));
+  }
 
   async function handleMarkRead(id) {
     try {
@@ -79,6 +130,15 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
       );
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.message });
+    }
+  }
+
+  async function handleReviewAlertClick(item) {
+    if (!item.is_read) {
+      await handleMarkRead(item.id);
+    }
+    if (onReviewAlert) {
+      onReviewAlert();
     }
   }
 
@@ -146,9 +206,7 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
                 <label>Reminder type</label>
                 <select
                   value={form.notification_type}
-                  onChange={(e) =>
-                    setForm({ ...form, notification_type: e.target.value })
-                  }
+                  onChange={(e) => handleReminderTypeChange(e.target.value)}
                 >
                   <option value="MEETING_24H">24-Hour Meeting Reminder</option>
                   <option value="SUMMARY_PENDING">Pending Summary / Reflection</option>
@@ -222,7 +280,10 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
                   </td>
                   <td>
                     {item.notification_type === 'NON_COMPLIANCE' && onReviewAlert ? (
-                      <button className="m4-link-btn" onClick={onReviewAlert}>
+                      <button
+                        className="m4-link-btn"
+                        onClick={() => handleReviewAlertClick(item)}
+                      >
                         Review alert
                       </button>
                     ) : !item.is_read ? (
@@ -281,6 +342,8 @@ export function LecturerMenteeTracking() {
   }
 
   useEffect(() => {
+    // Initial data load on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
   }, []);
 

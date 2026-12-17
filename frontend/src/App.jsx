@@ -4,6 +4,11 @@ import SchedulingLayout from './components/scheduling/SchedulingLayout';
 import SchedulingLogin from './pages/scheduling/SchedulingLogin';
 import LecturerScheduling from './pages/scheduling/LecturerScheduling';
 import StudentScheduling from './pages/scheduling/StudentScheduling';
+import SignUp from './pages/auth/SignUp';
+import Account from './pages/auth/Account';
+import AuthShell from './components/ui/AuthShell';
+import Callout from './components/ui/Callout';
+import { useHashRoute } from './lib/router';
 import {
   AdminSemesterSettings,
   AdminEscalations,
@@ -113,6 +118,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const { path } = useHashRoute();
 
   // ==========================================
   // RESTORE EXISTING SESSION
@@ -165,6 +172,7 @@ export default function App() {
       setError(err.message);
     } finally {
       setLoggingOut(false);
+      setShowLogoutConfirm(false);
     }
   }
 
@@ -181,9 +189,51 @@ export default function App() {
   }
 
   // ==========================================
-  // LOGIN PAGE
+  // PUBLIC AUTH SCREENS
   // ==========================================
   if (!user) {
+    let screen;
+
+    if (path === 'signup') {
+      screen = <SignUp />;
+    } else if (path === 'verify-email') {
+      screen = (
+        <AuthShell
+          title="No email verification needed"
+          subtitle="New student accounts are reviewed by a programme administrator."
+          footer={
+            <a className="mm-button mm-button-secondary mm-auth-submit" href="#login">
+              Back to sign in
+            </a>
+          }
+        >
+          <Callout tone="info" title="What happens next">
+            After you register, an administrator will approve your account. Once approved, you
+            can sign in with your username or USM email.
+          </Callout>
+        </AuthShell>
+      );
+    } else if (path === 'forgot-password' || path === 'reset-password') {
+      screen = (
+        <AuthShell
+          title="Password help"
+          subtitle="Password resets are handled by your programme administrator for now."
+          footer={
+            <a className="mm-button mm-button-secondary mm-auth-submit" href="#login">
+              Back to sign in
+            </a>
+          }
+        >
+          <Callout tone="info" title="Contact your administrator">
+            If you have forgotten your password or cannot sign in, please contact your
+            programme administrator to reset your account access.
+          </Callout>
+        </AuthShell>
+      );
+    } else {
+      screen = <SchedulingLogin onLogin={handleLogin} />;
+    }
+
     return (
       <>
         {error && (
@@ -192,7 +242,7 @@ export default function App() {
           </p>
         )}
 
-        <SchedulingLogin onLogin={handleLogin} />
+        {screen}
       </>
     );
   }
@@ -205,15 +255,61 @@ export default function App() {
       <div className="mm-session-bar">
         <span>Signed in as {user.name}</span>
 
-        <button
-          type="button"
-          className="mm-text-button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-        >
-          {loggingOut ? 'Signing out...' : 'Sign out'}
-        </button>
+        <div className="mm-session-actions">
+          <a className="mm-text-button" href="#account">
+            Account
+          </a>
+
+          <button
+            type="button"
+            className="mm-text-button"
+            onClick={() => setShowLogoutConfirm(true)}
+            disabled={loggingOut}
+          >
+            Sign out
+          </button>
+        </div>
       </div>
+
+      {showLogoutConfirm && (
+        <div
+          className="mm-logout-backdrop"
+          onClick={() => !loggingOut && setShowLogoutConfirm(false)}
+        >
+          <div
+            className="mm-logout-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="logout-modal-title" className="mm-logout-title">
+              Sign out
+            </h3>
+            <p className="mm-logout-text">
+              Are you sure you want to sign out of MyMentor?
+            </p>
+            <div className="mm-logout-actions">
+              <button
+                type="button"
+                className="mm-btn-no"
+                onClick={() => setShowLogoutConfirm(false)}
+                disabled={loggingOut}
+              >
+                No
+              </button>
+              <button
+                type="button"
+                className="mm-btn-yes"
+                onClick={handleLogout}
+                disabled={loggingOut}
+              >
+                {loggingOut ? 'Signing out...' : 'Yes, sign out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && (
         <p className="mm-session-error" role="alert">
@@ -221,23 +317,29 @@ export default function App() {
         </p>
       )}
 
-      {user.role === 'lecturer' && (
-        <LecturerScheduling key={user.id} user={user} />
-      )}
+      {path === 'account' ? (
+        <Account user={user} />
+      ) : (
+        <>
+          {user.role === 'lecturer' && (
+            <LecturerScheduling key={user.id} user={user} />
+          )}
 
-      {user.role === 'student' && (
-        <StudentScheduling key={user.id} user={user} />
-      )}
+          {user.role === 'student' && (
+            <StudentScheduling key={user.id} user={user} />
+          )}
 
-      {user.role === 'admin' && (
-        <AdminPortal key={user.id} user={user} />
-      )}
+          {user.role === 'admin' && (
+            <AdminPortal key={user.id} user={user} />
+          )}
 
-      {!['student', 'lecturer', 'admin'].includes(user.role) && (
-        <div className="mm-page-state">
-          <h2>Access denied</h2>
-          <p>This account cannot access the portal.</p>
-        </div>
+          {!['student', 'lecturer', 'admin'].includes(user.role) && (
+            <div className="mm-page-state">
+              <h2>Access denied</h2>
+              <p>This account cannot access the portal.</p>
+            </div>
+          )}
+        </>
       )}
     </>
   );

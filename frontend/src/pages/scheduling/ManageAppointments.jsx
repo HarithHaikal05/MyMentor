@@ -5,7 +5,7 @@ import SchedulingLayout from '../../components/scheduling/SchedulingLayout';
 import AppointmentTable from '../../components/scheduling/AppointmentTable';
 import CancelModal from '../../components/scheduling/CancelModal';
 import StatusBadge from '../../components/scheduling/StatusBadge';
-import { formatTime } from '../../components/scheduling/TimeSlot';
+import { formatTime } from '../../lib/format';
 import FeedbackMessage from '../../components/scheduling/FeedbackMessage';
 
 function formatDate(date) {
@@ -106,6 +106,7 @@ export default function ManageAppointments({
 
   useEffect(() => {
     if (initialAppointmentId !== null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedId(initialAppointmentId);
     }
   }, [initialAppointmentId]);

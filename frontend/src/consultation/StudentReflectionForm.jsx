@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { extractApiError, postConsultationJson } from './api';
 
+const MIN_REFLECTION_LENGTH = 5;
+const MAX_REFLECTION_LENGTH = 3000;
+const MIN_FEEDBACK_LENGTH = 3;
+const MAX_FEEDBACK_LENGTH = 2000;
+const MAX_ANSWER_LENGTH = 2000;
+
 function formatAppointmentOption(apt, recordStatus) {
   const topic = apt.purpose || `Appointment #${apt.id}`;
   const advisorName = apt.lecturer_name ? ` · ${apt.lecturer_name}` : '';
@@ -71,6 +77,7 @@ export default function StudentReflectionForm({
   const [feedback, setFeedback] = useState('');
   const [answers, setAnswers] = useState({});
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
   const isLoading =
@@ -102,6 +109,7 @@ export default function StudentReflectionForm({
         setAnswers(initialAnswers);
         setFetchError('');
         setError('');
+        setFieldErrors({});
         setLoadedAppointmentId(targetId);
       })
       .catch((err) => {
@@ -132,26 +140,58 @@ export default function StudentReflectionForm({
       setError('Please select a consultation appointment first.');
       return;
     }
-    if (!reflection.trim() || !feedback.trim()) {
-      setError('Please complete both your reflection takeaway and evaluation feedback.');
-      return;
+
+    const nextErrors = {};
+    const trimmedReflection = reflection.trim();
+    const trimmedFeedback = feedback.trim();
+
+    if (!trimmedReflection) {
+      nextErrors.reflection = 'Write a short reflection before submitting.';
+    } else if (trimmedReflection.length < MIN_REFLECTION_LENGTH) {
+      nextErrors.reflection = `Please write at least ${MIN_REFLECTION_LENGTH} characters.`;
+    }
+
+    if (!trimmedFeedback) {
+      nextErrors.feedback = 'Share a little feedback before submitting.';
+    } else if (trimmedFeedback.length < MIN_FEEDBACK_LENGTH) {
+      nextErrors.feedback = `Please write at least ${MIN_FEEDBACK_LENGTH} characters.`;
     }
 
     const questions = activeRecord?.follow_up_questions || [];
-    const missingAnswer = questions.find((q) => !(answers[q.id] || '').trim());
-    if (missingAnswer) {
-      setError('Please answer all follow-up questions before submitting.');
+    questions.forEach((q) => {
+      const value = (answers[q.id] || '').trim();
+      if (!value) {
+        nextErrors[`answer-${q.id}`] = 'Please answer this follow-up question.';
+      } else if (value.length > MAX_ANSWER_LENGTH) {
+        nextErrors[`answer-${q.id}`] = `Please keep this answer to ${MAX_ANSWER_LENGTH} characters or fewer.`;
+      }
+    });
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError('');
+
+      const firstKey = Object.keys(nextErrors)[0];
+      const targetId = firstKey.startsWith('answer-')
+        ? `follow-up-answer-${firstKey.replace('answer-', '')}`
+        : firstKey === 'reflection'
+          ? 'student-reflection-text'
+          : 'student-feedback-text';
+
+      document.getElementById(targetId)?.focus();
       return;
     }
 
-    const formattedAnswers = questions.map((q) => ({
-      question_id: Number(q.id),
-      student_answer: answers[q.id],
-    }));
-
-    setSubmitting(true);
+    setFieldErrors({});
     setError('');
+    setSubmitting(true);
+
     try {
+      const formattedAnswers = questions.map((q) => ({
+        question_id: Number(q.id),
+        student_answer: answers[q.id],
+      }));
+
       const res = await postConsultationJson(`/api/consultation/${selectedAppointmentId}/student/`, {
         student_reflection: reflection,
         student_feedback: feedback,
@@ -285,11 +325,37 @@ export default function StudentReflectionForm({
           id="student-reflection-text"
           rows={4}
           value={reflection}
-          onChange={(e) => setReflection(e.target.value)}
+          onChange={(e) => {
+            setReflection(e.target.value);
+            setFieldErrors((previous) => {
+              if (!previous.reflection) return previous;
+              const next = { ...previous };
+              delete next.reflection;
+              return next;
+            });
+          }}
           placeholder="Write your reflection..."
           className="mm-input"
           disabled={isLoading || Boolean(fetchError)}
+          aria-invalid={fieldErrors.reflection ? 'true' : undefined}
+          aria-describedby={
+            fieldErrors.reflection ? 'student-reflection-error' : 'student-reflection-hint'
+          }
+          maxLength={MAX_REFLECTION_LENGTH}
         />
+        <div className="mm-field-meta">
+          <span className="mm-field-hint" id="student-reflection-hint">
+            A sentence or two is enough. You can update this until the consultation is completed.
+          </span>
+          <span className="mm-character-count">
+            {reflection.length}/{MAX_REFLECTION_LENGTH}
+          </span>
+        </div>
+        {fieldErrors.reflection && (
+          <p className="mm-field-error" id="student-reflection-error" role="alert">
+            {fieldErrors.reflection}
+          </p>
+        )}
       </div>
 
       {!isLoading && !fetchError && activeRecord?.follow_up_questions?.length > 0 && (
@@ -303,10 +369,32 @@ export default function StudentReflectionForm({
                 id={`follow-up-answer-${q.id}`}
                 rows={3}
                 value={answers[q.id] || ''}
-                onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
+                onChange={(e) => {
+                  setAnswers({ ...answers, [q.id]: e.target.value });
+                  setFieldErrors((previous) => {
+                    const key = `answer-${q.id}`;
+                    if (!previous[key]) return previous;
+                    const next = { ...previous };
+                    delete next[key];
+                    return next;
+                  });
+                }}
                 placeholder="Describe your next steps..."
                 className="mm-input"
+                maxLength={MAX_ANSWER_LENGTH}
+                aria-invalid={fieldErrors[`answer-${q.id}`] ? 'true' : undefined}
+                aria-describedby={
+                  fieldErrors[`answer-${q.id}`] ? `follow-up-error-${q.id}` : undefined
+                }
               />
+              <span className="mm-character-count">
+                {(answers[q.id] || '').length}/{MAX_ANSWER_LENGTH}
+              </span>
+              {fieldErrors[`answer-${q.id}`] && (
+                <p className="mm-field-error" id={`follow-up-error-${q.id}`} role="alert">
+                  {fieldErrors[`answer-${q.id}`]}
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -320,11 +408,37 @@ export default function StudentReflectionForm({
           id="student-feedback-text"
           rows={3}
           value={feedback}
-          onChange={(e) => setFeedback(e.target.value)}
+          onChange={(e) => {
+            setFeedback(e.target.value);
+            setFieldErrors((previous) => {
+              if (!previous.feedback) return previous;
+              const next = { ...previous };
+              delete next.feedback;
+              return next;
+            });
+          }}
           placeholder="Share your feedback on how helpful this consultation was..."
           className="mm-input"
           disabled={isLoading || Boolean(fetchError)}
+          aria-invalid={fieldErrors.feedback ? 'true' : undefined}
+          aria-describedby={
+            fieldErrors.feedback ? 'student-feedback-error' : 'student-feedback-hint'
+          }
+          maxLength={MAX_FEEDBACK_LENGTH}
         />
+        <div className="mm-field-meta">
+          <span className="mm-field-hint" id="student-feedback-hint">
+            What worked well, and what could be clearer next time?
+          </span>
+          <span className="mm-character-count">
+            {feedback.length}/{MAX_FEEDBACK_LENGTH}
+          </span>
+        </div>
+        {fieldErrors.feedback && (
+          <p className="mm-field-error" id="student-feedback-error" role="alert">
+            {fieldErrors.feedback}
+          </p>
+        )}
       </div>
 
       <div className="mm-actions">

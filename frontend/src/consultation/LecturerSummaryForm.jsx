@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { extractApiError, postConsultationJson } from './api';
 
+const MIN_SUMMARY_LENGTH = 5;
+const MAX_SUMMARY_LENGTH = 5000;
+const MIN_QUESTION_LENGTH = 5;
+const MAX_QUESTION_LENGTH = 500;
+const MAX_QUESTIONS = 10;
+
 function formatAppointmentOption(apt, recordStatus) {
   const studentName = apt.student_name || 'Student';
   const topic = apt.purpose || `Appointment #${apt.id}`;
@@ -70,6 +76,7 @@ export default function LecturerSummaryForm({
   const [summary, setSummary] = useState('');
   const [questions, setQuestions] = useState(['']);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
   const isLoading =
@@ -100,6 +107,7 @@ export default function LecturerSummaryForm({
         );
         setFetchError('');
         setError('');
+        setFieldErrors({});
         setLoadedAppointmentId(targetId);
       })
       .catch((err) => {
@@ -127,10 +135,24 @@ export default function LecturerSummaryForm({
     const updated = [...questions];
     updated[index] = value;
     setQuestions(updated);
+    setFieldErrors((previous) => {
+      const key = `question-${index}`;
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
   };
 
-  const addQuestion = () => setQuestions([...questions, '']);
-  const removeQuestion = (index) => setQuestions(questions.filter((_, i) => i !== index));
+  const addQuestion = () => {
+    if (questions.length >= MAX_QUESTIONS) return;
+    setQuestions([...questions, '']);
+  };
+
+  const removeQuestion = (index) => {
+    setQuestions(questions.filter((_, i) => i !== index));
+    setFieldErrors({});
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -138,18 +160,69 @@ export default function LecturerSummaryForm({
       setError('Please select a consultation appointment first.');
       return;
     }
-    if (!summary.trim()) {
-      setError('Discussion and agreed actions summary is required.');
+
+    const nextErrors = {};
+    const trimmedSummary = summary.trim();
+
+    if (!trimmedSummary) {
+      nextErrors.summary = 'Write a short summary of the consultation.';
+    } else if (trimmedSummary.length < MIN_SUMMARY_LENGTH) {
+      nextErrors.summary = `Please write at least ${MIN_SUMMARY_LENGTH} characters.`;
+    }
+
+    const trimmedQuestions = questions.map((q) => q.trim());
+    const filledQuestions = trimmedQuestions.filter(Boolean);
+
+    if (filledQuestions.length > MAX_QUESTIONS) {
+      nextErrors.questions = `Please add no more than ${MAX_QUESTIONS} follow-up questions.`;
+    }
+
+    const seen = new Set();
+    trimmedQuestions.forEach((question, index) => {
+      if (!question) return;
+
+      if (question.length < MIN_QUESTION_LENGTH) {
+        nextErrors[`question-${index}`] =
+          `Each question needs at least ${MIN_QUESTION_LENGTH} characters.`;
+      } else if (question.length > MAX_QUESTION_LENGTH) {
+        nextErrors[`question-${index}`] =
+          `Please keep each question to ${MAX_QUESTION_LENGTH} characters or fewer.`;
+      }
+
+      const key = question.toLowerCase();
+      if (seen.has(key)) {
+        nextErrors.questions = 'Please remove duplicate follow-up questions.';
+      }
+      seen.add(key);
+    });
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError('');
+
+      if (nextErrors.summary) {
+        document.getElementById('lecturer-summary-text')?.focus();
+      } else {
+        const questionKey = Object.keys(nextErrors).find((key) =>
+          key.startsWith('question-')
+        );
+        if (questionKey) {
+          document.getElementById(`follow-up-question-${questionKey.replace('question-', '')}`)?.focus();
+        } else {
+          document.getElementById('follow-up-questions')?.focus();
+        }
+      }
       return;
     }
 
-    setSubmitting(true);
+    setFieldErrors({});
     setError('');
+    setSubmitting(true);
+
     try {
-      const filteredQuestions = questions.map((q) => q.trim()).filter(Boolean);
       const res = await postConsultationJson(`/api/consultation/${selectedAppointmentId}/lecturer/`, {
         lecturer_summary: summary,
-        follow_up_questions: filteredQuestions,
+        follow_up_questions: filledQuestions,
       });
 
       if (res.ok) {
@@ -262,38 +335,97 @@ export default function LecturerSummaryForm({
           id="lecturer-summary-text"
           rows={4}
           value={summary}
-          onChange={(e) => setSummary(e.target.value)}
+          onChange={(e) => {
+            setSummary(e.target.value);
+            setFieldErrors((previous) => {
+              if (!previous.summary) return previous;
+              const next = { ...previous };
+              delete next.summary;
+              return next;
+            });
+          }}
           placeholder="Write a summary of the consultation..."
           className="mm-input"
           disabled={isLoading || Boolean(fetchError)}
+          aria-invalid={fieldErrors.summary ? 'true' : undefined}
+          aria-describedby={fieldErrors.summary ? 'lecturer-summary-error' : 'lecturer-summary-hint'}
+          maxLength={MAX_SUMMARY_LENGTH}
         />
+        <div className="mm-field-meta">
+          <span className="mm-field-hint" id="lecturer-summary-hint">
+            Note what was discussed and the actions you both agreed to.
+          </span>
+          <span className="mm-character-count">
+            {summary.length}/{MAX_SUMMARY_LENGTH}
+          </span>
+        </div>
+        {fieldErrors.summary && (
+          <p className="mm-field-error" id="lecturer-summary-error" role="alert">
+            {fieldErrors.summary}
+          </p>
+        )}
       </div>
 
-      <div className="mm-field">
+      <div className="mm-field" id="follow-up-questions" tabIndex={-1}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <label>Follow-up questions (optional)</label>
           <button
             type="button"
             onClick={addQuestion}
             className="mm-text-button"
-            disabled={isLoading || Boolean(fetchError)}
+            disabled={isLoading || Boolean(fetchError) || questions.length >= MAX_QUESTIONS}
           >
             + Add another question
           </button>
         </div>
 
+        <p className="mm-field-hint">
+          Add up to {MAX_QUESTIONS} questions for your mentee to answer after the session.
+        </p>
+
+        {fieldErrors.questions && (
+          <p className="mm-field-error" role="alert">
+            {fieldErrors.questions}
+          </p>
+        )}
+
         <div className="mm-stack">
           {questions.map((q, idx) => (
             <div key={idx} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-              <textarea
-                rows={2}
-                value={q}
-                onChange={(e) => handleQuestionChange(idx, e.target.value)}
-                placeholder="Add an optional follow-up question for the student..."
-                aria-label={`Follow-up question ${idx + 1}`}
-                className="mm-input"
-                disabled={isLoading || Boolean(fetchError)}
-              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <textarea
+                  id={`follow-up-question-${idx}`}
+                  rows={2}
+                  value={q}
+                  onChange={(e) => handleQuestionChange(idx, e.target.value)}
+                  placeholder="Add an optional follow-up question for the student..."
+                  aria-label={`Follow-up question ${idx + 1}`}
+                  className="mm-input"
+                  disabled={isLoading || Boolean(fetchError)}
+                  maxLength={MAX_QUESTION_LENGTH}
+                  aria-invalid={fieldErrors[`question-${idx}`] ? 'true' : undefined}
+                  aria-describedby={
+                    fieldErrors[`question-${idx}`] ? `follow-up-question-error-${idx}` : undefined
+                  }
+                />
+                <div className="mm-field-meta">
+                  <span className="mm-field-hint">
+                    Question {idx + 1}
+                  </span>
+                  <span className="mm-character-count">
+                    {q.length}/{MAX_QUESTION_LENGTH}
+                  </span>
+                </div>
+                {fieldErrors[`question-${idx}`] && (
+                  <p
+                    className="mm-field-error"
+                    id={`follow-up-question-error-${idx}`}
+                    role="alert"
+                  >
+                    {fieldErrors[`question-${idx}`]}
+                  </p>
+                )}
+              </div>
               {questions.length > 1 && (
                 <button
                   type="button"

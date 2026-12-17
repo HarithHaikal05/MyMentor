@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  approveStudentAccount,
   assignStudentAdvisor,
   getAdminOverview,
 } from '../../services/schedulingApi';
@@ -35,8 +36,44 @@ function useAdminOverview() {
 export function AdminProgramSetup() {
   const { data, setData, loading, error } = useAdminOverview();
   const [savingStudentId, setSavingStudentId] = useState(null);
+  const [approvingStudentId, setApprovingStudentId] = useState(null);
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
+
+  async function handleApprove(studentId) {
+    setApprovingStudentId(studentId);
+    setSaveMessage('');
+    setSaveError('');
+
+    try {
+      await approveStudentAccount(studentId);
+      setData((prev) => {
+        if (!prev) return prev;
+
+        const students = prev.students.map((student) =>
+          student.id === studentId
+            ? { ...student, email_verified: true }
+            : student
+        );
+
+        return {
+          ...prev,
+          students,
+          analytics: {
+            ...prev.analytics,
+            unverified_accounts:
+              students.filter((student) => !student.email_verified).length +
+              prev.lecturers.filter((lecturer) => !lecturer.email_verified).length,
+          },
+        };
+      });
+      setSaveMessage('Student account approved. They can now sign in.');
+    } catch (err) {
+      setSaveError(err.message || 'Failed to approve the student account.');
+    } finally {
+      setApprovingStudentId(null);
+    }
+  }
 
   async function handleAdvisorChange(studentId, value) {
     const advisorId = value ? Number(value) : null;
@@ -108,6 +145,7 @@ export function AdminProgramSetup() {
               <thead>
                 <tr>
                   <th>Student</th>
+                  <th>Account</th>
                   <th>Consultations</th>
                   <th>Assigned advisor</th>
                 </tr>
@@ -118,6 +156,29 @@ export function AdminProgramSetup() {
                     <td>
                       <div className="mm-table-primary">{student.name}</div>
                       <p className="mm-table-secondary">{student.email || student.username}</p>
+                    </td>
+                    <td>
+                      <div className="mm-admin-account-status">
+                        <span
+                          className={
+                            student.email_verified
+                              ? 'mm-status mm-status-completed'
+                              : 'mm-status mm-status-incomplete'
+                          }
+                        >
+                          {student.email_verified ? 'Approved' : 'Awaiting approval'}
+                        </span>
+                        {!student.email_verified && (
+                          <button
+                            type="button"
+                            className="mm-button mm-button-secondary mm-button-small"
+                            onClick={() => handleApprove(student.id)}
+                            disabled={approvingStudentId === student.id}
+                          >
+                            {approvingStudentId === student.id ? 'Approving…' : 'Approve'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td>
                       {student.completed_count} completed / {student.appointment_count} total
@@ -225,6 +286,12 @@ export function AdminAnalytics() {
           <span className="mm-field-hint">
             Students / Advisors ({analytics.unassigned_students ?? 0} unassigned)
           </span>
+          {(analytics.unverified_accounts ?? 0) > 0 && (
+            <span className="mm-field-hint">
+              {analytics.unverified_accounts} account
+              {analytics.unverified_accounts === 1 ? '' : 's'} awaiting approval
+            </span>
+          )}
         </div>
       </div>
 

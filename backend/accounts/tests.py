@@ -1,7 +1,20 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+
+from .tokens import (
+    make_email_verification_token,
+    make_password_reset_token,
+)
 
 User = get_user_model()
+
+LOCMEM_MAILERS = {
+    'default': {
+        'BACKEND': 'django.core.mail.backends.locmem.EmailBackend',
+    },
+}
 
 
 class AccountsAuthTests(TestCase):
@@ -145,3 +158,344 @@ class AccountsAuthTests(TestCase):
         self.assertEqual(reassign.status_code, 200)
         self.student.refresh_from_db()
         self.assertEqual(self.student.assigned_advisor_id, self.lecturer.id)
+
+
+@override_settings(MAILERS=LOCMEM_MAILERS)
+class AccountLifecycleTests(TestCase):
+    """Sign-up, email verification, password reset and login edge cases."""
+
+    def setUp(self):
+        cache.clear()
+
+    def signup_payload(self, **overrides):
+        payload = {
+            'full_name': 'Nur Aisyah Rahman',
+            'email': 'aisyah@student.usm.my',
+            'username': 'aisyah',
+            'password': 'SecurePass123!',
+            'password_confirm': 'SecurePass123!',
+            'agree_terms': True,
+        }
+        payload.update(overrides)
+        return payload
+
+    def post_json(self, path, payload):
+        return self.client.post(
+            path,
+            payload,
+            content_type='application/json',
+        )
+
+    def test_signup_creates_unverified_student_without_sending_email(self):
+        res = self.post_json(
+            '/api/accounts/auth/signup/',
+            self.signup_payload(),
+        )
+        self.assertEqual(res.status_code, 201)
+        body = res.json()
+        self.assertEqual(body['email'], 'aisyah@student.usm.my')
+        self.assertEqual(body['code'], 'account_pending_approval')
+        self.assertNotIn('dev_verification_url', body)
+        self.assertEqual(len(mail.outbox), 0)
+
+        user = User.objects.get(email='aisyah@student.usm.my')
+        self.assertEqual(user.role, 'student')
+        self.assertFalse(user.email_verified)
+        self.assertIsNone(user.email_verified_at)
+        self.assertFalse(user.is_staff)
+        self.assertEqual(user.first_name, 'Nur')
+        self.assertEqual(user.last_name, 'Aisyah Rahman')
+
+    def test_signup_rejects_non_usm_domain(self):
+        res = self.post_json(
+            '/api/accounts/auth/signup/',
+            self.signup_payload(email='someone@gmail.com'),
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('email', res.json()['fields'])
+        self.assertFalse(User.objects.filter(email='someone@gmail.com').exists())
+
+    def test_signup_rejects_duplicate_email_case_insensitive(self):
+        User.objects.create_user(
+            username='existing',
+            email='Existing@student.usm.my',
+            password='SecurePass123!',
+        )
+        res = self.post_json(
+            '/api/accounts/auth/signup/',
+            self.signup_payload(email='existing@student.usm.my'),
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('email', res.json()['fields'])
+
+    def test_signup_rejects_duplicate_username(self):
+        User.objects.create_user(
+            username='aisyah',
+            email='other@student.usm.my',
+            password='SecurePass123!',
+        )
+        res = self.post_json(
+            '/api/accounts/auth/signup/',
+            self.signup_payload(),
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('username', res.json()['fields'])
+
+    def test_signup_rejects_weak_password_and_mismatch(self):
+        weak = self.post_json(
+            '/api/accounts/auth/signup/',
+            self.signup_payload(password='12345678', password_confirm='12345678'),
+        )
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn('password', weak.json()['fields'])
+
+        mismatch = self.post_json(
+            '/api/accounts/auth/signup/',
+            self.signup_payload(password_confirm='DifferentPass123!'),
+        )
+        self.assertEqual(mismatch.status_code, 400)
+        self.assertIn('password_confirm', mismatch.json()['fields'])
+
+    def test_unverified_user_cannot_login_and_can_resend(self):
+        self.post_json('/api/accounts/auth/signup/', self.signup_payload())
+
+        login = self.post_json(
+            '/api/accounts/auth/login/',
+            {'username': 'aisyah', 'password': 'SecurePass123!'},
+        )
+        self.assertEqual(login.status_code, 403)
+        self.assertEqual(login.json()['code'], 'email_not_verified')
+
+        resend = self.post_json(
+            '/api/accounts/auth/resend-verification/',
+            {'email': 'aisyah@student.usm.my'},
+        )
+        self.assertEqual(resend.status_code, 200)
+        self.assertEqual(resend.json()['code'], 'verification_resent')
+
+    def test_verify_email_token_activates_account(self):
+        self.post_json('/api/accounts/auth/signup/', self.signup_payload())
+        user = User.objects.get(email='aisyah@student.usm.my')
+        token = make_email_verification_token(user)
+
+        res = self.post_json(
+            '/api/accounts/auth/verify-email/',
+            {'token': token},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['code'], 'email_verified')
+
+        user.refresh_from_db()
+        self.assertTrue(user.email_verified)
+        self.assertIsNotNone(user.email_verified_at)
+
+        login = self.post_json(
+            '/api/accounts/auth/login/',
+            {'username': 'aisyah@student.usm.my', 'password': 'SecurePass123!'},
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.json()['role'], 'student')
+
+    def test_tampered_verification_token_is_rejected(self):
+        self.post_json('/api/accounts/auth/signup/', self.signup_payload())
+        res = self.post_json(
+            '/api/accounts/auth/verify-email/',
+            {'token': 'not-a-real-token'},
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()['code'], 'invalid_token')
+
+    def test_password_reset_flow(self):
+        user = User.objects.create_user(
+            username='resetme',
+            email='reset@student.usm.my',
+            password='OldPassword123!',
+        )
+
+        request_res = self.post_json(
+            '/api/accounts/auth/password-reset/',
+            {'email': 'reset@student.usm.my'},
+        )
+        self.assertEqual(request_res.status_code, 200)
+        self.assertEqual(request_res.json()['code'], 'password_reset_sent')
+
+        uid, token = make_password_reset_token(user)
+        confirm = self.post_json(
+            '/api/accounts/auth/password-reset/confirm/',
+            {
+                'uid': uid,
+                'token': token,
+                'password': 'BrandNewPass123!',
+                'password_confirm': 'BrandNewPass123!',
+            },
+        )
+        self.assertEqual(confirm.status_code, 200)
+        self.assertEqual(confirm.json()['code'], 'password_reset_complete')
+
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('BrandNewPass123!'))
+
+    def test_password_reset_request_is_generic_for_unknown_email(self):
+        res = self.post_json(
+            '/api/accounts/auth/password-reset/',
+            {'email': 'nobody@student.usm.my'},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['code'], 'password_reset_sent')
+
+    def test_password_reset_rejects_invalid_token(self):
+        res = self.post_json(
+            '/api/accounts/auth/password-reset/confirm/',
+            {
+                'uid': 'abc',
+                'token': 'def',
+                'password': 'BrandNewPass123!',
+                'password_confirm': 'BrandNewPass123!',
+            },
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()['code'], 'invalid_token')
+
+    def test_change_password_requires_correct_current_password(self):
+        user = User.objects.create_user(
+            username='changeme',
+            email='change@student.usm.my',
+            password='OldPassword123!',
+        )
+        self.client.force_login(user)
+
+        wrong = self.post_json(
+            '/api/accounts/auth/change-password/',
+            {
+                'current_password': 'NopePassword1!',
+                'password': 'BrandNewPass123!',
+                'password_confirm': 'BrandNewPass123!',
+            },
+        )
+        self.assertEqual(wrong.status_code, 400)
+        self.assertIn('current_password', wrong.json()['fields'])
+
+        good = self.post_json(
+            '/api/accounts/auth/change-password/',
+            {
+                'current_password': 'OldPassword123!',
+                'password': 'BrandNewPass123!',
+                'password_confirm': 'BrandNewPass123!',
+            },
+        )
+        self.assertEqual(good.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('BrandNewPass123!'))
+
+    def test_login_accepts_email_identifier(self):
+        User.objects.create_user(
+            username='emailuser',
+            email='emailuser@student.usm.my',
+            password='SecurePass123!',
+        )
+        res = self.post_json(
+            '/api/accounts/auth/login/',
+            {'username': 'emailuser@student.usm.my', 'password': 'SecurePass123!'},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['username'], 'emailuser')
+
+    def test_login_is_throttled_after_repeated_failures(self):
+        User.objects.create_user(
+            username='throttle',
+            email='throttle@student.usm.my',
+            password='SecurePass123!',
+        )
+        for _ in range(5):
+            self.post_json(
+                '/api/accounts/auth/login/',
+                {'username': 'throttle', 'password': 'WrongPassword'},
+            )
+
+        limited = self.post_json(
+            '/api/accounts/auth/login/',
+            {'username': 'throttle', 'password': 'WrongPassword'},
+        )
+        self.assertEqual(limited.status_code, 429)
+        self.assertEqual(limited.json()['code'], 'throttled')
+
+
+class StudentApprovalTests(TestCase):
+    """Administrators approve self-registered students before they can sign in."""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username='approval_admin',
+            password='TestPassword123!',
+            email='approval-admin@usm.my',
+            role='admin',
+        )
+        self.lecturer = User.objects.create_user(
+            username='approval_lecturer',
+            password='TestPassword123!',
+            email='approval-lecturer@usm.my',
+            role='lecturer',
+        )
+        self.student = User.objects.create_user(
+            username='pending_student',
+            password='TestPassword123!',
+            email='pending@student.usm.my',
+            role='student',
+            email_verified=False,
+            email_verified_at=None,
+        )
+
+    def approve(self, user_id):
+        return self.client.post(f'/api/accounts/admin/students/{user_id}/verify/')
+
+    def test_pending_student_cannot_sign_in(self):
+        res = self.client.post(
+            '/api/accounts/auth/login/',
+            {'username': 'pending_student', 'password': 'TestPassword123!'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json()['code'], 'email_not_verified')
+
+    def test_admin_can_approve_student_then_student_can_sign_in(self):
+        self.client.force_login(self.admin)
+        res = self.approve(self.student.id)
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body['code'], 'account_approved')
+        self.assertTrue(body['email_verified'])
+
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.email_verified)
+        self.assertIsNotNone(self.student.email_verified_at)
+
+        self.client.logout()
+        login = self.client.post(
+            '/api/accounts/auth/login/',
+            {'username': 'pending_student', 'password': 'TestPassword123!'},
+            content_type='application/json',
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.json()['role'], 'student')
+
+    def test_approval_is_idempotent(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.approve(self.student.id).status_code, 200)
+        self.student.refresh_from_db()
+        approved_at = self.student.email_verified_at
+
+        self.assertEqual(self.approve(self.student.id).status_code, 200)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.email_verified_at, approved_at)
+
+    def test_non_admin_cannot_approve(self):
+        for user in (self.student, self.lecturer):
+            self.client.force_login(user)
+            self.assertEqual(self.approve(self.student.id).status_code, 403)
+            self.student.refresh_from_db()
+            self.assertFalse(self.student.email_verified)
+
+    def test_only_students_can_be_approved(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.approve(self.lecturer.id).status_code, 404)

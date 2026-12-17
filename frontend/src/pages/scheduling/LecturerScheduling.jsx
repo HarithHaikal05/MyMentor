@@ -182,6 +182,7 @@ export default function LecturerScheduling({
 
   useEffect(() => {
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     initialize();
 
   }, [initialize]);
@@ -199,7 +200,7 @@ export default function LecturerScheduling({
 
       await loadData();
 
-    } catch (err) {
+    } catch {
 
       setError(
         'The change was saved, but records could not ' +

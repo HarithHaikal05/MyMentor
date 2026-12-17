@@ -1,129 +1,154 @@
-
 import { useState } from 'react';
+import AuthShell from '../../components/ui/AuthShell';
+import FormField from '../../components/ui/FormField';
+import PasswordField from '../../components/ui/PasswordField';
+import Callout from '../../components/ui/Callout';
 import { loginUser } from '../../services/schedulingApi';
 
-export default function SchedulingLogin({
-  onLogin,
-}) {
-  const [username, setUsername] = useState('');
+export default function SchedulingLogin({ onLogin, notice = '' }) {
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  function focusField(id) {
+    const target = document.getElementById(id);
+    if (target && typeof target.focus === 'function') target.focus();
+  }
+
+  function validate() {
+    return {
+      identifier: identifier.trim() ? '' : 'Enter your username or USM email address.',
+      password: password ? '' : 'Enter your password.',
+    };
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const nextErrors = validate();
+    setFieldErrors(nextErrors);
 
-    setError('');
+    if (nextErrors.identifier || nextErrors.password) {
+      focusField(nextErrors.identifier ? 'identifier' : 'password');
+      return;
+    }
+
     setLoading(true);
+    setError(null);
 
     try {
-      const user = await loginUser(
-        username,
-        password
-      );
-
+      const user = await loginUser(identifier.trim(), password);
       setPassword('');
       onLogin(user);
-
     } catch (err) {
-      setError(
-        err.message || 'Unable to sign in.'
-      );
-
+      setError({
+        message: err.message || 'Unable to sign in.',
+        code: err.code,
+        email: err.data?.email || '',
+      });
+      if (err.fields) setFieldErrors(err.fields);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main className="mm-login-page">
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to book consultations, review sessions, and keep your mentoring on track."
+      footer={
+        <p className="mm-auth-note">
+          New to MyMentor?{' '}
+          <a className="mm-inline-link" href="#signup">
+            Create a student account
+          </a>
+        </p>
+      }
+    >
+      {notice && <Callout tone="success">{notice}</Callout>}
 
-      <section className="mm-login-card">
-
-        <div className="mm-login-brand">
-          MyMentor
-        </div>
-
-        <div className="mm-login-heading">
-          <h1>Welcome back</h1>
-
-          <p>USM Academic Mentoring</p>
-        </div>
-
-        <form
-          className="mm-stack"
-          onSubmit={handleSubmit}
+      <form className="mm-auth-form" onSubmit={handleSubmit} noValidate>
+        <FormField
+          id="identifier"
+          label="Username or USM email"
+          hint="Use the username you chose, or your USM email address."
+          error={fieldErrors.identifier}
+          required
         >
-
-          <div className="mm-field">
-
-            <label htmlFor="username">
-              Username
-            </label>
-
+          {({ describedBy, invalid }) => (
             <input
-              id="username"
+              id="identifier"
+              name="username"
               className="mm-input"
               type="text"
-              placeholder="Enter your username"
               autoComplete="username"
-              value={username}
-              onChange={(event) =>
-                setUsername(event.target.value)
-              }
+              placeholder="e.g. aisyah or aisyah@student.usm.my"
+              value={identifier}
+              onChange={(event) => {
+                setIdentifier(event.target.value);
+                setFieldErrors((previous) => ({ ...previous, identifier: '' }));
+              }}
               disabled={loading}
-              required
+              aria-invalid={invalid ? 'true' : undefined}
+              aria-describedby={describedBy}
             />
-
-          </div>
-
-          <div className="mm-field">
-
-            <label htmlFor="password">
-              Password
-            </label>
-
-            <input
-              id="password"
-              className="mm-input"
-              type="password"
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) =>
-                setPassword(event.target.value)
-              }
-              disabled={loading}
-              required
-            />
-
-          </div>
-
-          {error && (
-            <p
-              className="mm-error"
-              role="alert"
-            >
-              {error}
-            </p>
           )}
+        </FormField>
 
-          <button
-            type="submit"
-            className="mm-button mm-login-button"
-            disabled={loading}
-          >
-            {loading ? 'Signing in...' : 'Sign in'}
-          </button>
+        <FormField
+          id="password"
+          label="Password"
+          error={fieldErrors.password}
+          required
+        >
+          {({ describedBy, invalid }) => (
+            <PasswordField
+              id="password"
+              name="password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setFieldErrors((previous) => ({ ...previous, password: '' }));
+              }}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              disabled={loading}
+              invalid={invalid}
+              describedBy={describedBy}
+            />
+          )}
+        </FormField>
 
-        </form>
+        {error && (
+          <Callout tone="error" title="We could not sign you in">
+            <p>{error.message}</p>
 
-        <p className="mm-login-footer">
-          MyMentor development portal
-        </p>
+            {error.code === 'email_not_verified' && (
+              <p className="mm-auth-note">
+                If you just registered, your account may still be waiting for administrator
+                approval.
+              </p>
+            )}
 
-      </section>
+            {error.code === 'invalid_credentials' && (
+              <p className="mm-auth-note">
+                If you have forgotten your password, contact your programme administrator for
+                help.
+              </p>
+            )}
+          </Callout>
+        )}
 
-    </main>
+        <button type="submit" className="mm-button mm-auth-submit" disabled={loading}>
+          {loading ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+
+      <p className="mm-auth-note">
+        Lecturers and administrators receive their accounts from the programme administrator.
+        If you need help signing in, contact your programme administrator.
+      </p>
+    </AuthShell>
   );
 }

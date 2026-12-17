@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import SchedulingLayout from '../../components/scheduling/SchedulingLayout';
 import Calendar from '../../components/scheduling/Calendar';
 import AvailabilityModal from '../../components/scheduling/AvailabilityModal';
-import { formatTime } from '../../components/scheduling/TimeSlot';
-import FeedbackMessage from '../../components/scheduling/FeedbackMessage';
+import { formatTime } from '../../lib/format';
 
 function getToday() {
   return new Intl.DateTimeFormat('en-CA', {

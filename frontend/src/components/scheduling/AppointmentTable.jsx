@@ -1,6 +1,6 @@
 
 import StatusBadge from './StatusBadge';
-import { formatTime } from './TimeSlot';
+import { formatTime } from '../../lib/format';
 
 function formatDate(date) {
   if (!date) return '—';

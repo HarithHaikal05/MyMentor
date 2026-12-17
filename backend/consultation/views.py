@@ -144,11 +144,53 @@ def submit_student_reflection(request, appointment_id):
         item['question_id']: item['student_answer']
         for item in serializer.validated_data['answers']
     }
+    if len(answers_map) != len(serializer.validated_data['answers']):
+        return Response(
+            {
+                'detail': 'Please answer each follow-up question once.',
+                'code': 'duplicate_answer',
+                'fields': {
+                    'answers': ['Please answer each follow-up question once.']
+                },
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     questions = list(record.follow_up_questions.all())
+    question_ids = {question.id for question in questions}
+    unknown_ids = sorted(set(answers_map) - question_ids)
+    if unknown_ids:
+        return Response(
+            {
+                'detail': (
+                    'One or more answers do not belong to this consultation. '
+                    'Please refresh the page and try again.'
+                ),
+                'code': 'unknown_question',
+                'fields': {
+                    'answers': [
+                        'One or more answers do not belong to this consultation.'
+                    ]
+                },
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     for question in questions:
         if question.id not in answers_map or not answers_map[question.id].strip():
             return Response(
-                {'error': f'Answer required for question: "{question.question_text}"'},
+                {
+                    'detail': (
+                        'Please answer every follow-up question before '
+                        'submitting.'
+                    ),
+                    'code': 'answers_required',
+                    'fields': {
+                        'answers': [
+                            f'Answer required for: "{question.question_text}"'
+                        ]
+                    },
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

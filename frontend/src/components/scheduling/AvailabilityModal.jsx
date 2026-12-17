@@ -50,12 +50,23 @@ export default function AvailabilityModal({
   const [endTime, setEndTime] = useState('');
   const [format, setFormat] = useState('online');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   const duration = getDuration(
     startTime,
     endTime
   );
+
+  function clearFieldError(name) {
+    setFieldErrors((previous) => {
+      if (!previous[name]) return previous;
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
+    setError('');
+  }
 
   // =====================================
   // MODAL STATE
@@ -93,6 +104,7 @@ export default function AvailabilityModal({
       );
 
       setError('');
+      setFieldErrors({});
 
       dialog.showModal();
 
@@ -112,43 +124,63 @@ export default function AvailabilityModal({
 
     setError('');
 
-    if (!date || !startTime || !endTime) {
-      setError(
-        'Please complete all required fields.'
-      );
+    const nextErrors = {};
+
+    if (!date) {
+      nextErrors.date = 'Choose a date for this slot.';
+    }
+
+    if (!startTime) {
+      nextErrors.start = 'Choose a start time.';
+    }
+
+    if (!endTime) {
+      nextErrors.end = 'Choose an end time.';
+    }
+
+    if (startTime && endTime) {
+      if (duration <= 0) {
+        nextErrors.end = 'End time must be after the start time.';
+      } else if (duration < 15) {
+        nextErrors.end = 'Slots need to be at least 15 minutes long.';
+      } else if (duration > 240) {
+        nextErrors.end = 'Slots can be at most 4 hours long.';
+      }
+    }
+
+    if (date && startTime) {
+      const start = new Date(`${date}T${startTime}:00+08:00`);
+
+      if (Number.isNaN(start.getTime()) || start <= new Date()) {
+        nextErrors.date = 'Choose a date and time in the future.';
+      }
+    }
+
+    if (!['online', 'in_person'].includes(format)) {
+      nextErrors.format = 'Choose a meeting format.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+
+      const targetId = nextErrors.date
+        ? 'slot-date'
+        : nextErrors.start
+          ? 'slot-start'
+          : nextErrors.end
+            ? 'slot-end'
+            : 'slot-format';
+
+      const target = document.getElementById(targetId);
+
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+      }
+
       return;
     }
 
-    if (duration <= 0) {
-      setError(
-        'End time must be after start time.'
-      );
-      return;
-    }
-
-    const start = new Date(
-      `${date}T${startTime}:00+08:00`
-    );
-
-    if (
-      Number.isNaN(start.getTime()) ||
-      start <= new Date()
-    ) {
-      setError(
-        'Availability must be in the future.'
-      );
-      return;
-    }
-
-    if (
-      !['online', 'in_person'].includes(format)
-    ) {
-      setError(
-        'Please select a valid meeting format.'
-      );
-      return;
-    }
-
+    setFieldErrors({});
     setSaving(true);
 
     try {
@@ -227,11 +259,19 @@ export default function AvailabilityModal({
             min={getToday()}
             onChange={(event) => {
               setDate(event.target.value);
-              setError('');
+              clearFieldError('date');
             }}
             disabled={saving}
+            aria-invalid={fieldErrors.date ? 'true' : undefined}
+            aria-describedby={fieldErrors.date ? 'slot-date-error' : undefined}
             required
           />
+
+          {fieldErrors.date && (
+            <p className="mm-field-error" id="slot-date-error" role="alert">
+              {fieldErrors.date}
+            </p>
+          )}
         </div>
 
         {/* TIME RANGE */}
@@ -249,11 +289,20 @@ export default function AvailabilityModal({
               value={startTime}
               onChange={(event) => {
                 setStartTime(event.target.value);
-                setError('');
+                clearFieldError('start');
+                clearFieldError('end');
               }}
               disabled={saving}
+              aria-invalid={fieldErrors.start ? 'true' : undefined}
+              aria-describedby={fieldErrors.start ? 'slot-start-error' : undefined}
               required
             />
+
+            {fieldErrors.start && (
+              <p className="mm-field-error" id="slot-start-error" role="alert">
+                {fieldErrors.start}
+              </p>
+            )}
           </div>
 
           <div className="mm-field">
@@ -268,16 +317,25 @@ export default function AvailabilityModal({
               value={endTime}
               onChange={(event) => {
                 setEndTime(event.target.value);
-                setError('');
+                clearFieldError('end');
               }}
               disabled={saving}
+              aria-invalid={fieldErrors.end ? 'true' : undefined}
+              aria-describedby={fieldErrors.end ? 'slot-end-error' : undefined}
               required
             />
+
+            {fieldErrors.end && (
+              <p className="mm-field-error" id="slot-end-error" role="alert">
+                {fieldErrors.end}
+              </p>
+            )}
           </div>
         </div>
 
         <p className="mm-field-hint">
-          All times are in Malaysia Time (MYT).
+          All times are in Malaysia Time (MYT). Slots can run from 15
+          minutes up to 4 hours.
         </p>
 
         {/* CONSULTATION DURATION */}
@@ -314,9 +372,11 @@ export default function AvailabilityModal({
             value={format}
             onChange={(event) => {
               setFormat(event.target.value);
-              setError('');
+              clearFieldError('format');
             }}
             disabled={saving}
+            aria-invalid={fieldErrors.format ? 'true' : undefined}
+            aria-describedby={fieldErrors.format ? 'slot-format-error' : undefined}
             required
           >
             <option value="online">
@@ -327,6 +387,12 @@ export default function AvailabilityModal({
               In-person consultation
             </option>
           </select>
+
+          {fieldErrors.format && (
+            <p className="mm-field-error" id="slot-format-error" role="alert">
+              {fieldErrors.format}
+            </p>
+          )}
         </div>
 
         <div className="mm-info-message">
@@ -353,13 +419,7 @@ export default function AvailabilityModal({
           <button
             type="submit"
             className="mm-button"
-            disabled={
-              saving ||
-              !date ||
-              !startTime ||
-              !endTime ||
-              duration <= 0
-            }
+            disabled={saving}
           >
             {saving
               ? 'Saving...'

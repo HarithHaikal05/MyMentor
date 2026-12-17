@@ -4,7 +4,7 @@ import {
   useState,
 } from 'react';
 
-import { formatTime } from './TimeSlot';
+import { formatTime } from '../../lib/format';
 
 function formatDate(date) {
   if (!date) return 'Not specified';
@@ -57,6 +57,8 @@ export default function CancelModal({
     if (!dialog) return;
 
     if (isOpen) {
+      // Reset the form each time the dialog is opened.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setReason('');
       setError('');
 

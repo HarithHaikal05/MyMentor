@@ -33,6 +33,52 @@ CSRF_TRUSTED_ORIGINS = [
     'http://127.0.0.1:5173',
 ]
 
+# Frontend URL used to build links inside verification and reset emails.
+FRONTEND_BASE_URL = os.getenv(
+    'FRONTEND_BASE_URL',
+    'http://localhost:5173',
+).rstrip('/')
+
+# Self-service sign-up is limited to student accounts on these email domains.
+SIGNUP_EMAIL_DOMAINS = [
+    domain.strip().lower()
+    for domain in os.getenv(
+        'SIGNUP_EMAIL_DOMAINS',
+        'usm.my,student.usm.my',
+    ).split(',')
+    if domain.strip()
+]
+
+EMAIL_VERIFICATION_MAX_AGE = int(
+    os.getenv('EMAIL_VERIFICATION_MAX_AGE', '86400')
+)
+PASSWORD_RESET_MAX_AGE = int(
+    os.getenv('PASSWORD_RESET_MAX_AGE', '3600')
+)
+
+# Lightweight cache-based throttling. Fine for a single-process demo;
+# use a shared cache (for example Redis) when deploying more than one worker.
+LOGIN_THROTTLE_LIMIT = int(os.getenv('LOGIN_THROTTLE_LIMIT', '5'))
+LOGIN_THROTTLE_WINDOW = int(os.getenv('LOGIN_THROTTLE_WINDOW', '900'))
+SIGNUP_THROTTLE_LIMIT = int(os.getenv('SIGNUP_THROTTLE_LIMIT', '10'))
+SIGNUP_THROTTLE_WINDOW = int(os.getenv('SIGNUP_THROTTLE_WINDOW', '3600'))
+RESEND_VERIFICATION_COOLDOWN = int(
+    os.getenv('RESEND_VERIFICATION_COOLDOWN', '60')
+)
+PASSWORD_RESET_THROTTLE_LIMIT = int(
+    os.getenv('PASSWORD_RESET_THROTTLE_LIMIT', '5')
+)
+PASSWORD_RESET_THROTTLE_WINDOW = int(
+    os.getenv('PASSWORD_RESET_THROTTLE_WINDOW', '3600')
+)
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'mymentor-throttle',
+    }
+}
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -145,6 +191,15 @@ MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
+}
+
+DEFAULT_FROM_EMAIL = os.getenv(
+    'DEFAULT_FROM_EMAIL',
+    'MyMentor <noreply@mymentor.usm.my>',
+)
+
+REST_FRAMEWORK = {
+    'EXCEPTION_HANDLER': 'mymentor.exceptions.api_exception_handler',
 }
 
 CORS_ALLOWED_ORIGINS = [

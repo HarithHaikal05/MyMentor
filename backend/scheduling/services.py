@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import transaction, IntegrityError
@@ -25,15 +25,46 @@ def slot_datetime(date, time):
     return value
 
 
+MIN_SLOT_MINUTES = 15
+MAX_SLOT_MINUTES = 240
+MAX_ADVANCE_DAYS = 90
+MIN_PURPOSE_LENGTH = 10
+MAX_PURPOSE_LENGTH = 250
+MIN_CANCEL_REASON_LENGTH = 3
+MAX_CANCEL_REASON_LENGTH = 500
+
+
 def validate_slot_time(date, start_time, end_time):
     if end_time <= start_time:
         raise ValidationError(
-            "End time must be after start time."
+            "The end time must be later than the start time."
         )
 
     if slot_datetime(date, start_time) <= timezone.now():
         raise ValidationError(
             "Availability must be scheduled in the future."
+        )
+
+    if date > timezone.localdate() + timedelta(days=MAX_ADVANCE_DAYS):
+        raise ValidationError(
+            f"Availability can only be set up to {MAX_ADVANCE_DAYS} days ahead."
+        )
+
+    duration_minutes = (
+        datetime.combine(date, end_time)
+        - datetime.combine(date, start_time)
+    ).total_seconds() / 60
+
+    if duration_minutes < MIN_SLOT_MINUTES:
+        raise ValidationError(
+            f"Each consultation slot must be at least "
+            f"{MIN_SLOT_MINUTES} minutes long."
+        )
+
+    if duration_minutes > MAX_SLOT_MINUTES:
+        raise ValidationError(
+            f"Each consultation slot can be at most "
+            f"{MAX_SLOT_MINUTES // 60} hours long."
         )
 
 
@@ -229,6 +260,18 @@ def book_appointment(student, slot_id, purpose):
             "Please provide a consultation purpose."
         )
 
+    if len(purpose) < MIN_PURPOSE_LENGTH:
+        raise ValidationError(
+            "Please describe your consultation topic in at least "
+            f"{MIN_PURPOSE_LENGTH} characters."
+        )
+
+    if len(purpose) > MAX_PURPOSE_LENGTH:
+        raise ValidationError(
+            f"Please keep the consultation topic to "
+            f"{MAX_PURPOSE_LENGTH} characters or fewer."
+        )
+
     try:
         slot = AvailabilitySlot.objects.select_for_update().get(
             id=slot_id
@@ -306,6 +349,17 @@ def cancel_appointment(appointment, user, reason):
     if not reason:
         raise ValidationError(
             "A cancellation reason is required."
+        )
+
+    if len(reason) < MIN_CANCEL_REASON_LENGTH:
+        raise ValidationError(
+            "Please give a short reason for cancelling."
+        )
+
+    if len(reason) > MAX_CANCEL_REASON_LENGTH:
+        raise ValidationError(
+            f"Please keep the cancellation reason to "
+            f"{MAX_CANCEL_REASON_LENGTH} characters or fewer."
         )
 
     appointment.status = Appointment.Status.CANCELLED
