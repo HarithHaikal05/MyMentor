@@ -247,3 +247,111 @@ class NotificationSchemaTests(APITestCase):
         self.assertEqual(data['advisor'], lecturer.id)
         self.assertEqual(data['status'], 'PENDING_ADMIN')
         self.assertEqual(data['student_name'], 'Esc Student')
+
+
+class NotificationForeignKeyPopulationTests(APITestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        self.semester = SemesterRequirement.objects.create(
+            semester_name="Semester 1 · 2026/2027",
+            start_date="2026-10-12",
+            end_date="2027-01-22",
+            reminder_deadline="2027-01-15",
+            min_sessions=2,
+            is_active=True,
+        )
+        self.lecturer = User.objects.create_user(
+            username='fk_lecturer',
+            email='nadia@usm.my',
+            first_name='Dr.',
+            last_name='Nadia',
+            password='TestPassword123!',
+            role='lecturer',
+        )
+        self.student = User.objects.create_user(
+            username='fk_student',
+            email='aina@student.usm.my',
+            first_name='Aina',
+            last_name='Rahman',
+            password='TestPassword123!',
+            role='student',
+            assigned_advisor=self.lecturer,
+        )
+
+    def test_api_populates_fk_links_when_users_exist_by_email(self):
+        send_res = self.client.post(
+            '/api/notifications/alerts/send_reminder/',
+            {
+                'recipient_name': 'Aina Rahman',
+                'recipient_email': 'aina@student.usm.my',
+                'recipient_role': 'STUDENT',
+                'notification_type': 'MEETING_24H',
+                'title': 'Reminder',
+                'message': 'Meeting tomorrow',
+            },
+            format='json',
+        )
+        self.assertEqual(send_res.status_code, status.HTTP_201_CREATED)
+        notif = Notification.objects.get(id=send_res.data['id'])
+        self.assertEqual(notif.recipient_id, self.student.id)
+
+        comp_res = self.client.post(
+            '/api/notifications/escalations/check_compliance/',
+            {
+                'student_name': 'Aina Rahman',
+                'student_email': 'aina@student.usm.my',
+                'advisor_name': 'Dr. Nadia',
+                'advisor_email': 'nadia@usm.my',
+                'completed_sessions': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(comp_res.status_code, status.HTTP_201_CREATED)
+        esc = Escalation.objects.get(id=comp_res.data['escalation']['id'])
+        self.assertEqual(esc.student_id, self.student.id)
+        self.assertEqual(esc.advisor_id, self.lecturer.id)
+        alert = Notification.objects.filter(notification_type='NON_COMPLIANCE').latest('id')
+        self.assertEqual(alert.recipient_id, self.lecturer.id)
+
+    def test_send_scheduled_reminders_links_recipient_and_appointment_fk(self):
+        from datetime import time, timedelta
+        from django.utils import timezone
+        from consultation.models import PostConsultationRecord
+        from scheduling.models import Appointment, AvailabilitySlot
+
+        slot = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=timezone.localdate() - timedelta(days=1),
+            start_time=time(9, 0),
+            end_time=time(10, 0),
+        )
+        apt = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose='FK reminder test',
+            status=Appointment.Status.INCOMPLETE,
+        )
+        PostConsultationRecord.objects.create(
+            appointment_id=apt.id,
+            lecturer=self.lecturer,
+            student=self.student,
+            status='PENDING_BOTH',
+        )
+
+        out = StringIO()
+        call_command('send_scheduled_reminders', stdout=out)
+
+        lec_notif = Notification.objects.get(
+            recipient_email='nadia@usm.my',
+            notification_type='SUMMARY_PENDING',
+        )
+        stu_notif = Notification.objects.get(
+            recipient_email='aina@student.usm.my',
+            notification_type='SUMMARY_PENDING',
+        )
+        self.assertEqual(lec_notif.recipient_id, self.lecturer.id)
+        self.assertEqual(lec_notif.appointment_id, apt.id)
+        self.assertEqual(stu_notif.recipient_id, self.student.id)
+        self.assertEqual(stu_notif.appointment_id, apt.id)

@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from consultation.models import PostConsultationRecord
 from notifications.models import Escalation, Notification, SemesterRequirement
+from scheduling.models import Appointment
 
 
 class Command(BaseCommand):
@@ -20,9 +21,19 @@ class Command(BaseCommand):
         )
 
     def _create_and_email(
-        self, recipient_name, recipient_email, recipient_role, notif_type, title, message
+        self,
+        recipient_name,
+        recipient_email,
+        recipient_role,
+        notif_type,
+        title,
+        message,
+        recipient=None,
+        appointment=None,
     ):
         Notification.objects.create(
+            recipient=recipient,
+            appointment=appointment,
             recipient_name=recipient_name,
             recipient_email=recipient_email,
             recipient_role=recipient_role,
@@ -48,13 +59,17 @@ class Command(BaseCommand):
 
     def _send_pending_summary_reminders(self):
         sent = 0
-        pending_records = (
+        pending_records = list(
             PostConsultationRecord.objects.exclude(status="COMPLETED")
             .select_related("lecturer", "student")
             .prefetch_related("follow_up_questions")
         )
+        appointments_by_id = Appointment.objects.in_bulk(
+            [r.appointment_id for r in pending_records]
+        )
 
         for record in pending_records:
+            appointment = appointments_by_id.get(record.appointment_id)
             lecturer = record.lecturer
             student = record.student
             lecturer_name = lecturer.get_full_name() or lecturer.username
@@ -86,6 +101,8 @@ class Command(BaseCommand):
                         notif_type="SUMMARY_PENDING",
                         title=title,
                         message=message,
+                        recipient=lecturer,
+                        appointment=appointment,
                     )
                     sent += 1
 
@@ -119,6 +136,8 @@ class Command(BaseCommand):
                         notif_type="SUMMARY_PENDING",
                         title=title,
                         message=message,
+                        recipient=student,
+                        appointment=appointment,
                     )
                     sent += 1
 
@@ -169,7 +188,9 @@ class Command(BaseCommand):
         if active_semester:
             deadline = active_semester.reminder_deadline or active_semester.end_date
             if today >= deadline or options["demo"]:
-                pending_cases = Escalation.objects.filter(status="PENDING_ADVISOR")
+                pending_cases = Escalation.objects.select_related("advisor").filter(
+                    status="PENDING_ADVISOR"
+                )
                 for case in pending_cases:
                     self._create_and_email(
                         recipient_name=case.advisor_name,
@@ -182,6 +203,7 @@ class Command(BaseCommand):
                             f"{active_semester.min_sessions} compulsory consultations for "
                             f"{active_semester.semester_name}. Please review and confirm or resolve."
                         ),
+                        recipient=case.advisor,
                     )
                     sent_count += 1
 

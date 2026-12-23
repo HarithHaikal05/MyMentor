@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -8,6 +9,13 @@ from .serializers import (
     NotificationSerializer,
     EscalationSerializer,
 )
+
+
+def _resolve_user_by_email(email):
+    cleaned = (email or '').strip()
+    if not cleaned:
+        return None
+    return get_user_model().objects.filter(email__iexact=cleaned).first()
 
 
 class SemesterRequirementViewSet(viewsets.ModelViewSet):
@@ -54,7 +62,10 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        recipient = _resolve_user_by_email(request.data['recipient_email'])
         notification = Notification.objects.create(
+            recipient_id=request.data.get('recipient') or (recipient.id if recipient else None),
+            appointment_id=request.data.get('appointment') or None,
             recipient_name=request.data['recipient_name'],
             recipient_email=request.data['recipient_email'],
             recipient_role=request.data.get('recipient_role', 'STUDENT'),
@@ -139,10 +150,15 @@ class EscalationViewSet(viewsets.ModelViewSet):
                 ),
             })
 
+        student_user = _resolve_user_by_email(student_email)
+        advisor_user = _resolve_user_by_email(advisor_email)
+
         escalation, _ = Escalation.objects.update_or_create(
             semester=semester,
             student_email=student_email,
             defaults={
+                'student': student_user,
+                'advisor': advisor_user,
                 'student_name': student_name,
                 'advisor_name': advisor_name,
                 'advisor_email': advisor_email,
@@ -159,6 +175,7 @@ class EscalationViewSet(viewsets.ModelViewSet):
         )
 
         Notification.objects.create(
+            recipient=advisor_user,
             recipient_name=advisor_name,
             recipient_email=advisor_email,
             recipient_role='LECTURER',
@@ -202,6 +219,7 @@ class EscalationViewSet(viewsets.ModelViewSet):
         )
 
         Notification.objects.create(
+            recipient=_resolve_user_by_email(dean_email),
             recipient_name='Dean Office',
             recipient_email=dean_email,
             recipient_role='ADMIN',
