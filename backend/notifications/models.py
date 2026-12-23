@@ -3,7 +3,7 @@ from django.db import models
 
 
 class SemesterRequirement(models.Model):
-    """Stores each semester' dates and compulsory meeting minimum (default: 2)."""
+    """Stores each semester's dates and compulsory meeting minimum (default: 2)."""
     semester_name = models.CharField(max_length=100)
     start_date = models.DateField()
     end_date = models.DateField()
@@ -16,10 +16,12 @@ class SemesterRequirement(models.Model):
 
 
 class Notification(models.Model):
-    """Stores 24-hour reminders, pending summary alerts, and non-compliance notices."""
+    """Stores event alerts, 24-hour reminders, pending reflection/summary alerts, and escalation notices."""
     TYPE_CHOICES = [
-        ('SLOT_AVAILABLE', 'New Slot Available'),
-        ('APPOINTMENT_BOOKED', 'Appointment Booked'),
+        ('SLOT_AVAILABLE', 'New Time Slot Available'),
+        ('APPOINTMENT_BOOKED', 'New Appointment Booked'),
+        ('APPOINTMENT_CANCELLED', 'Appointment Cancelled'),
+        ('APPOINTMENT_STATUS', 'Appointment Status Update'),
         ('MEETING_24H', '24-Hour Meeting Reminder'),
         ('SUMMARY_PENDING', 'Pending Post-Session Summary Reminder'),
         ('REFLECTION_SUBMITTED', 'Student Reflection Submitted'),
@@ -62,7 +64,7 @@ class Notification(models.Model):
 
 
 class Escalation(models.Model):
-    """Tracks students under the 2-session minimum and 2-step confirmation to the Dean."""
+    """Tracks students under the 2-session minimum through advisor review and admin escalation to the Dean."""
     STATUS_CHOICES = [
         ('PENDING_ADVISOR', 'Pending Advisor Confirmation'),
         ('PENDING_ADMIN', 'Pending Admin Escalation to Dean'),
@@ -92,6 +94,8 @@ class Escalation(models.Model):
     completed_sessions = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='PENDING_ADVISOR')
     advisor_notes = models.TextField(blank=True)
+    admin_notes = models.TextField(blank=True)
+    escalated_to_dean_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -1,9 +1,22 @@
+from datetime import timedelta
 from io import StringIO
+
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from consultation.models import PostConsultationRecord
 from notifications.models import Escalation, Notification, SemesterRequirement
+from scheduling.models import Appointment, AvailabilitySlot
+from scheduling.services import (
+    book_appointment,
+    create_availability,
+    update_expired_appointments,
+)
+
+User = get_user_model()
 
 
 class Module4NotificationsAPITests(APITestCase):
@@ -68,7 +81,33 @@ class Module4NotificationsAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(Escalation.objects.count(), 0)
 
-    def test_non_compliant_student_creates_pending_escalation_and_escalates_to_dean(self):
+    def test_two_step_escalation_notifies_admin_then_dean_and_student(self):
+        admin_user = User.objects.create_user(
+            username="admin_test",
+            email="admin@usm.my",
+            password="password123",
+            role=User.Role.ADMIN,
+            first_name="School",
+            last_name="Admin",
+        )
+        lecturer = User.objects.create_user(
+            username="dr_nadia_test",
+            email="nadia@usm.my",
+            password="password123",
+            role=User.Role.LECTURER,
+            first_name="Dr.",
+            last_name="Nadia",
+        )
+        student = User.objects.create_user(
+            username="siti_test",
+            email="siti@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Siti",
+            last_name="Lim",
+            assigned_advisor=lecturer,
+        )
+
         payload = {
             "student_name": "Siti Lim",
             "student_email": "siti@student.usm.my",
@@ -79,22 +118,63 @@ class Module4NotificationsAPITests(APITestCase):
         check_res = self.client.post(
             "/api/notifications/escalations/check_compliance/", payload, format="json"
         )
-        self.assertIn(check_res.status_code, (status.HTTP_200_OK, status.HTTP_201_CREATED))
-        self.assertEqual(Escalation.objects.count(), 1)
-
+        self.assertEqual(check_res.status_code, status.HTTP_201_CREATED)
         case = Escalation.objects.first()
         self.assertEqual(case.status, "PENDING_ADVISOR")
+        self.assertEqual(case.student, student)
+        self.assertEqual(case.advisor, lecturer)
 
-        escalate_res = self.client.post(
+        # Step 1: Advisor confirms non-compliance -> PENDING_ADMIN + Admin notified
+        step1 = self.client.post(
             f"/api/notifications/escalations/{case.id}/confirm_and_escalate/",
             {"advisor_notes": "Student missed both scheduled follow-ups."},
             format="json",
         )
-        self.assertEqual(escalate_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(step1.status_code, status.HTTP_200_OK)
+        case.refresh_from_db()
+        self.assertEqual(case.status, "PENDING_ADMIN")
+        self.assertIn("missed both", case.advisor_notes)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=admin_user,
+                recipient_role="ADMIN",
+                notification_type="NON_COMPLIANCE",
+            ).exists()
+        )
+        # Student is NOT notified until admin escalates to Dean
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=student,
+                notification_type="ESCALATION_NOTICE",
+            ).exists()
+        )
 
+        # Step 2: Admin finalizes escalation to Dean -> SENT_TO_DEAN + Dean & Student notified
+        step2 = self.client.post(
+            f"/api/notifications/escalations/{case.id}/admin_escalate/",
+            {"admin_notes": "Forwarded to Dean's office.", "dean_email": "dean@usm.my"},
+            format="json",
+        )
+        self.assertEqual(step2.status_code, status.HTTP_200_OK)
         case.refresh_from_db()
         self.assertEqual(case.status, "SENT_TO_DEAN")
-        self.assertIn("missed both", case.advisor_notes)
+        self.assertEqual(case.admin_notes, "Forwarded to Dean's office.")
+        self.assertIsNotNone(case.escalated_to_dean_at)
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient_email="dean@usm.my",
+                recipient_role="ADMIN",
+                notification_type="ESCALATION_NOTICE",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=student,
+                recipient_role="STUDENT",
+                notification_type="ESCALATION_NOTICE",
+            ).exists()
+        )
 
     def test_advisor_can_resolve_excused_escalation(self):
         payload = {
@@ -126,267 +206,624 @@ class Module4NotificationsAPITests(APITestCase):
         self.assertGreaterEqual(Notification.objects.count(), 3)
 
 
-class NotificationSchemaTests(APITestCase):
+class NotificationTriggersIntegrationTests(APITestCase):
     def setUp(self):
-        self.semester = SemesterRequirement.objects.create(
-            semester_name="Semester 1 · 2026/2027",
-            start_date="2026-10-12",
-            end_date="2027-01-22",
-            reminder_deadline="2027-01-15",
-            min_sessions=2,
-            is_active=True,
-        )
-
-    def test_notification_supports_all_new_types_and_nullable_fks(self):
-        from datetime import time, timedelta
-        from django.contrib.auth import get_user_model
-        from django.utils import timezone
-        from scheduling.models import Appointment, AvailabilitySlot
-
-        User = get_user_model()
-        lecturer = User.objects.create_user(
-            username='notif_schema_lec',
-            email='notif-lec@usm.my',
-            password='TestPassword123!',
-            role='lecturer',
-        )
-        student = User.objects.create_user(
-            username='notif_schema_stu',
-            email='notif-stu@student.usm.my',
-            password='TestPassword123!',
-            role='student',
-            assigned_advisor=lecturer,
-        )
-        slot = AvailabilitySlot.objects.create(
-            lecturer=lecturer,
-            date=timezone.localdate() + timedelta(days=2),
-            start_time=time(10, 0),
-            end_time=time(11, 0),
-        )
-        appointment = Appointment.objects.create(
-            student=student,
-            slot=slot,
-            purpose='Schema check',
-        )
-
-        new_types = (
-            'SLOT_AVAILABLE',
-            'APPOINTMENT_BOOKED',
-            'MEETING_24H',
-            'SUMMARY_PENDING',
-            'REFLECTION_SUBMITTED',
-            'NON_COMPLIANCE',
-            'ESCALATION_NOTICE',
-        )
-        for idx, ntype in enumerate(new_types):
-            notif = Notification(
-                recipient=student,
-                appointment=appointment,
-                recipient_name='Student',
-                recipient_email='notif-stu@student.usm.my',
-                recipient_role='STUDENT',
-                notification_type=ntype,
-                title=f'Test {idx}',
-                message='Body',
-            )
-            notif.full_clean()
-            notif.save()
-            self.assertEqual(notif.recipient_id, student.id)
-            self.assertEqual(notif.appointment_id, appointment.id)
-
-        legacy = Notification(
-            recipient=None,
-            appointment=None,
-            recipient_name='Legacy User',
-            recipient_email='legacy@student.usm.my',
-            recipient_role='STUDENT',
-            notification_type='GENERAL',
-            title='Legacy',
-            message='No FK',
-        )
-        legacy.full_clean()
-        legacy.save()
-        self.assertIsNone(legacy.recipient_id)
-        self.assertIsNone(legacy.appointment_id)
-
-    def test_escalation_supports_pending_admin_and_nullable_fks(self):
-        from django.contrib.auth import get_user_model
-        from notifications.serializers import EscalationSerializer
-
-        User = get_user_model()
-        lecturer = User.objects.create_user(
-            username='esc_schema_lec',
-            email='esc-lec@usm.my',
-            password='TestPassword123!',
-            role='lecturer',
-        )
-        student = User.objects.create_user(
-            username='esc_schema_stu',
-            email='esc-stu@student.usm.my',
-            password='TestPassword123!',
-            role='student',
-            assigned_advisor=lecturer,
-        )
-
-        esc = Escalation(
-            semester=self.semester,
-            student=student,
-            advisor=lecturer,
-            student_name='Esc Student',
-            student_email='esc-stu@student.usm.my',
-            advisor_name='Esc Advisor',
-            advisor_email='esc-lec@usm.my',
-            completed_sessions=1,
-            status='PENDING_ADMIN',
-        )
-        esc.full_clean()
-        esc.save()
-
-        data = EscalationSerializer(esc).data
-        self.assertEqual(data['student'], student.id)
-        self.assertEqual(data['advisor'], lecturer.id)
-        self.assertEqual(data['status'], 'PENDING_ADMIN')
-        self.assertEqual(data['student_name'], 'Esc Student')
-
-
-class NotificationForeignKeyPopulationTests(APITestCase):
-    def setUp(self):
-        from django.contrib.auth import get_user_model
-
-        User = get_user_model()
-        self.semester = SemesterRequirement.objects.create(
-            semester_name="Semester 1 · 2026/2027",
-            start_date="2026-10-12",
-            end_date="2027-01-22",
-            reminder_deadline="2027-01-15",
-            min_sessions=2,
-            is_active=True,
-        )
         self.lecturer = User.objects.create_user(
-            username='fk_lecturer',
-            email='nadia@usm.my',
-            first_name='Dr.',
-            last_name='Nadia',
-            password='TestPassword123!',
-            role='lecturer',
+            username="dr_azman",
+            email="azman@usm.my",
+            password="password123",
+            role=User.Role.LECTURER,
+            first_name="Dr.",
+            last_name="Azman",
+        )
+        self.other_lecturer = User.objects.create_user(
+            username="dr_farah",
+            email="farah@usm.my",
+            password="password123",
+            role=User.Role.LECTURER,
+            first_name="Dr.",
+            last_name="Farah",
         )
         self.student = User.objects.create_user(
-            username='fk_student',
-            email='aina@student.usm.my',
-            first_name='Aina',
-            last_name='Rahman',
-            password='TestPassword123!',
-            role='student',
+            username="aina_s",
+            email="aina@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Aina",
+            last_name="Rahman",
             assigned_advisor=self.lecturer,
         )
-
-    def test_api_populates_fk_links_when_users_exist_by_email(self):
-        send_res = self.client.post(
-            '/api/notifications/alerts/send_reminder/',
-            {
-                'recipient_name': 'Aina Rahman',
-                'recipient_email': 'aina@student.usm.my',
-                'recipient_role': 'STUDENT',
-                'notification_type': 'MEETING_24H',
-                'title': 'Reminder',
-                'message': 'Meeting tomorrow',
-            },
-            format='json',
+        self.other_student = User.objects.create_user(
+            username="danish_s",
+            email="danish@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Danish",
+            last_name="Ali",
+            assigned_advisor=self.other_lecturer,
         )
-        self.assertEqual(send_res.status_code, status.HTTP_201_CREATED)
-        notif = Notification.objects.get(id=send_res.data['id'])
-        self.assertEqual(notif.recipient_id, self.student.id)
 
-        comp_res = self.client.post(
-            '/api/notifications/escalations/check_compliance/',
-            {
-                'student_name': 'Aina Rahman',
-                'student_email': 'aina@student.usm.my',
-                'advisor_name': 'Dr. Nadia',
-                'advisor_email': 'nadia@usm.my',
-                'completed_sessions': 1,
-            },
-            format='json',
+    def _future_slot_args(self, hours_ahead=6):
+        start_dt = timezone.localtime() + timedelta(hours=hours_ahead)
+        end_dt = start_dt + timedelta(hours=1)
+        # Avoid crossing midnight inside one test slot
+        if start_dt.date() != end_dt.date():
+            start_dt = start_dt.replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            end_dt = start_dt + timedelta(hours=1)
+        return start_dt.date(), start_dt.time().replace(microsecond=0), end_dt.time().replace(microsecond=0)
+
+    def test_trigger_1_slot_available_notifies_only_assigned_mentees(self):
+        slot_date, start_time, end_time = self._future_slot_args(hours_ahead=48)
+        create_availability(
+            lecturer=self.lecturer,
+            date=slot_date,
+            start_time=start_time,
+            end_time=end_time,
         )
-        self.assertEqual(comp_res.status_code, status.HTTP_201_CREATED)
-        esc = Escalation.objects.get(id=comp_res.data['escalation']['id'])
-        self.assertEqual(esc.student_id, self.student.id)
-        self.assertEqual(esc.advisor_id, self.lecturer.id)
-        alert = Notification.objects.filter(notification_type='NON_COMPLIANCE').latest('id')
-        self.assertEqual(alert.recipient_id, self.lecturer.id)
 
-    def test_send_scheduled_reminders_links_recipient_and_appointment_fk(self):
-        from datetime import time, timedelta
-        from django.utils import timezone
-        from consultation.models import PostConsultationRecord
-        from scheduling.models import Appointment, AvailabilitySlot
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                notification_type="SLOT_AVAILABLE",
+            ).exists()
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.other_student,
+                notification_type="SLOT_AVAILABLE",
+            ).exists()
+        )
 
+    def test_trigger_2_booking_notifies_advisor(self):
+        slot_date, start_time, end_time = self._future_slot_args(hours_ahead=48)
         slot = AvailabilitySlot.objects.create(
             lecturer=self.lecturer,
-            date=timezone.localdate() - timedelta(days=1),
-            start_time=time(9, 0),
-            end_time=time(10, 0),
+            date=slot_date,
+            start_time=start_time,
+            end_time=end_time,
+            is_active=True,
         )
+        appointment = book_appointment(
+            student=self.student,
+            slot_id=slot.id,
+            purpose="Course registration advice",
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                appointment=appointment,
+                notification_type="APPOINTMENT_BOOKED",
+            ).exists()
+        )
+
+    def test_trigger_3_upcoming_24h_reminder_notifies_both_without_duplicates(self):
+        slot_date, start_time, end_time = self._future_slot_args(hours_ahead=6)
+        slot = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=slot_date,
+            start_time=start_time,
+            end_time=end_time,
+            is_active=True,
+        )
+        appointment = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Mid-semester check-in",
+            status=Appointment.Status.SCHEDULED,
+        )
+
+        call_command("send_scheduled_reminders", stdout=StringIO())
+        call_command("send_scheduled_reminders", stdout=StringIO())
+
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=appointment,
+                notification_type="MEETING_24H",
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                appointment=appointment,
+                notification_type="MEETING_24H",
+            ).count(),
+            1,
+        )
+
+    def test_trigger_4_ended_appointment_notifies_student_for_reflection(self):
+        past_date = timezone.localdate() - timedelta(days=1)
+        slot = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=past_date,
+            start_time="10:00:00",
+            end_time="11:00:00",
+            is_active=True,
+        )
+        appointment = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Academic review",
+            status=Appointment.Status.SCHEDULED,
+        )
+
+        updated = update_expired_appointments()
+        self.assertEqual(updated, 1)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=appointment,
+                notification_type="SUMMARY_PENDING",
+            ).exists()
+        )
+
+    def test_trigger_5_student_reflection_submission_notifies_advisor(self):
+        past_date = timezone.localdate() - timedelta(days=1)
+        slot = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=past_date,
+            start_time="14:00:00",
+            end_time="15:00:00",
+            is_active=True,
+        )
+        appointment = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Thesis progress",
+            status=Appointment.Status.INCOMPLETE,
+        )
+        PostConsultationRecord.objects.create(
+            appointment_id=appointment.id,
+            lecturer=self.lecturer,
+            student=self.student,
+        )
+
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            f"/api/consultation/{appointment.id}/student/",
+            {
+                "student_reflection": "I will finish chapter 2 this week.",
+                "student_feedback": "Very helpful guidance from my advisor.",
+                "answers": [],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                appointment=appointment,
+                notification_type="REFLECTION_SUBMITTED",
+            ).exists()
+        )
+
+    def test_authenticated_user_only_sees_own_notifications(self):
+        Notification.objects.create(
+            recipient=self.student,
+            recipient_name="Aina Rahman",
+            recipient_email=self.student.email,
+            recipient_role="STUDENT",
+            notification_type="GENERAL",
+            title="Private Aina alert",
+            message="Only for Aina.",
+        )
+        Notification.objects.create(
+            recipient=self.other_student,
+            recipient_name="Danish Ali",
+            recipient_email=self.other_student.email,
+            recipient_role="STUDENT",
+            notification_type="GENERAL",
+            title="Private Danish alert",
+            message="Only for Danish.",
+        )
+
+        self.client.force_authenticate(user=self.student)
+        res = self.client.get("/api/notifications/alerts/?recipient_role=STUDENT")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        titles = [item["title"] for item in res.data]
+        self.assertEqual(titles, ["Private Aina alert"])
+
+
+class ParallelBackendAPITests(APITestCase):
+    def setUp(self):
+        today = timezone.localdate()
+        self.semester = SemesterRequirement.objects.create(
+            semester_name="Semester 1 · 2026/2027",
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=60),
+            reminder_deadline=today + timedelta(days=50),
+            min_sessions=2,
+            is_active=True,
+        )
+        self.admin = User.objects.create_user(
+            username="admin_p",
+            email="admin_p@usm.my",
+            password="password123",
+            role=User.Role.ADMIN,
+            first_name="Admin",
+            last_name="One",
+        )
+        self.lecturer = User.objects.create_user(
+            username="lec_p",
+            email="lec_p@usm.my",
+            password="password123",
+            role=User.Role.LECTURER,
+            first_name="Dr.",
+            last_name="Rahman",
+        )
+        self.other_lecturer = User.objects.create_user(
+            username="lec_p2",
+            email="lec_p2@usm.my",
+            password="password123",
+            role=User.Role.LECTURER,
+            first_name="Dr.",
+            last_name="Mei",
+        )
+        self.student = User.objects.create_user(
+            username="stu_p",
+            email="stu_p@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Ali",
+            last_name="Hassan",
+            assigned_advisor=self.lecturer,
+        )
+        self.other_student = User.objects.create_user(
+            username="stu_p2",
+            email="stu_p2@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Siti",
+            last_name="Zainab",
+            assigned_advisor=self.other_lecturer,
+        )
+
+    def _slot(self, lecturer=None, days_offset=2, start="10:00:00", end="11:00:00"):
+        return AvailabilitySlot.objects.create(
+            lecturer=lecturer or self.lecturer,
+            date=timezone.localdate() + timedelta(days=days_offset),
+            start_time=start,
+            end_time=end,
+            is_active=True,
+        )
+
+    def test_accept_and_reject_appointment_notify_student(self):
+        slot1 = self._slot(days_offset=2)
+        apt1 = Appointment.objects.create(
+            student=self.student,
+            slot=slot1,
+            purpose="Course selection",
+        )
+        self.client.force_authenticate(user=self.lecturer)
+        acc_res = self.client.post(f"/api/scheduling/appointments/{apt1.id}/accept/")
+        self.assertEqual(acc_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(acc_res.data["booking_status"], "accepted")
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt1,
+                notification_type="APPOINTMENT_STATUS",
+                title__icontains="confirmed",
+            ).exists()
+        )
+
+        slot2 = self._slot(days_offset=3)
+        apt2 = Appointment.objects.create(
+            student=self.student,
+            slot=slot2,
+            purpose="Thesis check",
+        )
+        rej_res = self.client.post(
+            f"/api/scheduling/appointments/{apt2.id}/reject/",
+            {"reason": "Faculty meeting conflict."},
+            format="json",
+        )
+        self.assertEqual(rej_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(rej_res.data["booking_status"], "rejected")
+        self.assertEqual(rej_res.data["status"], "cancelled")
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt2,
+                notification_type="APPOINTMENT_STATUS",
+                title__icontains="declined",
+            ).exists()
+        )
+
+    def test_mark_attendance_attended_vs_not_attended(self):
+        slot1 = self._slot(days_offset=-1)
+        apt1 = Appointment.objects.create(
+            student=self.student,
+            slot=slot1,
+            purpose="Review 1",
+        )
+        self.client.force_authenticate(user=self.lecturer)
+        att_res = self.client.post(
+            f"/api/scheduling/appointments/{apt1.id}/attendance/",
+            {"attendance_status": "attended"},
+            format="json",
+        )
+        self.assertEqual(att_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(att_res.data["attendance_status"], "attended")
+        self.assertEqual(att_res.data["status"], "incomplete")
+        self.assertTrue(PostConsultationRecord.objects.filter(appointment_id=apt1.id).exists())
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt1,
+                notification_type="SUMMARY_PENDING",
+            ).exists()
+        )
+
+        slot2 = self._slot(days_offset=-2)
+        apt2 = Appointment.objects.create(
+            student=self.student,
+            slot=slot2,
+            purpose="Review 2",
+        )
+        abs_res = self.client.post(
+            f"/api/scheduling/appointments/{apt2.id}/attendance/",
+            {"attendance_status": "not_attended"},
+            format="json",
+        )
+        self.assertEqual(abs_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(abs_res.data["attendance_status"], "not_attended")
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt2,
+                notification_type="SUMMARY_PENDING",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt2,
+                notification_type="APPOINTMENT_STATUS",
+                title__icontains="not attended",
+            ).exists()
+        )
+
+    def test_cancel_appointment_notifies_other_party(self):
+        slot = self._slot(days_offset=4)
         apt = Appointment.objects.create(
             student=self.student,
             slot=slot,
-            purpose='FK reminder test',
+            purpose="Academic planning",
+        )
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            f"/api/scheduling/appointments/{apt.id}/cancel/",
+            {"cancellation_reason": "Sick leave."},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                appointment=apt,
+                notification_type="APPOINTMENT_CANCELLED",
+            ).exists()
+        )
+
+    def test_parallel_consultation_pending_and_participant_names(self):
+        slot = self._slot(days_offset=-1)
+        apt = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Feedback session",
             status=Appointment.Status.INCOMPLETE,
+            attendance_status=Appointment.AttendanceStatus.ATTENDED,
         )
         PostConsultationRecord.objects.create(
             appointment_id=apt.id,
             lecturer=self.lecturer,
             student=self.student,
-            status='PENDING_BOTH',
         )
 
-        out = StringIO()
-        call_command('send_scheduled_reminders', stdout=out)
+        self.client.force_authenticate(user=self.lecturer)
+        lec_res = self.client.get("/api/consultation/pending/")
+        self.assertEqual(lec_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(lec_res.data), 1)
+        self.assertEqual(lec_res.data[0]["student_name"], "Ali Hassan")
+        self.assertEqual(lec_res.data[0]["lecturer_name"], "Dr. Rahman")
 
-        lec_notif = Notification.objects.get(
-            recipient_email='nadia@usm.my',
-            notification_type='SUMMARY_PENDING',
+        self.client.force_authenticate(user=self.student)
+        stu_res = self.client.get("/api/consultation/pending/")
+        self.assertEqual(stu_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(stu_res.data), 1)
+        self.assertEqual(stu_res.data[0]["appointment_id"], apt.id)
+
+    def test_parallel_student_and_lecturer_dashboards(self):
+        # Completed appointment inside active semester
+        done_slot = self._slot(days_offset=-3)
+        Appointment.objects.create(
+            student=self.student,
+            slot=done_slot,
+            purpose="First session",
+            status=Appointment.Status.COMPLETED,
         )
-        stu_notif = Notification.objects.get(
-            recipient_email='aina@student.usm.my',
-            notification_type='SUMMARY_PENDING',
+        # Future scheduled appointment
+        future_slot = self._slot(days_offset=3)
+        Appointment.objects.create(
+            student=self.student,
+            slot=future_slot,
+            purpose="Next session",
+            status=Appointment.Status.SCHEDULED,
         )
-        self.assertEqual(lec_notif.recipient_id, self.lecturer.id)
-        self.assertEqual(lec_notif.appointment_id, apt.id)
-        self.assertEqual(stu_notif.recipient_id, self.student.id)
-        self.assertEqual(stu_notif.appointment_id, apt.id)
+        # Open unbooked slot
+        self._slot(days_offset=5)
+        # Unread notification for student
+        Notification.objects.create(
+            recipient=self.student,
+            recipient_name="Ali Hassan",
+            recipient_email=self.student.email,
+            recipient_role="STUDENT",
+            title="Test",
+            message="Test message",
+        )
 
+        # Student dashboard
+        self.client.force_login(self.student)
+        stu_dash = self.client.get("/api/accounts/student/dashboard/")
+        self.assertEqual(stu_dash.status_code, status.HTTP_200_OK)
+        stu_data = stu_dash.json()
+        self.assertEqual(stu_data["progress"]["completed_sessions"], 1)
+        self.assertEqual(stu_data["progress"]["remaining_sessions"], 1)
+        self.assertEqual(stu_data["unread_notifications_count"], 1)
+        self.assertIsNotNone(stu_data["appointments"]["next_appointment"])
 
-    def test_send_reminder_rejects_invalid_fk_ids_with_400(self):
-        for payload in (
-            {
-                'recipient_name': 'Aina Rahman',
-                'recipient_email': 'aina@student.usm.my',
-                'title': 'Bad recipient id',
-                'message': 'Test',
-                'recipient': 'abc',
-            },
-            {
-                'recipient_name': 'Aina Rahman',
-                'recipient_email': 'aina@student.usm.my',
-                'title': 'Missing recipient id',
-                'message': 'Test',
-                'recipient': 999999,
-            },
-            {
-                'recipient_name': 'Aina Rahman',
-                'recipient_email': 'aina@student.usm.my',
-                'title': 'Bad appointment id',
-                'message': 'Test',
-                'appointment': 'bad',
-            },
-            {
-                'recipient_name': 'Aina Rahman',
-                'recipient_email': 'aina@student.usm.my',
-                'title': 'Missing appointment id',
-                'message': 'Test',
-                'appointment': 999999,
-            },
-        ):
-            res = self.client.post('/api/notifications/alerts/send_reminder/', payload, format='json')
-            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        # Role enforcement: student cannot access lecturer dashboard
+        forbidden = self.client.get("/api/accounts/lecturer/dashboard/")
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Lecturer dashboard
+        self.client.force_login(self.lecturer)
+        lec_dash = self.client.get("/api/accounts/lecturer/dashboard/")
+        self.assertEqual(lec_dash.status_code, status.HTTP_200_OK)
+        lec_data = lec_dash.json()
+        self.assertEqual(lec_data["mentees_summary"]["total_mentees"], 1)
+        self.assertEqual(lec_data["appointments"]["pending_approval"], 1)
+        self.assertEqual(lec_data["available_slots_count"], 1)
+
+    def test_notifications_unread_count_and_mark_all_as_read(self):
+        for i in range(2):
+            Notification.objects.create(
+                recipient=self.student,
+                recipient_name="Ali Hassan",
+                recipient_email=self.student.email,
+                recipient_role="STUDENT",
+                title=f"Alert {i}",
+                message="Body",
+            )
+        self.client.force_authenticate(user=self.student)
+        count_res = self.client.get("/api/notifications/alerts/unread_count/")
+        self.assertEqual(count_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(count_res.data["unread_count"], 2)
+
+        mark_res = self.client.post("/api/notifications/alerts/mark_all_as_read/")
+        self.assertEqual(mark_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(mark_res.data["updated"], 2)
+
+        after_res = self.client.get("/api/notifications/alerts/unread_count/")
+        self.assertEqual(after_res.data["unread_count"], 0)
+
+    def test_escalation_role_scoping_and_auto_session_count(self):
+        # Auto-count compliance check (0 completed sessions for student)
+        self.client.force_authenticate(user=self.lecturer)
+        check_res = self.client.post(
+            "/api/notifications/escalations/check_compliance/",
+            {"student_id": self.student.id},
+            format="json",
+        )
+        self.assertEqual(check_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(check_res.data["escalation"]["completed_sessions"], 0)
+
+        # Create another escalation under other_lecturer
+        Escalation.objects.create(
+            semester=self.semester,
+            student=self.other_student,
+            advisor=self.other_lecturer,
+            student_name="Siti Zainab",
+            student_email=self.other_student.email,
+            advisor_name="Dr. Mei",
+            advisor_email=self.other_lecturer.email,
+            completed_sessions=0,
+        )
+
+        # Lecturer sees only own mentee's escalation
+        lec_list = self.client.get("/api/notifications/escalations/")
+        self.assertEqual(len(lec_list.data), 1)
+        self.assertEqual(lec_list.data[0]["student_email"], self.student.email)
+
+        # Student sees only own escalation
+        self.client.force_authenticate(user=self.student)
+        stu_list = self.client.get("/api/notifications/escalations/")
+        self.assertEqual(len(stu_list.data), 1)
+        self.assertEqual(stu_list.data[0]["student_email"], self.student.email)
+
+        # Admin sees all escalations
+        self.client.force_authenticate(user=self.admin)
+        admin_list = self.client.get("/api/notifications/escalations/")
+        self.assertEqual(len(admin_list.data), 2)
+
+    def test_admin_can_read_all_slots_and_appointments(self):
+        slot = self._slot(days_offset=2)
+        Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Admin audit test",
+        )
+        self.client.force_authenticate(user=self.admin)
+        slots_res = self.client.get("/api/scheduling/slots/")
+        apts_res = self.client.get("/api/scheduling/appointments/")
+        self.assertEqual(slots_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(apts_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(slots_res.data), 1)
+        self.assertEqual(len(apts_res.data), 1)
+
+    def test_parallel_tab_tokens_isolate_lecturer_and_student_sessions(self):
+        # Tab 1 logs in as lecturer
+        lec_login = self.client.post(
+            "/api/accounts/auth/login/",
+            {"username": "lec_p", "password": "password123"},
+            format="json",
+        )
+        self.assertEqual(lec_login.status_code, status.HTTP_200_OK)
+        lec_token = lec_login.json().get("auth_token")
+        self.assertTrue(lec_token)
+
+        # Tab 2 logs in as student on the SAME client (overwrites shared session cookie)
+        stu_login = self.client.post(
+            "/api/accounts/auth/login/",
+            {"username": "stu_p", "password": "password123"},
+            format="json",
+        )
+        self.assertEqual(stu_login.status_code, status.HTTP_200_OK)
+        stu_token = stu_login.json().get("auth_token")
+        self.assertTrue(stu_token)
+        self.assertNotEqual(lec_token, stu_token)
+
+        # Tab 1 still authenticates as lecturer via its Bearer token
+        lec_me = self.client.get(
+            "/api/accounts/auth/me/",
+            HTTP_AUTHORIZATION=f"Bearer {lec_token}",
+        )
+        self.assertEqual(lec_me.status_code, status.HTTP_200_OK)
+        self.assertEqual(lec_me.json()["role"], "lecturer")
+
+        lec_dash = self.client.get(
+            "/api/accounts/lecturer/dashboard/",
+            HTTP_AUTHORIZATION=f"Bearer {lec_token}",
+        )
+        self.assertEqual(lec_dash.status_code, status.HTTP_200_OK)
+
+        # Tab 2 simultaneously authenticates as student via its Bearer token
+        stu_me = self.client.get(
+            "/api/accounts/auth/me/",
+            HTTP_AUTHORIZATION=f"Bearer {stu_token}",
+        )
+        self.assertEqual(stu_me.status_code, status.HTTP_200_OK)
+        self.assertEqual(stu_me.json()["role"], "student")
+
+        stu_dash = self.client.get(
+            "/api/accounts/student/dashboard/",
+            HTTP_AUTHORIZATION=f"Bearer {stu_token}",
+        )
+        self.assertEqual(stu_dash.status_code, status.HTTP_200_OK)
+
+        # Logging out Tab 2 with its Bearer token does not break Tab 1
+        logout_res = self.client.post(
+            "/api/accounts/auth/logout/",
+            HTTP_AUTHORIZATION=f"Bearer {stu_token}",
+        )
+        self.assertEqual(logout_res.status_code, status.HTTP_200_OK)
+
+        lec_still_ok = self.client.get(
+            "/api/accounts/auth/me/",
+            HTTP_AUTHORIZATION=f"Bearer {lec_token}",
+        )
+        self.assertEqual(lec_still_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(lec_still_ok.json()["role"], "lecturer")

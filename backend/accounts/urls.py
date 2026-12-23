@@ -29,6 +29,8 @@ urlpatterns = [
         views.change_password,
         name='accounts-change-password',
     ),
+    path('student/dashboard/', views.student_dashboard, name='accounts-student-dashboard'),
+    path('lecturer/dashboard/', views.lecturer_dashboard, name='accounts-lecturer-dashboard'),
     path('admin/overview/', views.admin_overview, name='accounts-admin-overview'),
     path(
         'admin/students/<int:student_id>/verify/',

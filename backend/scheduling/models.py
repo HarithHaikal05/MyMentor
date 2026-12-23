@@ -57,6 +57,16 @@ class Appointment(models.Model):
         COMPLETED = 'completed', 'Completed'
         CANCELLED = 'cancelled', 'Cancelled'
 
+    class BookingStatus(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        ACCEPTED = 'accepted', 'Accepted'
+        REJECTED = 'rejected', 'Rejected'
+
+    class AttendanceStatus(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        ATTENDED = 'attended', 'Attended'
+        NOT_ATTENDED = 'not_attended', 'Not Attended'
+
     student = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -75,6 +85,23 @@ class Appointment(models.Model):
         max_length=20,
         choices=Status.choices,
         default=Status.SCHEDULED
+    )
+
+    booking_status = models.CharField(
+        max_length=20,
+        choices=BookingStatus.choices,
+        default=BookingStatus.PENDING
+    )
+
+    attendance_status = models.CharField(
+        max_length=20,
+        choices=AttendanceStatus.choices,
+        default=AttendanceStatus.PENDING
+    )
+
+    attendance_marked_at = models.DateTimeField(
+        null=True,
+        blank=True
     )
 
     cancellation_reason = models.TextField(blank=True)

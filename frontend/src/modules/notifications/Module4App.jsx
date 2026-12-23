@@ -1,48 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { notificationsApi } from './api';
 import './Module4.css';
-
-const REMINDER_TEMPLATES = {
-  STUDENT: {
-    MEETING_24H: {
-      title: 'Upcoming consultation reminder',
-      message:
-        'Reminder: You have a scheduled academic mentoring session in 24 hours.',
-    },
-    SUMMARY_PENDING: {
-      title: 'Your reflection is due',
-      message:
-        'Please submit your post-consultation reflection and feedback to complete your session.',
-    },
-    NON_COMPLIANCE: {
-      title: 'Semester compliance reminder',
-      message:
-        'You have not yet completed the required minimum consultations for this semester. Please book a session with your advisor.',
-    },
-  },
-  LECTURER: {
-    MEETING_24H: {
-      title: 'Upcoming consultation with Aina Rahman',
-      message:
-        'Reminder: Scheduled consultation with your mentee Aina Rahman tomorrow at 10:00 AM.',
-    },
-    SUMMARY_PENDING: {
-      title: 'Pending consultation summary',
-      message:
-        'Please submit your post-consultation summary and follow-up questions for your recent mentoring session.',
-    },
-    NON_COMPLIANCE: {
-      title: 'Non-Compliance Alert: Siti Lim',
-      message:
-        'Your mentee has not completed the minimum required consultations for this semester. Please review and confirm whether to escalate to the Dean.',
-    },
-  },
-};
-
-function getReminderTemplate(role, notificationType) {
-  const roleTemplates = REMINDER_TEMPLATES[role] || REMINDER_TEMPLATES.STUDENT;
-  return roleTemplates[notificationType] || roleTemplates.MEETING_24H;
-}
 
 function formatShortDate(dateStr) {
   if (!dateStr) return 'Not set';
@@ -77,28 +35,80 @@ function formatReceived(isoDate) {
   return formatShortDate(isoDate);
 }
 
+function getTimeGroup(isoDate, now = new Date()) {
+  if (!isoDate) return { key: 'older', label: 'Older' };
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return { key: 'older', label: 'Older' };
+
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.floor((startOfToday - startOfDate) / 86400000);
+
+  if (diffDays <= 0) return { key: 'today', label: 'Today' };
+  if (diffDays === 1) return { key: 'yesterday', label: 'Yesterday' };
+  if (diffDays <= 6) return { key: 'this_week', label: 'This Week' };
+  if (diffDays <= 13) return { key: 'last_week', label: 'Last Week' };
+
+  const sameYear = date.getFullYear() === now.getFullYear();
+  if (sameYear && date.getMonth() === now.getMonth()) {
+    return { key: 'this_month', label: 'This Month' };
+  }
+
+  const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  if (
+    date.getFullYear() === prevMonthDate.getFullYear() &&
+    date.getMonth() === prevMonthDate.getMonth()
+  ) {
+    return { key: 'last_month', label: 'Last Month' };
+  }
+
+  const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  const label = date.toLocaleDateString(
+    'en-US',
+    sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' }
+  );
+  return { key: `month-${monthKey}`, label };
+}
+
+function groupAlertsByPeriod(alerts) {
+  const now = new Date();
+  const groupMap = new Map();
+
+  for (const item of alerts) {
+    const { key, label } = getTimeGroup(item.created_at, now);
+    if (!groupMap.has(key)) {
+      groupMap.set(key, { key, label, items: [], unreadCount: 0 });
+    }
+    const group = groupMap.get(key);
+    group.items.push(item);
+    if (!item.is_read) {
+      group.unreadCount += 1;
+    }
+  }
+
+  return Array.from(groupMap.values());
+}
+
 /* 1 & 3. Student + Lecturer Notifications Screen */
 export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert }) {
-  const defaultType = role === 'STUDENT' ? 'MEETING_24H' : 'NON_COMPLIANCE';
-  const defaultTemplate = getReminderTemplate(role, defaultType);
-
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState(null);
-  const [showSendForm, setShowSendForm] = useState(false);
-  const [form, setForm] = useState({
-    recipient_name: role === 'STUDENT' ? 'Aina Rahman' : 'Dr. Nadia',
-    recipient_email: role === 'STUDENT' ? 'aina@student.usm.my' : 'nadia@usm.my',
-    notification_type: defaultType,
-    title: defaultTemplate.title,
-    message: defaultTemplate.message,
-  });
+  const [openGroups, setOpenGroups] = useState({});
+
+  const groupedAlerts = useMemo(() => groupAlertsByPeriod(alerts), [alerts]);
+  const totalUnread = useMemo(
+    () => alerts.reduce((count, item) => count + (item.is_read ? 0 : 1), 0),
+    [alerts]
+  );
 
   const loadAlerts = useCallback(async () => {
     setLoading(true);
     try {
       const data = await notificationsApi.getAlerts(role);
       setAlerts(data);
+      const groups = groupAlertsByPeriod(data);
+      setOpenGroups(groups.length > 0 ? { [groups[0].key]: true } : {});
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.message });
     } finally {
@@ -112,13 +122,10 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
     loadAlerts();
   }, [loadAlerts]);
 
-  function handleReminderTypeChange(nextType) {
-    const template = getReminderTemplate(role, nextType);
-    setForm((prev) => ({
+  function toggleGroup(key) {
+    setOpenGroups((prev) => ({
       ...prev,
-      notification_type: nextType,
-      title: template.title,
-      message: template.message,
+      [key]: !prev[key],
     }));
   }
 
@@ -133,28 +140,22 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
     }
   }
 
+  async function handleMarkAllRead() {
+    setStatusMsg(null);
+    try {
+      await notificationsApi.markAllRead();
+      setAlerts((prev) => prev.map((item) => ({ ...item, is_read: true })));
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: err.message });
+    }
+  }
+
   async function handleReviewAlertClick(item) {
     if (!item.is_read) {
       await handleMarkRead(item.id);
     }
     if (onReviewAlert) {
       onReviewAlert();
-    }
-  }
-
-  async function handleSendTestReminder(e) {
-    e.preventDefault();
-    setStatusMsg(null);
-    try {
-      await notificationsApi.sendReminder({ ...form, recipient_role: role });
-      setStatusMsg({
-        type: 'success',
-        text: 'Reminder created and email sent (check your Django terminal).',
-      });
-      setShowSendForm(false);
-      await loadAlerts();
-    } catch (err) {
-      setStatusMsg({ type: 'error', text: err.message });
     }
   }
 
@@ -166,141 +167,132 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
           <h1 className="m4-title">Notifications</h1>
           <p className="m4-subtitle">{subtitle}</p>
         </div>
-        <button
-          className="m4-btn-secondary"
-          onClick={() => setShowSendForm((v) => !v)}
-        >
-          {showSendForm ? 'Close test form' : '+ Send test reminder'}
-        </button>
       </div>
 
       {statusMsg && (
         <div className={`m4-banner m4-banner-${statusMsg.type}`}>{statusMsg.text}</div>
       )}
 
-      {showSendForm && (
-        <div className="m4-card">
-          <div className="m4-card-header">
-            <h2 className="m4-card-title">Trigger Reminder ({role})</h2>
-          </div>
-          <form className="m4-form" onSubmit={handleSendTestReminder}>
-            <div className="m4-form-grid">
-              <div className="m4-field">
-                <label>Recipient name</label>
-                <input
-                  value={form.recipient_name}
-                  onChange={(e) => setForm({ ...form, recipient_name: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="m4-field">
-                <label>Recipient email</label>
-                <input
-                  type="email"
-                  value={form.recipient_email}
-                  onChange={(e) => setForm({ ...form, recipient_email: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="m4-field">
-                <label>Reminder type</label>
-                <select
-                  value={form.notification_type}
-                  onChange={(e) => handleReminderTypeChange(e.target.value)}
-                >
-                  <option value="MEETING_24H">24-Hour Meeting Reminder</option>
-                  <option value="SUMMARY_PENDING">Pending Summary / Reflection</option>
-                  <option value="NON_COMPLIANCE">Non-Compliance Alert</option>
-                </select>
-              </div>
-            </div>
-            <div className="m4-field">
-              <label>Title</label>
-              <input
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                required
-              />
-            </div>
-            <div className="m4-field">
-              <label>Message</label>
-              <textarea
-                rows={2}
-                value={form.message}
-                onChange={(e) => setForm({ ...form, message: e.target.value })}
-                required
-              />
-            </div>
-            <div>
-              <button type="submit" className="m4-btn">
-                Send reminder
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       <div className="m4-card">
         <div className="m4-card-header">
           <h2 className="m4-card-title">Recent notifications</h2>
+          {totalUnread > 0 && (
+            <button
+              type="button"
+              className="m4-link-btn"
+              onClick={handleMarkAllRead}
+            >
+              Mark all as read
+            </button>
+          )}
         </div>
         {loading ? (
           <div className="m4-empty">Loading notifications...</div>
-        ) : alerts.length === 0 ? (
+        ) : groupedAlerts.length === 0 ? (
           <div className="m4-empty">
-            No notifications yet for this role. Click &ldquo;+ Send test reminder&rdquo;
-            or run a compliance check from Mentee tracking.
+            No notifications yet. New updates for your appointments, reflections,
+            and compliance status will appear here automatically.
           </div>
         ) : (
-          <table className="m4-table">
-            <thead>
-              <tr>
-                <th>Notification</th>
-                <th>Received</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {alerts.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <div className="m4-cell-strong">{item.title}</div>
-                    <div className="m4-cell-sub">{item.message}</div>
-                  </td>
-                  <td>{formatReceived(item.created_at)}</td>
-                  <td>
-                    <span
-                      className={`m4-badge ${
-                        item.is_read ? 'm4-badge-green' : 'm4-badge-amber'
-                      }`}
-                    >
-                      {item.is_read ? 'Read' : 'Unread'}
+          <div className="m4-group-list">
+            {groupedAlerts.map((group) => {
+              const isOpen = Boolean(openGroups[group.key]);
+              return (
+                <section key={group.key} className="m4-group">
+                  <button
+                    type="button"
+                    className="m4-group-toggle"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleGroup(group.key)}
+                  >
+                    <span className="m4-group-title-wrap">
+                      <svg
+                        className={`m4-group-chevron${isOpen ? ' open' : ''}`}
+                        viewBox="0 0 16 16"
+                        width="16"
+                        height="16"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M6 3.5 10.5 8 6 12.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      <span className="m4-group-label">{group.label}</span>
                     </span>
-                  </td>
-                  <td>
-                    {item.notification_type === 'NON_COMPLIANCE' && onReviewAlert ? (
-                      <button
-                        className="m4-link-btn"
-                        onClick={() => handleReviewAlertClick(item)}
-                      >
-                        Review alert
-                      </button>
-                    ) : !item.is_read ? (
-                      <button
-                        className="m4-link-btn"
-                        onClick={() => handleMarkRead(item.id)}
-                      >
-                        Mark as read
-                      </button>
-                    ) : (
-                      <span className="m4-cell-sub">Done</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <span className="m4-group-meta">
+                      {group.unreadCount > 0 && (
+                        <span className="m4-badge m4-badge-amber">
+                          {group.unreadCount} unread
+                        </span>
+                      )}
+                      <span className="m4-group-count">
+                        {group.items.length}
+                      </span>
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <table className="m4-table">
+                      <thead>
+                        <tr>
+                          <th>Notification</th>
+                          <th>Received</th>
+                          <th>Status</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.items.map((item) => (
+                          <tr key={item.id}>
+                            <td>
+                              <div className="m4-cell-strong">{item.title}</div>
+                              <div className="m4-cell-sub">{item.message}</div>
+                            </td>
+                            <td>{formatReceived(item.created_at)}</td>
+                            <td>
+                              <span
+                                className={`m4-badge ${
+                                  item.is_read ? 'm4-badge-green' : 'm4-badge-amber'
+                                }`}
+                              >
+                                {item.is_read ? 'Read' : 'Unread'}
+                              </span>
+                            </td>
+                            <td>
+                              {item.notification_type === 'NON_COMPLIANCE' && onReviewAlert ? (
+                                <button
+                                  type="button"
+                                  className="m4-link-btn"
+                                  onClick={() => handleReviewAlertClick(item)}
+                                >
+                                  Review alert
+                                </button>
+                              ) : !item.is_read ? (
+                                <button
+                                  type="button"
+                                  className="m4-link-btn"
+                                  onClick={() => handleMarkRead(item.id)}
+                                >
+                                  Mark as read
+                                </button>
+                              ) : (
+                                <span className="m4-cell-sub">Done</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

@@ -27,8 +27,13 @@ export const notificationsApi = {
   getAlerts: (role) =>
     request(role ? `/alerts/?recipient_role=${encodeURIComponent(role)}` : '/alerts/'),
 
+  getUnreadCount: () => request('/alerts/unread_count/'),
+
   markAlertRead: (id) =>
     request(`/alerts/${id}/mark_as_read/`, { method: 'POST' }),
+
+  markAllRead: () =>
+    request('/alerts/mark_all_as_read/', { method: 'POST' }),
 
   sendReminder: (payload) =>
     request('/alerts/send_reminder/', { method: 'POST', body: payload }),
@@ -40,6 +45,9 @@ export const notificationsApi = {
 
   confirmAndEscalate: (id, payload) =>
     request(`/escalations/${id}/confirm_and_escalate/`, { method: 'POST', body: payload }),
+
+  adminEscalate: (id, payload) =>
+    request(`/escalations/${id}/admin_escalate/`, { method: 'POST', body: payload }),
 
   resolveEscalation: (id, payload) =>
     request(`/escalations/${id}/resolve/`, { method: 'POST', body: payload }),

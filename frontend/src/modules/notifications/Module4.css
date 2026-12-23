@@ -501,3 +501,78 @@
 .m4-embedded .m4-header-row:not(:has(button)) {
   display: none;
 }
+
+/* Collapsible date groups (Outlook-style) */
+.m4-group-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.m4-group {
+  border-bottom: 1px solid #eae5f2;
+}
+
+.m4-group:last-child {
+  border-bottom: none;
+}
+
+.m4-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  background: #f8f7fb;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: #2e1049;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s ease;
+}
+
+.m4-group-toggle:hover {
+  background: #f1ebf8;
+}
+
+.m4-group-toggle:focus-visible {
+  outline: 2px solid #5b2c83;
+  outline-offset: -2px;
+}
+
+.m4-group-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m4-group-chevron {
+  color: #5b2c83;
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.m4-group-chevron.open {
+  transform: rotate(90deg);
+}
+
+.m4-group-label {
+  color: #2e1049;
+}
+
+.m4-group-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.m4-group-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b5f80;
+  background: #ece6f5;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
