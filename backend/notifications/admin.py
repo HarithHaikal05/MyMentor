@@ -9,8 +9,11 @@ class SemesterRequirementAdmin(admin.ModelAdmin):
 class NotificationAdmin(admin.ModelAdmin):
     list_display = ('recipient_name', 'recipient_role', 'notification_type', 'title', 'is_read', 'created_at')
     list_filter = ('notification_type', 'recipient_role', 'is_read')
+    raw_id_fields = ('recipient', 'appointment')
+
 
 @admin.register(Escalation)
 class EscalationAdmin(admin.ModelAdmin):
     list_display = ('student_name', 'advisor_name', 'completed_sessions', 'status', 'semester')
     list_filter = ('status', 'semester')
+    raw_id_fields = ('student', 'advisor')

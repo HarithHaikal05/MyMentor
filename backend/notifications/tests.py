@@ -124,3 +124,126 @@ class Module4NotificationsAPITests(APITestCase):
         call_command("send_scheduled_reminders", "--demo", stdout=out)
         self.assertIn("Notifications sent:", out.getvalue())
         self.assertGreaterEqual(Notification.objects.count(), 3)
+
+
+class NotificationSchemaTests(APITestCase):
+    def setUp(self):
+        self.semester = SemesterRequirement.objects.create(
+            semester_name="Semester 1 · 2026/2027",
+            start_date="2026-10-12",
+            end_date="2027-01-22",
+            reminder_deadline="2027-01-15",
+            min_sessions=2,
+            is_active=True,
+        )
+
+    def test_notification_supports_all_new_types_and_nullable_fks(self):
+        from datetime import time, timedelta
+        from django.contrib.auth import get_user_model
+        from django.utils import timezone
+        from scheduling.models import Appointment, AvailabilitySlot
+
+        User = get_user_model()
+        lecturer = User.objects.create_user(
+            username='notif_schema_lec',
+            email='notif-lec@usm.my',
+            password='TestPassword123!',
+            role='lecturer',
+        )
+        student = User.objects.create_user(
+            username='notif_schema_stu',
+            email='notif-stu@student.usm.my',
+            password='TestPassword123!',
+            role='student',
+            assigned_advisor=lecturer,
+        )
+        slot = AvailabilitySlot.objects.create(
+            lecturer=lecturer,
+            date=timezone.localdate() + timedelta(days=2),
+            start_time=time(10, 0),
+            end_time=time(11, 0),
+        )
+        appointment = Appointment.objects.create(
+            student=student,
+            slot=slot,
+            purpose='Schema check',
+        )
+
+        new_types = (
+            'SLOT_AVAILABLE',
+            'APPOINTMENT_BOOKED',
+            'MEETING_24H',
+            'SUMMARY_PENDING',
+            'REFLECTION_SUBMITTED',
+            'NON_COMPLIANCE',
+            'ESCALATION_NOTICE',
+        )
+        for idx, ntype in enumerate(new_types):
+            notif = Notification(
+                recipient=student,
+                appointment=appointment,
+                recipient_name='Student',
+                recipient_email='notif-stu@student.usm.my',
+                recipient_role='STUDENT',
+                notification_type=ntype,
+                title=f'Test {idx}',
+                message='Body',
+            )
+            notif.full_clean()
+            notif.save()
+            self.assertEqual(notif.recipient_id, student.id)
+            self.assertEqual(notif.appointment_id, appointment.id)
+
+        legacy = Notification(
+            recipient=None,
+            appointment=None,
+            recipient_name='Legacy User',
+            recipient_email='legacy@student.usm.my',
+            recipient_role='STUDENT',
+            notification_type='GENERAL',
+            title='Legacy',
+            message='No FK',
+        )
+        legacy.full_clean()
+        legacy.save()
+        self.assertIsNone(legacy.recipient_id)
+        self.assertIsNone(legacy.appointment_id)
+
+    def test_escalation_supports_pending_admin_and_nullable_fks(self):
+        from django.contrib.auth import get_user_model
+        from notifications.serializers import EscalationSerializer
+
+        User = get_user_model()
+        lecturer = User.objects.create_user(
+            username='esc_schema_lec',
+            email='esc-lec@usm.my',
+            password='TestPassword123!',
+            role='lecturer',
+        )
+        student = User.objects.create_user(
+            username='esc_schema_stu',
+            email='esc-stu@student.usm.my',
+            password='TestPassword123!',
+            role='student',
+            assigned_advisor=lecturer,
+        )
+
+        esc = Escalation(
+            semester=self.semester,
+            student=student,
+            advisor=lecturer,
+            student_name='Esc Student',
+            student_email='esc-stu@student.usm.my',
+            advisor_name='Esc Advisor',
+            advisor_email='esc-lec@usm.my',
+            completed_sessions=1,
+            status='PENDING_ADMIN',
+        )
+        esc.full_clean()
+        esc.save()
+
+        data = EscalationSerializer(esc).data
+        self.assertEqual(data['student'], student.id)
+        self.assertEqual(data['advisor'], lecturer.id)
+        self.assertEqual(data['status'], 'PENDING_ADMIN')
+        self.assertEqual(data['student_name'], 'Esc Student')

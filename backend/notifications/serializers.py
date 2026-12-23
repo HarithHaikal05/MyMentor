@@ -80,6 +80,8 @@ class EscalationSerializer(serializers.ModelSerializer):
             'semester',
             'semester_name',
             'min_sessions',
+            'student',
+            'advisor',
             'student_name',
             'student_email',
             'advisor_name',

@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.db import models
+
 
 class SemesterRequirement(models.Model):
     """Stores each semester' dates and compulsory meeting minimum (default: 2)."""
@@ -12,12 +14,17 @@ class SemesterRequirement(models.Model):
     def __str__(self):
         return f"{self.semester_name} (Min: {self.min_sessions} sessions)"
 
+
 class Notification(models.Model):
-    """Stores 24-hour remiders, pending summary alerts, and non-compliance notices."""
+    """Stores 24-hour reminders, pending summary alerts, and non-compliance notices."""
     TYPE_CHOICES = [
+        ('SLOT_AVAILABLE', 'New Slot Available'),
+        ('APPOINTMENT_BOOKED', 'Appointment Booked'),
         ('MEETING_24H', '24-Hour Meeting Reminder'),
         ('SUMMARY_PENDING', 'Pending Post-Session Summary Reminder'),
+        ('REFLECTION_SUBMITTED', 'Student Reflection Submitted'),
         ('NON_COMPLIANCE', 'Non-Compliance Alert'),
+        ('ESCALATION_NOTICE', 'Escalation Notice'),
         ('GENERAL', 'General Notification'),
     ]
 
@@ -27,6 +34,20 @@ class Notification(models.Model):
         ('ADMIN', 'Admin'),
     ]
 
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='notifications',
+    )
+    appointment = models.ForeignKey(
+        'scheduling.Appointment',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='notifications',
+    )
     recipient_name = models.CharField(max_length=120)
     recipient_email = models.EmailField()
     recipient_role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='STUDENT')
@@ -39,15 +60,31 @@ class Notification(models.Model):
     def __str__(self):
         return f"[{self.notification_type}] {self.recipient_name}: {self.title}"
 
+
 class Escalation(models.Model):
-    """Tracks students under the 2-session minimum and advisor confirmation to the Dean."""
+    """Tracks students under the 2-session minimum and 2-step confirmation to the Dean."""
     STATUS_CHOICES = [
         ('PENDING_ADVISOR', 'Pending Advisor Confirmation'),
+        ('PENDING_ADMIN', 'Pending Admin Escalation to Dean'),
         ('SENT_TO_DEAN', 'Confirmed and Escalated to Dean'),
         ('RESOLVED', 'Resolved / Excused'),
     ]
 
     semester = models.ForeignKey(SemesterRequirement, on_delete=models.CASCADE)
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='student_escalations',
+    )
+    advisor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='advisor_escalations',
+    )
     student_name = models.CharField(max_length=120)
     student_email = models.EmailField()
     advisor_name = models.CharField(max_length=120)
