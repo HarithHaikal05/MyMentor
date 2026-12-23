@@ -1,0 +1,434 @@
+from datetime import time, timedelta
+
+from django.contrib.auth.hashers import make_password
+from django.core.management.base import BaseCommand
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.models import User
+from consultation.models import FollowUpQuestion, PostConsultationRecord
+from notifications.models import Escalation, Notification, SemesterRequirement
+from scheduling.models import Appointment, AvailabilitySlot
+from sentiment.models import SentimentAnalysisResult
+from sentiment.services import analyze_sentiment
+
+LECTURERS_DATA = [
+    ('Ahmad', 'Ahmad', 'Bin Abu', 'ahmad@usm.my'),
+    ('dr_nadia', 'Dr. Nadia', 'Zainal', 'nadia@usm.my'),
+    ('dr_farah', 'Dr. Farah', 'Aziz', 'farah@usm.my'),
+    ('dr_lim', 'Dr. Lim', 'Wei Ming', 'lim@usm.my'),
+]
+
+STUDENTS_DATA = [
+    # Ahmad's 5 mentees (0..4)
+    ('Aina', 'Aina', 'Rahman', 'aina@student.usm.my'),
+    ('amir_hassan', 'Amir', 'Hassan', 'amir.hassan@student.usm.my'),
+    ('siti_nur', 'Siti', 'Nurhaliza', 'siti.nur@student.usm.my'),
+    ('danish_ali', 'Danish', 'Ali', 'danish.ali@student.usm.my'),
+    ('mei_ling', 'Mei Ling', 'Tan', 'mei.ling@student.usm.my'),
+    # Dr. Nadia's 5 mentees (5..9)
+    ('faris_azman', 'Faris', 'Azman', 'faris.azman@student.usm.my'),
+    ('nurul_huda', 'Nurul', 'Huda', 'nurul.huda@student.usm.my'),
+    ('arjun_rao', 'Arjun', 'Rao', 'arjun.rao@student.usm.my'),
+    ('hannah_lee', 'Hannah', 'Lee', 'hannah.lee@student.usm.my'),
+    ('izzat_hakim', 'Izzat', 'Hakim', 'izzat.hakim@student.usm.my'),
+    # Dr. Farah's 5 mentees (10..14)
+    ('yasmin_sofia', 'Yasmin', 'Sofia', 'yasmin.sofia@student.usm.my'),
+    ('kevin_wong', 'Kevin', 'Wong', 'kevin.wong@student.usm.my'),
+    ('nadhirah_zaki', 'Nadhirah', 'Zaki', 'nadhirah.zaki@student.usm.my'),
+    ('shafiq_rosli', 'Shafiq', 'Rosli', 'shafiq.rosli@student.usm.my'),
+    ('priya_devi', 'Priya', 'Devi', 'priya.devi@student.usm.my'),
+    # Dr. Lim's 5 mentees (15..19)
+    ('syafiqah_amin', 'Syafiqah', 'Amin', 'syafiqah.amin@student.usm.my'),
+    ('jason_chong', 'Jason', 'Chong', 'jason.chong@student.usm.my'),
+    ('alia_mansor', 'Alia', 'Mansor', 'alia.mansor@student.usm.my'),
+    ('irfan_nordin', 'Irfan', 'Nordin', 'irfan.nordin@student.usm.my'),
+    ('chloe_lim', 'Chloe', 'Lim', 'chloe.lim@student.usm.my'),
+]
+
+FEEDBACK_SAMPLES = [
+    'The consultation was very helpful, clear, and encouraging!',
+    'We reviewed my project timeline and agreed on the next tasks.',
+    'I feel very stressed, anxious, and overwhelmed with failing coursework deadlines.',
+]
+
+
+class Command(BaseCommand):
+    help = 'Populate PostgreSQL with 25 realistic MyMentor users and cross-module sample data.'
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--reset',
+            action='store_true',
+            help='Delete existing MyMentor data in FK-safe order before seeding.',
+        )
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        now = timezone.now()
+        today = timezone.localdate()
+
+        if options['reset']:
+            SentimentAnalysisResult.objects.all().delete()
+            FollowUpQuestion.objects.all().delete()
+            PostConsultationRecord.objects.all().delete()
+            Notification.objects.all().delete()
+            Escalation.objects.all().delete()
+            Appointment.objects.all().delete()
+            AvailabilitySlot.objects.all().delete()
+            SemesterRequirement.objects.all().delete()
+            User.objects.all().delete()
+
+        dev_password = make_password('123456')
+
+        admin_user, _ = User.objects.update_or_create(
+            username='admin_usm',
+            defaults={
+                'first_name': 'System',
+                'last_name': 'Admin',
+                'email': 'admin@usm.my',
+                'role': User.Role.ADMIN,
+                'is_staff': True,
+                'is_superuser': True,
+                'email_verified': True,
+                'email_verified_at': now,
+                'password': dev_password,
+            },
+        )
+
+        lecturers = []
+        for username, first_name, last_name, email in LECTURERS_DATA:
+            lec, _ = User.objects.update_or_create(
+                username=username,
+                defaults={
+                    'first_name': first_name,
+                    'last_name': last_name,
+                    'email': email,
+                    'role': User.Role.LECTURER,
+                    'assigned_advisor': None,
+                    'is_staff': False,
+                    'is_superuser': False,
+                    'email_verified': True,
+                    'email_verified_at': now,
+                    'password': dev_password,
+                },
+            )
+            lec.full_clean()
+            lecturers.append(lec)
+
+        students = []
+        for idx, (username, first_name, last_name, email) in enumerate(STUDENTS_DATA):
+            advisor = lecturers[idx // 5]
+            stu, _ = User.objects.update_or_create(
+                username=username,
+                defaults={
+                    'first_name': first_name,
+                    'last_name': last_name,
+                    'email': email,
+                    'role': User.Role.STUDENT,
+                    'assigned_advisor': advisor,
+                    'is_staff': False,
+                    'is_superuser': False,
+                    'email_verified': True,
+                    'email_verified_at': now,
+                    'password': dev_password,
+                },
+            )
+            stu.full_clean()
+            students.append(stu)
+
+        semester, _ = SemesterRequirement.objects.update_or_create(
+            semester_name='Semester 1 · 2026/2027',
+            defaults={
+                'start_date': today - timedelta(days=60),
+                'end_date': today + timedelta(days=60),
+                'reminder_deadline': today + timedelta(days=45),
+                'min_sessions': 2,
+                'is_active': True,
+            },
+        )
+
+        def get_or_create_slot(lecturer, day_offset, hour, fmt):
+            slot, _ = AvailabilitySlot.objects.get_or_create(
+                lecturer=lecturer,
+                date=today + timedelta(days=day_offset),
+                start_time=time(hour, 0),
+                end_time=time(hour + 1, 0),
+                defaults={'meeting_format': fmt, 'is_active': True},
+            )
+            return slot
+
+        def get_or_create_appointment(student, slot, purpose, status, **extra):
+            apt, _ = Appointment.objects.get_or_create(
+                slot=slot,
+                defaults={'student': student, 'purpose': purpose, 'status': status, **extra},
+            )
+            return apt
+
+        def create_completed_consultation(apt, feedback_text, answer_text):
+            rec, _ = PostConsultationRecord.objects.get_or_create(
+                appointment_id=apt.id,
+                defaults={
+                    'lecturer': apt.slot.lecturer,
+                    'student': apt.student,
+                    'lecturer_summary': f'Reviewed academic progress for {apt.purpose}.',
+                    'lecturer_submitted_at': now - timedelta(days=2),
+                    'student_reflection': 'Clarified milestones and weekly study schedule.',
+                    'student_feedback': feedback_text,
+                    'student_submitted_at': now - timedelta(days=1),
+                    'status': 'COMPLETED',
+                },
+            )
+            if not rec.follow_up_questions.exists():
+                FollowUpQuestion.objects.create(
+                    record=rec,
+                    question_text='What deliverable will you complete before our next check-in?',
+                    student_answer=answer_text,
+                )
+            analysis = analyze_sentiment(feedback_text)
+            SentimentAnalysisResult.objects.update_or_create(
+                consultation=rec,
+                defaults={
+                    'analyzed_text': feedback_text,
+                    'processed_text': analysis['preprocessing']['processed_text'],
+                    'lemmatized_tokens': analysis['preprocessing']['lemmatized_tokens'],
+                    'compound_score': analysis['score'],
+                    'positive_score': analysis['scores']['positive'],
+                    'neutral_score': analysis['scores']['neutral'],
+                    'negative_score': analysis['scores']['negative'],
+                    'label': analysis['label'],
+                    'is_at_risk': analysis['is_at_risk'],
+                    'analyzed_by': apt.slot.lecturer,
+                },
+            )
+            return rec
+
+        sample_appointments = {}
+
+        # Per lecturer (5 mentees each: local_idx 0..4):
+        # - 0, 1: 2 completed sessions each (compliant)
+        # - 2: 1 completed + 1 incomplete + 1 upcoming within 24h
+        # - 3: 1 completed + 1 cancelled
+        # - 4: 1 incomplete only (0 completed -> escalation candidate)
+        for lec_idx, lecturer in enumerate(lecturers):
+            mentees = students[lec_idx * 5:(lec_idx + 1) * 5]
+
+            # Compliant mentees (0, 1)
+            for m_idx in (0, 1):
+                student = mentees[m_idx]
+                for s_idx, (day_off, hour, topic) in enumerate([
+                    (-28 - m_idx, 9 + m_idx, 'Course registration & study plan'),
+                    (-14 - m_idx, 11 + m_idx, 'Mid-semester progress review'),
+                ]):
+                    slot = get_or_create_slot(lecturer, day_off, hour, 'online')
+                    apt = get_or_create_appointment(
+                        student,
+                        slot,
+                        topic,
+                        Appointment.Status.COMPLETED,
+                        completed_at=now - timedelta(days=abs(day_off) - 1),
+                    )
+                    fb = FEEDBACK_SAMPLES[(lec_idx + m_idx + s_idx) % len(FEEDBACK_SAMPLES)]
+                    create_completed_consultation(apt, fb, 'Completed milestone draft.')
+                    sample_appointments.setdefault('completed', apt)
+
+            # Mid-progress mentee (2): 1 completed, 1 incomplete, 1 scheduled tomorrow
+            s2 = mentees[2]
+            c_slot = get_or_create_slot(lecturer, -20, 14, 'in_person')
+            c_apt = get_or_create_appointment(
+                s2, c_slot, 'FYP topic alignment', Appointment.Status.COMPLETED, completed_at=now - timedelta(days=19)
+            )
+            create_completed_consultation(c_apt, FEEDBACK_SAMPLES[2], 'Submitted outline.')
+
+            inc_slot = get_or_create_slot(lecturer, -2, 15, 'online')
+            inc_apt = get_or_create_appointment(
+                s2, inc_slot, 'Coursework workload check-in', Appointment.Status.INCOMPLETE
+            )
+            pending_states = ['PENDING_BOTH', 'PENDING_STUDENT', 'PENDING_LECTURER', 'PENDING_STUDENT']
+            p_state = pending_states[lec_idx]
+            rec, _ = PostConsultationRecord.objects.get_or_create(
+                appointment_id=inc_apt.id,
+                defaults={
+                    'lecturer': lecturer,
+                    'student': s2,
+                    'lecturer_summary': (
+                        'Discussed upcoming assignment deadlines.'
+                        if p_state == 'PENDING_STUDENT'
+                        else None
+                    ),
+                    'lecturer_submitted_at': now - timedelta(days=1) if p_state == 'PENDING_STUDENT' else None,
+                    'student_reflection': (
+                        'Will prioritize algorithms lab first.'
+                        if p_state == 'PENDING_LECTURER'
+                        else None
+                    ),
+                    'student_feedback': (
+                        'Useful checklist for exam prep.'
+                        if p_state == 'PENDING_LECTURER'
+                        else None
+                    ),
+                    'student_submitted_at': now - timedelta(hours=12) if p_state == 'PENDING_LECTURER' else None,
+                    'status': p_state,
+                },
+            )
+            if p_state == 'PENDING_STUDENT' and not rec.follow_up_questions.exists():
+                FollowUpQuestion.objects.create(
+                    record=rec,
+                    question_text='Which coursework deadline needs priority this week?',
+                )
+            sample_appointments.setdefault('incomplete', inc_apt)
+
+            sched_slot = get_or_create_slot(lecturer, 1, 10 + lec_idx, 'online')
+            sched_apt = get_or_create_appointment(
+                s2, sched_slot, 'Follow-up academic check-in', Appointment.Status.SCHEDULED
+            )
+            sample_appointments.setdefault('scheduled', sched_apt)
+
+            # Cancelled-session mentee (3): 1 completed + 1 cancelled
+            s3 = mentees[3]
+            c3_slot = get_or_create_slot(lecturer, -18, 16, 'online')
+            c3_apt = get_or_create_appointment(
+                s3, c3_slot, 'Initial semester briefing', Appointment.Status.COMPLETED, completed_at=now - timedelta(days=17)
+            )
+            create_completed_consultation(c3_apt, FEEDBACK_SAMPLES[1], 'Confirmed timetable.')
+
+            can_slot = get_or_create_slot(lecturer, 2, 14, 'in_person')
+            can_apt = get_or_create_appointment(
+                s3,
+                can_slot,
+                'Lab schedule review',
+                Appointment.Status.CANCELLED,
+                cancellation_reason='Schedule clash with tutorial',
+                cancelled_by=s3,
+                cancelled_at=now - timedelta(hours=6),
+            )
+            sample_appointments.setdefault('cancelled', can_apt)
+
+            # Zero-completed mentee (4): 1 incomplete (PENDING_BOTH)
+            s4 = mentees[4]
+            s4_slot = get_or_create_slot(lecturer, -1, 9 + lec_idx, 'online')
+            s4_apt = get_or_create_appointment(
+                s4, s4_slot, 'First compulsory consultation', Appointment.Status.INCOMPLETE
+            )
+            PostConsultationRecord.objects.get_or_create(
+                appointment_id=s4_apt.id,
+                defaults={'lecturer': lecturer, 'student': s4, 'status': 'PENDING_BOTH'},
+            )
+
+            # Two open future availability slots per lecturer for live booking
+            get_or_create_slot(lecturer, 4, 10, 'online')
+            get_or_create_slot(lecturer, 6, 15, 'in_person')
+
+        # Escalations across all 4 statuses (linked to student & advisor FKs)
+        escalation_specs = [
+            (students[4], 0, 'PENDING_ADVISOR', ''),
+            (students[9], 0, 'PENDING_ADMIN', 'Advisor confirmed student missed two reminders.'),
+            (students[14], 0, 'SENT_TO_DEAN', 'Escalated to Dean Office for formal follow-up.'),
+            (students[18], 1, 'RESOLVED', 'Student provided verified medical leave documentation.'),
+        ]
+        for stu, count, esc_status, notes in escalation_specs:
+            adv = stu.assigned_advisor
+            Escalation.objects.update_or_create(
+                semester=semester,
+                student_email=stu.email,
+                defaults={
+                    'student': stu,
+                    'advisor': adv,
+                    'student_name': stu.get_full_name() or stu.username,
+                    'advisor_name': adv.get_full_name() or adv.username,
+                    'advisor_email': adv.email,
+                    'completed_sessions': count,
+                    'status': esc_status,
+                    'advisor_notes': notes,
+                },
+            )
+
+        # Notifications covering all 7 domain types with recipient & appointment FKs
+        sched_apt = sample_appointments['scheduled']
+        inc_apt = sample_appointments['incomplete']
+        comp_apt = sample_appointments['completed']
+
+        notification_specs = [
+            (
+                students[0],
+                'STUDENT',
+                'SLOT_AVAILABLE',
+                'New consultation slots available',
+                f'{lecturers[0].get_full_name()} published new advising slots for this week.',
+                None,
+            ),
+            (
+                lecturers[0],
+                'LECTURER',
+                'APPOINTMENT_BOOKED',
+                'New appointment booked',
+                f'{sched_apt.student.get_full_name()} booked a consultation for tomorrow.',
+                sched_apt,
+            ),
+            (
+                sched_apt.student,
+                'STUDENT',
+                'MEETING_24H',
+                'Upcoming consultation in 24 hours',
+                f'Reminder: consultation with {sched_apt.slot.lecturer.get_full_name()} tomorrow.',
+                sched_apt,
+            ),
+            (
+                inc_apt.student,
+                'STUDENT',
+                'SUMMARY_PENDING',
+                'Pending consultation reflection',
+                'Please submit your post-consultation reflection and feedback.',
+                inc_apt,
+            ),
+            (
+                comp_apt.slot.lecturer,
+                'LECTURER',
+                'REFLECTION_SUBMITTED',
+                'Student reflection submitted',
+                f'{comp_apt.student.get_full_name()} submitted their reflection and feedback.',
+                comp_apt,
+            ),
+            (
+                lecturers[0],
+                'LECTURER',
+                'NON_COMPLIANCE',
+                f'Non-compliance alert: {students[4].get_full_name()}',
+                f'{students[4].get_full_name()} has 0 of 2 compulsory sessions completed.',
+                None,
+            ),
+            (
+                admin_user,
+                'ADMIN',
+                'ESCALATION_NOTICE',
+                f'Escalation review required: {students[9].get_full_name()}',
+                f'{lecturers[1].get_full_name()} forwarded an escalation case for review.',
+                None,
+            ),
+        ]
+        for recip, r_role, ntype, title, msg, apt in notification_specs:
+            Notification.objects.get_or_create(
+                recipient_email=recip.email,
+                notification_type=ntype,
+                title=title,
+                defaults={
+                    'recipient': recip,
+                    'appointment': apt,
+                    'recipient_name': recip.get_full_name() or recip.username,
+                    'recipient_role': r_role,
+                    'message': msg,
+                },
+            )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'Seeded MyMentor: {User.objects.count()} users '
+                f'(1 admin, {len(lecturers)} lecturers, {len(students)} students), '
+                f'{AvailabilitySlot.objects.count()} slots, '
+                f'{Appointment.objects.count()} appointments, '
+                f'{PostConsultationRecord.objects.count()} consultation records, '
+                f'{SentimentAnalysisResult.objects.count()} sentiment results, '
+                f'{Escalation.objects.count()} escalations, '
+                f'{Notification.objects.count()} notifications.'
+            )
+        )

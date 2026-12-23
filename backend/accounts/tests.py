@@ -499,3 +499,57 @@ class StudentApprovalTests(TestCase):
     def test_only_students_can_be_approved(self):
         self.client.force_login(self.admin)
         self.assertEqual(self.approve(self.lecturer.id).status_code, 404)
+
+
+class SeedMyMentorCommandTests(TestCase):
+    def test_seed_mymentor_creates_25_users_and_linked_domain_data(self):
+        from django.core.management import call_command
+        from consultation.models import PostConsultationRecord
+        from notifications.models import Escalation, Notification, SemesterRequirement
+        from scheduling.models import Appointment, AvailabilitySlot
+        from sentiment.models import SentimentAnalysisResult
+
+        call_command('seed_mymentor', '--reset')
+
+        self.assertEqual(User.objects.count(), 25)
+        self.assertEqual(User.objects.filter(role=User.Role.ADMIN).count(), 1)
+        self.assertEqual(User.objects.filter(role=User.Role.LECTURER).count(), 4)
+        self.assertEqual(User.objects.filter(role=User.Role.STUDENT).count(), 20)
+        self.assertEqual(User.objects.filter(email_verified=True).count(), 25)
+
+        for lecturer in User.objects.filter(role=User.Role.LECTURER):
+            self.assertEqual(lecturer.advisees.count(), 5)
+
+        self.assertEqual(SemesterRequirement.objects.filter(is_active=True).count(), 1)
+        self.assertTrue(AvailabilitySlot.objects.exists())
+        self.assertTrue(Appointment.objects.exists())
+        self.assertTrue(PostConsultationRecord.objects.exists())
+        self.assertTrue(SentimentAnalysisResult.objects.filter(is_at_risk=True).exists())
+
+        for esc_status in ('PENDING_ADVISOR', 'PENDING_ADMIN', 'SENT_TO_DEAN', 'RESOLVED'):
+            qs = Escalation.objects.filter(status=esc_status)
+            self.assertTrue(qs.exists(), f'Missing escalation status {esc_status}')
+            self.assertTrue(qs.filter(student__isnull=False, advisor__isnull=False).exists())
+
+        for ntype in (
+            'SLOT_AVAILABLE',
+            'APPOINTMENT_BOOKED',
+            'MEETING_24H',
+            'SUMMARY_PENDING',
+            'REFLECTION_SUBMITTED',
+            'NON_COMPLIANCE',
+            'ESCALATION_NOTICE',
+        ):
+            qs = Notification.objects.filter(notification_type=ntype)
+            self.assertTrue(qs.exists(), f'Missing notification type {ntype}')
+            self.assertTrue(qs.filter(recipient__isnull=False).exists())
+
+    def test_seed_mymentor_is_idempotent_and_resets_with_protected_appointments(self):
+        from django.core.management import call_command
+
+        call_command('seed_mymentor', '--reset')
+        call_command('seed_mymentor')
+        self.assertEqual(User.objects.count(), 25)
+
+        call_command('seed_mymentor', '--reset')
+        self.assertEqual(User.objects.count(), 25)
