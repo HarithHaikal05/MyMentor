@@ -56,7 +56,9 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to book consultations, review sessions, and keep your mentoring on track."
+      subtitle="Sign in to your MyMentor account."
+      asideTitle={<>Make the most of<br /><span>every consultation.</span></>}
+      asidePoints={[]}
       footer={
         <p className="mm-auth-note">
           New to MyMentor?{' '}
@@ -72,7 +74,6 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
         <FormField
           id="identifier"
           label="Username or USM email"
-          hint="Use the username you chose, or your USM email address."
           error={fieldErrors.identifier}
           required
         >
@@ -83,7 +84,7 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
               className="mm-input"
               type="text"
               autoComplete="username"
-              placeholder="e.g. aisyah or aisyah@student.usm.my"
+              placeholder="Username or email address"
               value={identifier}
               onChange={(event) => {
                 setIdentifier(event.target.value);
@@ -146,8 +147,7 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
       </form>
 
       <p className="mm-auth-note">
-        Lecturers and administrators receive their accounts from the programme administrator.
-        If you need help signing in, contact your programme administrator.
+        <a className="mm-inline-link" href="#forgot-password">Forgot your password?</a>
       </p>
     </AuthShell>
   );
