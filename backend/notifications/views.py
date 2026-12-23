@@ -62,17 +62,27 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        recipient = _resolve_user_by_email(request.data['recipient_email'])
-        notification = Notification.objects.create(
-            recipient_id=request.data.get('recipient') or (recipient.id if recipient else None),
-            appointment_id=request.data.get('appointment') or None,
-            recipient_name=request.data['recipient_name'],
-            recipient_email=request.data['recipient_email'],
-            recipient_role=request.data.get('recipient_role', 'STUDENT'),
-            notification_type=request.data.get('notification_type', 'MEETING_24H'),
-            title=request.data['title'],
-            message=request.data['message'],
-        )
+        payload = {
+            'recipient': (
+                request.data['recipient']
+                if 'recipient' in request.data and request.data['recipient'] not in ('', None)
+                else getattr(_resolve_user_by_email(request.data['recipient_email']), 'id', None)
+            ),
+            'appointment': (
+                request.data['appointment']
+                if 'appointment' in request.data and request.data['appointment'] not in ('', None)
+                else None
+            ),
+            'recipient_name': request.data['recipient_name'],
+            'recipient_email': request.data['recipient_email'],
+            'recipient_role': request.data.get('recipient_role', 'STUDENT'),
+            'notification_type': request.data.get('notification_type', 'MEETING_24H'),
+            'title': request.data['title'],
+            'message': request.data['message'],
+        }
+        serializer = self.get_serializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        notification = serializer.save()
 
         send_mail(
             subject=f"[MyMentor] {notification.title}",

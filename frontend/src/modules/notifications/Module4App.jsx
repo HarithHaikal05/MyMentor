@@ -408,6 +408,9 @@ export function LecturerMenteeTracking() {
     if (item.status === 'PENDING_ADVISOR') {
       return <span className="m4-badge m4-badge-red">Review needed</span>;
     }
+    if (item.status === 'PENDING_ADMIN') {
+      return <span className="m4-badge m4-badge-amber">Pending admin</span>;
+    }
     if (item.status === 'SENT_TO_DEAN') {
       return <span className="m4-badge m4-badge-purple">Escalated to Dean</span>;
     }
@@ -747,6 +750,9 @@ export function AdminEscalations() {
   }, []);
 
   function getDecisionBadge(status) {
+    if (status === 'PENDING_ADMIN') {
+      return <span className="m4-badge m4-badge-amber">Advisor confirmed</span>;
+    }
     if (status === 'SENT_TO_DEAN') {
       return <span className="m4-badge m4-badge-green">Approved</span>;
     }
@@ -757,6 +763,9 @@ export function AdminEscalations() {
   }
 
   function getNoticeBadge(status) {
+    if (status === 'PENDING_ADMIN') {
+      return <span className="m4-badge m4-badge-amber">Pending admin</span>;
+    }
     if (status === 'SENT_TO_DEAN') {
       return <span className="m4-badge m4-badge-green">Sent</span>;
     }

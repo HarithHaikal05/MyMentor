@@ -1,7 +1,8 @@
 from datetime import time, timedelta
 
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -48,7 +49,7 @@ STUDENTS_DATA = [
 
 FEEDBACK_SAMPLES = [
     'The consultation was very helpful, clear, and encouraging!',
-    'We reviewed my project timeline and agreed on the next tasks.',
+    'We discussed the project schedule and semester milestones.',
     'I feel very stressed, anxious, and overwhelmed with failing coursework deadlines.',
 ]
 
@@ -62,6 +63,11 @@ class Command(BaseCommand):
             action='store_true',
             help='Delete existing MyMentor data in FK-safe order before seeding.',
         )
+        parser.add_argument(
+            '--force',
+            action='store_true',
+            help='Allow --reset even when DEBUG is False.',
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -69,6 +75,10 @@ class Command(BaseCommand):
         today = timezone.localdate()
 
         if options['reset']:
+            if not settings.DEBUG and not options['force']:
+                raise CommandError(
+                    'Refusing to run --reset when DEBUG=False without --force.'
+                )
             SentimentAnalysisResult.objects.all().delete()
             FollowUpQuestion.objects.all().delete()
             PostConsultationRecord.objects.all().delete()
@@ -81,6 +91,13 @@ class Command(BaseCommand):
 
         dev_password = make_password('123456')
 
+        def ensure_unique_email(username, email):
+            if User.objects.filter(email__iexact=email).exclude(username=username).exists():
+                raise CommandError(
+                    f'Email "{email}" already belongs to another user; use --reset or resolve conflict.'
+                )
+
+        ensure_unique_email('admin_usm', 'admin@usm.my')
         admin_user, _ = User.objects.update_or_create(
             username='admin_usm',
             defaults={
@@ -98,6 +115,7 @@ class Command(BaseCommand):
 
         lecturers = []
         for username, first_name, last_name, email in LECTURERS_DATA:
+            ensure_unique_email(username, email)
             lec, _ = User.objects.update_or_create(
                 username=username,
                 defaults={
@@ -118,6 +136,7 @@ class Command(BaseCommand):
 
         students = []
         for idx, (username, first_name, last_name, email) in enumerate(STUDENTS_DATA):
+            ensure_unique_email(username, email)
             advisor = lecturers[idx // 5]
             stu, _ = User.objects.update_or_create(
                 username=username,
@@ -147,6 +166,9 @@ class Command(BaseCommand):
                 'is_active': True,
             },
         )
+        SemesterRequirement.objects.filter(is_active=True).exclude(pk=semester.pk).update(
+            is_active=False
+        )
 
         def get_or_create_slot(lecturer, day_offset, hour, fmt):
             slot, _ = AvailabilitySlot.objects.get_or_create(
@@ -159,11 +181,28 @@ class Command(BaseCommand):
             return slot
 
         def get_or_create_appointment(student, slot, purpose, status, **extra):
-            apt, _ = Appointment.objects.get_or_create(
+            apt = Appointment.objects.filter(
                 slot=slot,
-                defaults={'student': student, 'purpose': purpose, 'status': status, **extra},
+                student=student,
+                purpose=purpose,
+            ).first()
+            if apt is not None:
+                return apt
+            if status != Appointment.Status.CANCELLED:
+                active = (
+                    Appointment.objects.filter(slot=slot)
+                    .exclude(status=Appointment.Status.CANCELLED)
+                    .first()
+                )
+                if active is not None:
+                    return active
+            return Appointment.objects.create(
+                student=student,
+                slot=slot,
+                purpose=purpose,
+                status=status,
+                **extra,
             )
-            return apt
 
         def create_completed_consultation(apt, feedback_text, answer_text):
             rec, _ = PostConsultationRecord.objects.get_or_create(

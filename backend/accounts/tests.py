@@ -502,6 +502,7 @@ class StudentApprovalTests(TestCase):
 
 
 class SeedMyMentorCommandTests(TestCase):
+    @override_settings(DEBUG=True)
     def test_seed_mymentor_creates_25_users_and_linked_domain_data(self):
         from django.core.management import call_command
         from consultation.models import PostConsultationRecord
@@ -524,7 +525,9 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertTrue(AvailabilitySlot.objects.exists())
         self.assertTrue(Appointment.objects.exists())
         self.assertTrue(PostConsultationRecord.objects.exists())
-        self.assertTrue(SentimentAnalysisResult.objects.filter(is_at_risk=True).exists())
+        self.assertTrue(SentimentAnalysisResult.objects.filter(label='Positive').exists())
+        self.assertTrue(SentimentAnalysisResult.objects.filter(label='Neutral').exists())
+        self.assertTrue(SentimentAnalysisResult.objects.filter(label='Concerning', is_at_risk=True).exists())
 
         for esc_status in ('PENDING_ADVISOR', 'PENDING_ADMIN', 'SENT_TO_DEAN', 'RESOLVED'):
             qs = Escalation.objects.filter(status=esc_status)
@@ -544,6 +547,7 @@ class SeedMyMentorCommandTests(TestCase):
             self.assertTrue(qs.exists(), f'Missing notification type {ntype}')
             self.assertTrue(qs.filter(recipient__isnull=False).exists())
 
+    @override_settings(DEBUG=True)
     def test_seed_mymentor_is_idempotent_and_resets_with_protected_appointments(self):
         from django.core.management import call_command
 
@@ -552,4 +556,36 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertEqual(User.objects.count(), 25)
 
         call_command('seed_mymentor', '--reset')
+        self.assertEqual(User.objects.count(), 25)
+
+    def test_seed_mymentor_reset_requires_force_when_debug_false(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            with self.assertRaises(CommandError):
+                call_command('seed_mymentor', '--reset')
+
+            call_command('seed_mymentor', '--reset', '--force')
+            self.assertEqual(User.objects.count(), 25)
+
+    @override_settings(DEBUG=True)
+    def test_seed_mymentor_handles_slot_with_cancelled_and_active_appointment(self):
+        from django.core.management import call_command
+        from scheduling.models import Appointment, AvailabilitySlot
+
+        call_command('seed_mymentor', '--reset')
+        slot = AvailabilitySlot.objects.filter(
+            appointments__status=Appointment.Status.CANCELLED
+        ).first()
+        other_student = User.objects.filter(role=User.Role.STUDENT).last()
+        Appointment.objects.create(
+            student=other_student,
+            slot=slot,
+            purpose='Rebooked on same slot',
+            status=Appointment.Status.SCHEDULED,
+        )
+
+        call_command('seed_mymentor')
         self.assertEqual(User.objects.count(), 25)

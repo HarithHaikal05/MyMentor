@@ -355,3 +355,38 @@ class NotificationForeignKeyPopulationTests(APITestCase):
         self.assertEqual(lec_notif.appointment_id, apt.id)
         self.assertEqual(stu_notif.recipient_id, self.student.id)
         self.assertEqual(stu_notif.appointment_id, apt.id)
+
+
+    def test_send_reminder_rejects_invalid_fk_ids_with_400(self):
+        for payload in (
+            {
+                'recipient_name': 'Aina Rahman',
+                'recipient_email': 'aina@student.usm.my',
+                'title': 'Bad recipient id',
+                'message': 'Test',
+                'recipient': 'abc',
+            },
+            {
+                'recipient_name': 'Aina Rahman',
+                'recipient_email': 'aina@student.usm.my',
+                'title': 'Missing recipient id',
+                'message': 'Test',
+                'recipient': 999999,
+            },
+            {
+                'recipient_name': 'Aina Rahman',
+                'recipient_email': 'aina@student.usm.my',
+                'title': 'Bad appointment id',
+                'message': 'Test',
+                'appointment': 'bad',
+            },
+            {
+                'recipient_name': 'Aina Rahman',
+                'recipient_email': 'aina@student.usm.my',
+                'title': 'Missing appointment id',
+                'message': 'Test',
+                'appointment': 999999,
+            },
+        ):
+            res = self.client.post('/api/notifications/alerts/send_reminder/', payload, format='json')
+            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
