@@ -70,6 +70,7 @@
   max-width: calc(100vw - 24px);
   z-index: 64;
   max-height: calc(100dvh - 88px);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: 18px;
@@ -119,6 +120,7 @@
 }
 
 .campus.unified-topbar .mobile-nav-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -130,6 +132,10 @@
   font-weight: 650;
   text-decoration: none;
   transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.campus.unified-topbar .mobile-nav-link.active:after {
+  display: none;
 }
 
 .campus.unified-topbar .mobile-nav-link:hover {
