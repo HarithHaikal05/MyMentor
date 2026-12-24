@@ -639,3 +639,17 @@ def assign_student_advisor(request, student_id):
             else None
         ),
     })
+
+
+@require_GET
+def advisees(request):
+    if not request.user.is_authenticated or request.user.role != User.Role.LECTURER:
+        return JsonResponse({'detail': 'Lecturer access required.'}, status=403)
+    students = User.objects.filter(
+        assigned_advisor=request.user, role=User.Role.STUDENT, is_active=True
+    ).order_by('first_name', 'last_name', 'username')
+    return JsonResponse([
+        {'id': student.pk, 'name': student.get_full_name() or student.username,
+         'email': student.email, 'username': student.username}
+        for student in students
+    ], safe=False)

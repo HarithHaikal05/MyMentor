@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import './styles/scheduling.css';
 import SchedulingLayout from './components/scheduling/SchedulingLayout';
 import SchedulingLogin from './pages/scheduling/SchedulingLogin';
-import LecturerScheduling from './pages/scheduling/LecturerScheduling';
-import StudentScheduling from './pages/scheduling/StudentScheduling';
+import Portal from './portal/Portal';
+import PublicSite from './portal/PublicSite';
 import SignUp from './pages/auth/SignUp';
 import Account from './pages/auth/Account';
 import AuthShell from './components/ui/AuthShell';
@@ -119,7 +119,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const { path } = useHashRoute();
+  const { path, params, hash } = useHashRoute();
+  useEffect(() => { window.scrollTo(0, 0); }, [hash]);
 
   // ==========================================
   // RESTORE EXISTING SESSION
@@ -148,13 +149,7 @@ export default function App() {
     setUser(authenticatedUser);
     setError('');
 
-    if (authenticatedUser.role === 'lecturer') {
-      window.location.hash = '#availability';
-    } else if (authenticatedUser.role === 'admin') {
-      window.location.hash = '#admin-settings';
-    } else {
-      window.location.hash = '#appointments';
-    }
+    window.location.hash = authenticatedUser.role === 'admin' ? '#admin-settings' : '#dashboard';
   }
 
   // ==========================================
@@ -194,7 +189,9 @@ export default function App() {
   if (!user) {
     let screen;
 
-    if (path === 'signup') {
+    if (['', 'about', 'services'].includes(path)) {
+      screen = <PublicSite path={path} />;
+    } else if (path === 'signup') {
       screen = <SignUp />;
     } else if (path === 'verify-email') {
       screen = (
@@ -231,7 +228,7 @@ export default function App() {
         </AuthShell>
       );
     } else {
-      screen = <SchedulingLogin onLogin={handleLogin} />;
+      screen = <SchedulingLogin lecturer={path === 'lecturer-login'} onLogin={handleLogin} />;
     }
 
     return (
@@ -249,6 +246,9 @@ export default function App() {
 
   // ==========================================
   // AUTHENTICATED PORTAL
+  if (['student', 'lecturer'].includes(user.role)) {
+    return <Portal key={user.id} {...{user,path,params,hash,error,loggingOut,handleLogout}} />;
+  }
   // ==========================================
   return (
     <>
@@ -321,14 +321,6 @@ export default function App() {
         <Account user={user} />
       ) : (
         <>
-          {user.role === 'lecturer' && (
-            <LecturerScheduling key={user.id} user={user} />
-          )}
-
-          {user.role === 'student' && (
-            <StudentScheduling key={user.id} user={user} />
-          )}
-
           {user.role === 'admin' && (
             <AdminPortal key={user.id} user={user} />
           )}

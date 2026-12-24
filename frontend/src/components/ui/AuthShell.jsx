@@ -18,6 +18,7 @@ export default function AuthShell({
   children,
   footer,
   asideProfile,
+  switchRole,
   asideTitle = 'A calmer way to manage mentoring.',
   asidePoints = [
     'Book and reschedule consultations with your academic advisor.',
@@ -66,6 +67,7 @@ export default function AuthShell({
               <img src={logo} alt="MyMentor" />
             </a>
 
+            {switchRole}
             {(title || subtitle) && (
               <header className="mm-auth-heading">
                 {title && <h1>{title}</h1>}

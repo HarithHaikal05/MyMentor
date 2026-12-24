@@ -1,3 +1,4 @@
+from accounts.models import User
 from io import StringIO
 from django.core.management import call_command
 from rest_framework import status
@@ -8,6 +9,8 @@ from notifications.models import Escalation, Notification, SemesterRequirement
 
 class Module4NotificationsAPITests(APITestCase):
     def setUp(self):
+        self.advisor = User.objects.create_user(username="nadia", email="nadia@usm.my", role="lecturer")
+        self.client.force_authenticate(self.advisor)
         self.semester = SemesterRequirement.objects.create(
             semester_name="Semester 1 · 2026/2027",
             start_date="2026-10-12",
@@ -44,6 +47,8 @@ class Module4NotificationsAPITests(APITestCase):
         )
         self.assertIn(send_res.status_code, (status.HTTP_200_OK, status.HTTP_201_CREATED))
 
+        student = User.objects.create_user(username="aina", email=payload["recipient_email"], role="student")
+        self.client.force_authenticate(student)
         list_res = self.client.get("/api/notifications/alerts/?recipient_role=STUDENT")
         self.assertEqual(list_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(list_res.data), 1)

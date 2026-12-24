@@ -230,3 +230,6 @@ body .mm-session-bar {
   .mm-auth-shell .mm-auth-aside-copy { margin: 0; }
   .mm-auth-page .mm-auth-shell { grid-template-rows: auto 1fr; }
 }
+.mm-auth-card>.mm-inline-link{display:block;margin-bottom:18px}
+.mm-auth-form>.mm-auth-note{text-align:right;margin:0}
+.mm-auth-page .mm-auth-main .mm-auth-card{max-width:458px;width:100%}

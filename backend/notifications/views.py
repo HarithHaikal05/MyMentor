@@ -23,6 +23,15 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return queryset.none()
+        if user.role != "admin":
+            if not user.email:
+                return queryset.none()
+            queryset = queryset.filter(
+                recipient_email__iexact=user.email, recipient_role=user.role.upper()
+            )
         recipient_email = self.request.query_params.get('recipient_email')
         recipient_role = self.request.query_params.get('recipient_role')
         is_read = self.request.query_params.get('is_read')
@@ -84,6 +93,13 @@ class EscalationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return queryset.none()
+        if user.role != "admin":
+            if user.role != "lecturer" or not user.email:
+                return queryset.none()
+            queryset = queryset.filter(advisor_email__iexact=user.email)
         escalation_status = self.request.query_params.get('status')
         advisor_email = self.request.query_params.get('advisor_email')
 

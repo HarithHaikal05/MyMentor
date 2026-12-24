@@ -20,8 +20,8 @@ const ROLE_LABELS = {
 };
 
 const HOME_BY_ROLE = {
-  student: '#appointments',
-  lecturer: '#availability',
+  student: '#dashboard',
+  lecturer: '#dashboard',
   admin: '#admin-settings',
 };
 
@@ -55,10 +55,11 @@ export default function Account({ user }) {
   });
 
   const checks = passwordChecks(form.values.password);
-  const home = HOME_BY_ROLE[user.role] || '#appointments';
+  const Shell = user.role === 'admin' ? AuthShell : Profile;
+  const home = HOME_BY_ROLE[user.role] || '#dashboard';
 
   return (
-    <AuthShell
+    <Shell
       title="Your account"
       subtitle="Review your details and keep your password up to date."
       asideProfile={{
@@ -214,6 +215,10 @@ export default function Account({ user }) {
           {form.submitting ? 'Updating…' : 'Update password'}
         </button>
       </form>
-    </AuthShell>
+    </Shell>
   );
+}
+
+function Profile({ title, children, footer }) {
+  return <section className="panel stack"><h1>{title}</h1>{children}{footer}</section>;
 }
