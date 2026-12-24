@@ -29,10 +29,10 @@ export function Progress({ count, semester }) {
         </strong>
       </div>
       <div>
-        <h4>Consultations</h4>
+        <h4>Verified attendance</h4>
         <p>
           {!goal
-            ? 'Completed sessions'
+            ? 'Verified sessions'
             : remaining
               ? remaining + ' more to reach your semester target.'
               : 'Semester target met.'}
@@ -106,9 +106,9 @@ export default function Dashboard({
               : date}
           </p>
         </div>
-        <a className="btn orange" href={lecturer ? '#availability' : '#book'}>
+        <a className="btn orange" href={lecturer ? '#availability' : '#request'}>
           <CalendarPlus />
-          {lecturer ? 'Manage availability' : 'Book a consultation'}
+          {lecturer ? 'Consultation hours' : 'Request appointment'}
         </a>
       </div>
       <div className="grid">

@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path('advisees/', views.advisees, name='accounts-advisees'),
+    path('advisees/<int:student_id>/', views.advisee_profile, name='advisee-profile'),
     path('auth/csrf/', views.csrf_token, name='accounts-csrf'),
     path('auth/signup/', views.signup, name='accounts-signup'),
     path('auth/login/', views.login_user, name='accounts-login'),

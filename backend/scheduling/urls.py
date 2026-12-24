@@ -1,3 +1,4 @@
+from . import workflow
 
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
@@ -31,6 +32,10 @@ router.register(
 
 
 urlpatterns = [
+    path('requests/', workflow.proposals),
+    path('requests/<int:pk>/', workflow.proposals),
+    path('hours/', workflow.hours),
+    path('attendance/<int:pk>/', workflow.attendance),
 
     # Temporary scheduling authentication
     path('auth/csrf/', csrf_token),

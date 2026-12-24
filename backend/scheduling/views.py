@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 
-from .models import AvailabilitySlot, Appointment
+from .models import AvailabilitySlot, Appointment, BlockedDay
 
 from .serializers import (
     AvailabilitySlotSerializer,
@@ -93,7 +93,7 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
             from django.db.models import Q
 
             return queryset.filter(
-                lecturer_id=advisor_id,
+                lecturer_id=advisor_id, private=False,
                 is_active=True
             ).filter(
                 Q(date__gt=now.date()) |
@@ -101,6 +101,8 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
                     date=now.date(),
                     start_time__gt=now.time()
                 )
+            ).exclude(
+                date__in=BlockedDay.objects.filter(lecturer_id=advisor_id).values("date")
             ).exclude(
                 id__in=booked_slot_ids
             )
@@ -121,6 +123,7 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
 
         slot = create_availability(
             lecturer=request.user,
+            venue=data.get('venue', ''),
             date=data['date'],
             start_time=data['start_time'],
             end_time=data['end_time'],

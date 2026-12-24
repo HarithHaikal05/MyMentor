@@ -1,0 +1,32 @@
+.academic-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(310px, 1fr);
+  gap: 20px;
+}
+.academic-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  gap: 20px 16px;
+  overflow-wrap: anywhere;
+}
+.academic-fields > div:nth-child(2) { grid-column: span 2; }
+.academic-fields dt, .academic-fields dd span {
+  color: #675c70;
+  font-size: .875rem;
+  font-weight: 500;
+}
+.academic-fields dd {
+  margin: 5px 0 0;
+  font-weight: 700;
+  color: #321642;
+  font-variant-numeric: tabular-nums;
+}
+.academic-row .progress { margin-top: 16px; }
+@media (max-width: 1100px) {
+  .academic-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .academic-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .academic-fields > div:nth-child(2) { grid-column: span 1; }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  LayoutDashboard,
+  Search,
+  House,
   CalendarDays,
   BookOpen,
   UserRound,
@@ -16,16 +17,16 @@ import { loadPortal } from './data';
 import Pages from './Pages';
 import './campus.css';
 
-const home = ['dashboard', 'Dashboard', LayoutDashboard];
+const home = ['dashboard', 'Home', House];
 const dates = ['appointments', 'Appointments', CalendarDays];
 const faculty = [
   home,
   ['students', 'My students', Users],
   dates,
-  ['availability', 'Availability', Clock],
+  ['availability', 'Consultation hours', Clock],
   ['records', 'Session records', BookOpen],
   ['feedback', 'Feedback', ChartColumn],
-  ['notifications', 'Notifications', Bell],
+  ['notifications', 'Inbox', Bell],
 ];
 const student = [
   home,
@@ -43,6 +44,9 @@ const aliases = {
   'student-notifications': 'notifications',
 };
 const groups = {
+  request: 'appointments',
+  proposal: 'appointments',
+  hours: 'availability',
   appointment: 'appointments',
   cancel: 'appointments',
   book: 'appointments',
@@ -56,6 +60,7 @@ const groups = {
 };
 
 export default function Portal({ user, path, params, hash, error, handleLogout, loggingOut }) {
+  const [query, setQuery] = useState('');
   const [data, setData] = useState(null);
   const [failure, setFailure] = useState('');
   const [version, setVersion] = useState(0);
@@ -101,10 +106,14 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const bell = (
     <a
       href="#notifications"
-      className={unread ? 'bell' : ''}
-      aria-label={unread ? 'Unread notifications' : 'Notifications'}
+      className="inbox-link"
+      aria-current={page === 'notifications' ? 'page' : undefined}
+      aria-label={unread ? 'Inbox, unread messages' : 'Inbox'}
     >
-      <Bell size={20} />
+      <span className={unread ? 'bell' : undefined}>
+        <Bell size={20} />
+      </span>
+      {!lecturer && 'Inbox'}
     </a>
   );
   const account = (
@@ -118,7 +127,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
       </a>
       <a href="#sign-out" aria-label="Sign out">
         <LogOut size={20} />
-        {lecturer && 'Sign out'}
+
       </a>
     </div>
   );
@@ -151,31 +160,32 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
               <a href="#dashboard">
                 <img width="155" src={logo} alt="MyMentor" />
               </a>
-              <strong>School of Computer Sciences</strong>
-              <span>{data?.semester?.semester_name}</span>
+              <div className="school">
+                <strong>School of Computer Sciences</strong>
+                <small>{data?.semester?.semester_name || 'Universiti Sains Malaysia'}</small>
+              </div>
+              <form className="student-search" role="search" onSubmit={(event) => {
+                event.preventDefault();
+                window.location.hash = 'students';
+              }}>
+                <button aria-label="Search my students"><Search size={17} /></button>
+                <input type="search" placeholder="Search my students" aria-label="Search my students"
+                  value={query} onChange={(event) => setQuery(event.target.value)} />
+              </form>
               {bell}
+              {account}
             </div>
           </header>
           <aside>
             <div className="cap">Lecturer portal</div>
             {links}
-            {account}
           </aside>
         </>
       ) : (
         <header>
           <div>
             <a className="brand" href="#dashboard">
-              <svg width="42" height="42" viewBox="0 0 52 48">
-                <path
-                  d="M9 3H43Q49 3 49 10V30Q49 36 43 36H21L9 45V36Q3 36 3 30V10Q3 3 9 3Z"
-                  stroke="white"
-                  fill="none"
-                  strokeWidth="3"
-                />
-                <path d="M12 11L26 18L40 11V28H33V21L26 25L19 21V28H12Z" fill="#ffb54d" />
-              </svg>
-              MyMentor
+              <img src={logo} alt="MyMentor" />
             </a>
             {links}
             <div className="flex">
@@ -205,7 +215,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
               <button disabled={loggingOut} className="btn" onClick={handleLogout}>
                 Yes, sign out
               </button>
-              <a href="#dashboard">Back to dashboard</a>
+              <a href="#dashboard">Back to Home</a>
             </div>
           </section>
         ) : data ? (
@@ -215,7 +225,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
                 Unavailable: {data.warnings.join(', ')} {retry}
               </div>
             )}
-            <Pages key={hash} {...{ ...data, user, page, params, finish, refresh }} />
+            <Pages key={hash} {...{ ...data, query, setQuery, user, page, params, finish, refresh }} />
           </>
         ) : (
           !failure && <p role="status">Loading your portal…</p>

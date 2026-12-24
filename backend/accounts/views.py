@@ -653,3 +653,20 @@ def advisees(request):
          'email': student.email, 'username': student.username}
         for student in students
     ], safe=False)
+
+
+@require_GET
+def advisee_profile(request, student_id):
+    if not request.user.is_authenticated or request.user.role != User.Role.LECTURER:
+        return JsonResponse({'detail': 'Lecturer access required.'}, status=403)
+    student = get_object_or_404(
+        User.objects.select_related('academic_profile'),
+        pk=student_id, assigned_advisor=request.user, role=User.Role.STUDENT, is_active=True,
+    )
+    profile = getattr(student, 'academic_profile', None)
+    response = JsonResponse({
+        field: getattr(profile, field, None)
+        for field in ('matric_number', 'programme', 'year_of_study', 'current_semester', 'cgpa')
+    })
+    response['Cache-Control'] = 'private, no-store'
+    return response

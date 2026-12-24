@@ -161,6 +161,7 @@ export async function createAvailability(data) {
       start_time: data.start_time,
       end_time: data.end_time,
       meeting_format: data.meeting_format,
+      venue: data.venue,
     },
   });
 }
@@ -174,6 +175,7 @@ export async function updateAvailability(id, data) {
       start_time: data.start_time,
       end_time: data.end_time,
       meeting_format: data.meeting_format,
+      venue: data.venue,
     },
   });
 }

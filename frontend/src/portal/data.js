@@ -15,10 +15,14 @@ export async function loadPortal(user) {
     notificationsApi.getAlerts(user.role.toUpperCase()),
     lecturer ? apiRequest('/advisees/', { base: '/api/accounts' }) : [],
   ]);
-  const [appointments, slots] = await Promise.all([getAppointments(), getAvailabilitySlots()]);
+  const [appointments, slots, workflow] = await Promise.all([
+    getAppointments(),
+    getAvailabilitySlots(),
+    apiRequest('/requests/', { base: '/api/scheduling' }),
+  ]);
   const warnings = [history, terms, alerts, students].flatMap((r, i) =>
     r.status === 'rejected'
-      ? [['Session records', 'Semester dates', 'Notifications', 'Assigned students'][i]]
+      ? [['Session records', 'Semester dates', 'Inbox', 'Assigned students'][i]]
       : [],
   );
   const today = localDate();
@@ -38,9 +42,10 @@ export async function loadPortal(user) {
       (a.record.status === 'PENDING_BOTH' ||
         a.record.status === (lecturer ? 'PENDING_LECTURER' : 'PENDING_STUDENT')),
   );
-  const completed = past.filter(
+  const completed = sessions.filter(
     (a) =>
-      a.status === 'completed' &&
+      a.verified_at &&
+      a.status !== 'cancelled' &&
       (!semester || (a.when.date >= semester.start_date && a.when.date <= semester.end_date)),
   );
   const people =
@@ -49,6 +54,8 @@ export async function loadPortal(user) {
       count: completed.filter((a) => a.student === s.id).length,
     })) || [];
   return {
+    requests: workflow.requests,
+    blocked: workflow.blocked,
     warnings,
     lecturer,
     today,

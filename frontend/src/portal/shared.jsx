@@ -87,7 +87,17 @@ export function Sessions({
           'pill ' + (a.status === 'completed' ? 'green' : a.status === 'cancelled' ? 'red' : '')
         }
       >
-        {a.status === 'incomplete' ? 'Follow-up' : a.status}
+        {a.status === 'ended'
+          ? a.student_report || a.lecturer_report
+            ? 'Review'
+            : 'Unverified'
+          : a.status === 'scheduled'
+            ? a.verified_at
+              ? 'Verified'
+              : 'Confirmed'
+            : a.status === 'incomplete'
+              ? 'Follow-up'
+              : a.status}
       </span>
       <ArrowRight size={17} />
     </a>

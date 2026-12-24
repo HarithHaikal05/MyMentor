@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils import timezone
 
-from .models import User
+from .models import User, StudentProfile
 
 
 @admin.register(User)
@@ -59,3 +59,10 @@ class CustomUserAdmin(UserAdmin):
         if obj.email_verified and obj.email_verified_at is None:
             obj.email_verified_at = timezone.now()
         super().save_model(request, obj, form, change)
+
+
+@admin.register(StudentProfile)
+class StudentProfileAdmin(admin.ModelAdmin):
+    list_display = ('student', 'matric_number', 'programme', 'year_of_study', 'current_semester')
+    search_fields = ('matric_number', 'student__username', 'student__first_name', 'student__last_name')
+    autocomplete_fields = ('student',)

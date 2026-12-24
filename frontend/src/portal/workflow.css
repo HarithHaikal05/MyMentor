@@ -1,0 +1,33 @@
+.campus .workflow {
+  margin-top: 18px;
+  gap: 16px;
+  min-width: 0;
+}
+.campus .workflow fieldset {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  min-width: 0;
+}
+.campus .workflow legend {
+  color: var(--p);
+  font-weight: 800;
+  padding-right: 12px;
+}
+.campus .workflow .flex label {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.campus .workflow input,
+.campus input[type='radio'] {
+  accent-color: var(--p);
+}
+.campus .attendance-code {
+  font: bold 32px monospace;
+  letter-spacing: 0.2em;
+  color: var(--p);
+}
+.campus .workflow .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 46px;
+}

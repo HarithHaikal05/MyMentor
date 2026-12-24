@@ -104,6 +104,15 @@
     color: #decee9;
     font-size: 12px;
   }
+  .inbox-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 650;
+  }
+  &.learner .inbox-link[aria-current] {
+    color: var(--accent);
+  }
   .bell {
     position: relative;
   }
@@ -835,7 +844,7 @@
       grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
     }
   }
-  @media (max-width: 1020px) {
+  @media (max-width: 1100px) {
     & > header {
       height: auto;
     }
@@ -916,7 +925,7 @@
     .brand {
       font-size: 19px;
     }
-    .brand svg {
+    .brand img {
       width: 33px;
     }
     .profile > div {
@@ -1044,4 +1053,148 @@
   border-radius: 8px;
   overflow: hidden;
   background: #f0edf4;
+}
+
+.campus.learner .brand {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.campus.learner .brand img {
+  display: block;
+  width: clamp(100px, 12vw, 155px);
+  height: auto;
+}
+
+/* The gap between the envelope and lettering is at 36%. */
+.campus.learner .brand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: white;
+  clip-path: inset(0 0 0 36%);
+  -webkit-mask: url('../assets/mymentor-logo.png') center / contain no-repeat;
+  mask: url('../assets/mymentor-logo.png') center / contain no-repeat;
+}
+
+/* Lecturer tools share a single row with the school identity. */
+.campus.faculty > header > div {
+  flex-wrap: nowrap;
+  gap: clamp(12px, 1.6vw, 26px);
+}
+.campus.faculty > header strong {
+  margin: 0;
+}
+.campus.faculty .school small,
+.campus.faculty header .user small {
+  display: block;
+  color: var(--mid);
+  font-size: 12px;
+}
+.campus.faculty header .user {
+  flex-direction: row;
+  align-items: center;
+  padding: 0 0 0 18px;
+  margin: 0;
+  border-left: 1px solid var(--line);
+  gap: 16px;
+}
+.campus.faculty header .user > a {
+  padding: 0;
+  min-height: 42px;
+  gap: 10px;
+}
+.campus.faculty header .avatar {
+  display: grid;
+  place-items: center;
+}
+.campus.faculty header .bell { display: inline-flex; }
+.campus .student-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  width: clamp(215px, 26vw, 400px);
+  background: #f7f6fa;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.campus .student-search:focus-within { border-color: var(--p); }
+.campus .student-search button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 38px;
+  color: var(--mid);
+  cursor: pointer;
+}
+.campus .student-search input {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  padding-right: 12px;
+  outline: none;
+}
+@media (min-width: 701px) {
+  .campus .directory-search { display: none; }
+  .campus > main { padding: 22px 0 30px; }
+  .campus .grid, .campus .stack { gap: 18px; }
+  .campus .panel { padding: 20px 22px; }
+  .campus .title { margin-bottom: 14px; }
+  .campus .bar { margin: 0 0 20px; }
+  .campus .item { padding: 14px 0; }
+  .campus .btn { min-height: 40px; height: auto; padding: 8px 16px; font-size: 14px; }
+  .campus h1 { font-size: 31px; }
+  .campus h2 { font-size: 20px; }
+  .campus h3 { font-size: 17px; }
+  .campus .hero, .campus.faculty .hero {
+    min-height: 174px;
+    padding: 16px 30px;
+    gap: 12px;
+    margin-bottom: 20px;
+    border-radius: 15px;
+  }
+  .campus.faculty .hero { min-height: 145px; }
+  .campus .hero h1, .campus.faculty .hero h1 {
+    margin: 7px 0 2px;
+    font-size: 32px;
+    letter-spacing: -1px;
+  }
+  .campus .hero p { font-size: 15px; }
+  .campus.faculty .hero h1 { font-size: 29px; }
+}
+@media (min-width: 1101px) {
+  .campus > header { height: 72px; }
+  .campus.faculty { --rail: 222px; }
+  .campus.faculty > header > div { padding-left: 26px; }
+  .campus.faculty header img, .campus.learner .brand img { width: 136px; }
+  .campus.faculty .school { margin-left: calc(86px - clamp(12px, 1.6vw, 26px)); }
+  .campus.faculty > aside {
+    top: 72px;
+    min-height: calc(100vh - 72px);
+    padding: 20px 12px;
+  }
+  .campus.faculty aside > .cap { margin: 6px 12px 18px; }
+  .campus.faculty .nav { gap: 5px; }
+  .campus.faculty .nav > a { padding: 11px; gap: 10px; }
+  .campus.faculty .nav > a:nth-child(5) { margin-top: 18px; }
+  .campus .nav > a { font-size: 14px; }
+  .campus.learner .nav { gap: clamp(12px, 1.5vw, 24px); margin: 0; }
+}
+@media (max-width: 1100px) {
+  .campus.faculty .school, .campus.faculty aside > .cap { display: none; }
+  .campus.faculty > aside { padding-top: 0; }
+  .campus.faculty header .profile strong { display: block; }
+}
+@media (max-width: 700px) {
+  .campus .student-search { display: none; }
+  .campus.faculty header .inbox-link { margin-left: auto; }
+  .campus.faculty header .user { padding-left: 10px; gap: 10px; }
+  .campus.faculty header img { width: clamp(105px, 35vw, 137px); }
 }

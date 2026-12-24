@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Venue } from './Workflow';
 import Calendar from '../components/scheduling/Calendar';
 import {
   bookAppointment,
@@ -77,7 +78,7 @@ export function Booking({ slots: available, user, finish }) {
           user.assigned_advisor && 'Choose a date and time with ' + user.assigned_advisor.name + '.'
         }
       >
-        <Link to="appointments">All appointments</Link>
+        <Link to="request">Request appointment</Link>
       </Heading>
       {available.length > 0 && (
         <div className="tabs flex">
@@ -166,17 +167,24 @@ export function Booking({ slots: available, user, finish }) {
     </>
   );
 }
-export function Availability({ slots, page, params, finish, today }) {
+export function Availability({ slots, page, params, finish, today, blocked }) {
   const current = slots.find((s) => s.id === Number(params.id));
+  const [format, setFormat] = useState(current?.meeting_format || 'in_person');
   const remove = page === 'remove';
   const [date, setDate] = useState(current?.date || today);
   if (page === 'availability')
     return (
       <>
-        <Heading title="Availability" subtitle="Upcoming consultation times in Malaysia time.">
-          <a href="#slot" className="btn">
-            + Add a time slot
-          </a>
+        <Heading
+          title="Consultation hours"
+          subtitle="Upcoming consultation times in Malaysia time."
+        >
+          <div className="flex">
+            <Link to="hours">Weekly hours & blocked dates</Link>
+            <a href="#slot" className="btn">
+              + Add a time slot
+            </a>
+          </div>
         </Heading>
         <Panel>
           {!slots.length && <p>No upcoming time slots.</p>}
@@ -186,7 +194,9 @@ export function Availability({ slots, page, params, finish, today }) {
                 <h3>{formatWeekdayDate(s.date)}</h3>
                 <Timing slot={s} />
               </div>
-              {s.is_booked ? (
+              {blocked.includes(s.date) ? (
+                <span className="pill amber">Blocked</span>
+              ) : s.is_booked ? (
                 <span className="pill">Booked</span>
               ) : (
                 <>
@@ -262,12 +272,18 @@ export function Availability({ slots, page, params, finish, today }) {
               <select
                 className="input"
                 name="meeting_format"
-                defaultValue={current?.meeting_format}
+                value={format}
+                onChange={(e) => setFormat(e.target.value)}
               >
                 <option value="in_person">In person</option>
                 <option value="online">Online</option>
               </select>
             </label>
+            <Venue
+              key={format}
+              format={format}
+              initial={current?.meeting_format === format ? current.venue : ''}
+            />
           </Submit>
         </Panel>
       </div>
