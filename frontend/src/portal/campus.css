@@ -781,9 +781,9 @@
       height: auto;
     }
     .nav .active {
-      background: #ffffff21;
-      border-radius: 8px;
-      box-shadow: inset 3px 0 var(--accent);
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      box-shadow: inset 0 0 0 1px rgba(255, 181, 83, 0.34);
     }
     .active:after {
       display: none;
@@ -859,16 +859,16 @@
     &.faculty:before {
       display: none;
     }
-    &.faculty > header {
+    &.faculty:not(.unified-topbar) > header {
       margin: 0;
       height: 68px;
     }
-    &.faculty > header > div {
+    &.faculty:not(.unified-topbar) > header > div {
       padding: 0 4%;
       gap: 8px;
     }
-    &.faculty > header span,
-    &.faculty > header strong {
+    &.faculty:not(.unified-topbar) > header span,
+    &.faculty:not(.unified-topbar) > header strong {
       display: none;
     }
     &.faculty > aside {
@@ -1444,7 +1444,6 @@
   padding: 14px 16px;
   background: #ffffff;
   border: 1px solid #dfd3ef;
-  border-left: 4px solid #672891;
   border-radius: 14px;
   box-shadow: 0 14px 36px rgba(46, 16, 73, 0.18);
   color: #1f1630;
@@ -1556,7 +1555,6 @@
   overflow-y: auto;
   background: #ffffff;
   border: 1px solid #e7ddf3;
-  border-top: 5px solid #672891;
   border-radius: 24px;
   padding: 36px 40px;
   box-shadow: 0 32px 80px rgba(31, 22, 48, 0.28);
@@ -1564,13 +1562,13 @@
   animation: inboxModalPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .campus .inbox-modal.tone-green {
-  border-top-color: #15803d;
+  border-color: #bbf7d0;
 }
 .campus .inbox-modal.tone-amber {
-  border-top-color: #d97706;
+  border-color: #fde68a;
 }
 .campus .inbox-modal.tone-rose {
-  border-top-color: #be123c;
+  border-color: #fecdd3;
 }
 
 .campus .inbox-modal-top {
@@ -1803,3 +1801,4 @@
     transition: none;
   }
 }
+

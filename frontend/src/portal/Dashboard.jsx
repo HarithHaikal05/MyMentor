@@ -1,25 +1,43 @@
+import { useId } from 'react';
 import { CalendarPlus, NotebookPen, Mail, BookOpen } from 'lucide-react';
 import { formatWeekdayDate, initials } from '../lib/format';
 import { Link, Event, Sessions, Panel } from './shared';
 
 export function Progress({ count, semester }) {
+  const gradId = useId();
   const goal = semester?.min_sessions;
   const remaining = Math.max(0, goal - count);
+  const percent = goal ? Math.min(100, (count * 100) / goal) : 0;
   return (
     <div className="flex progress">
       <div className="progress-ring">
         <svg viewBox="0 0 120 120" aria-hidden="true">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="#ede6f5" strokeWidth="10" />
+          <defs>
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="var(--ring-start, #672891)" />
+              <stop offset="100%" stopColor="var(--ring-end, #9d5ce6)" />
+            </linearGradient>
+          </defs>
           <circle
+            className="progress-track"
             cx="60"
             cy="60"
-            r="52"
+            r="50"
             fill="none"
-            stroke="#672891"
+            stroke="var(--ring-track, #ede6f5)"
+            strokeWidth="10"
+          />
+          <circle
+            className="progress-fill"
+            cx="60"
+            cy="60"
+            r="50"
+            fill="none"
+            stroke={`url(#${gradId})`}
             strokeWidth="10"
             strokeLinecap="round"
             pathLength="100"
-            strokeDasharray={(goal ? Math.min(100, (count * 100) / goal) : 0) + ' 100'}
+            strokeDasharray={percent + ' 100'}
             transform="rotate(-90 60 60)"
           />
         </svg>
@@ -53,9 +71,9 @@ export function Advisor({ user }) {
             <h3>{a.name}</h3>
           </div>
           {a.email && (
-            <a className="flex" href={'mailto:' + a.email}>
-              <Mail size={18} />
-              {a.email}
+            <a className="flex advisor-email-pill" href={'mailto:' + a.email}>
+              <Mail size={16} />
+              <span>{a.email}</span>
             </a>
           )}
           <div className="bottom">
@@ -90,7 +108,9 @@ export default function Dashboard({
     <>
       <div className="hero">
         <div>
-          <div className="cap">{lecturer ? date : semester?.semester_name || 'Student portal'}</div>
+          <div className="cap hero-pill">
+            {lecturer ? date : semester?.semester_name || 'Student portal'}
+          </div>
           <h1>
             Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'},{' '}
             {lecturer ? user.name : user.name.split(' ')[0]}
@@ -203,7 +223,8 @@ export default function Dashboard({
                   <p>All summaries are up to date.</p>
                 )}
               </Panel>
-              <Panel title="My students">
+              <Panel tone="plum stack">
+                <div className="cap">My students</div>
                 <h2>
                   {semester
                     ? met + ' of ' + people.length + ' met the target'

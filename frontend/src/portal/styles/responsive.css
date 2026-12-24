@@ -1,0 +1,421 @@
+/* --------------------------------------------------------------------------
+   8. FLUID RESPONSIVE ADAPTATION (DESKTOP -> LAPTOP -> TABLET -> MOBILE)
+   -------------------------------------------------------------------------- */
+
+/* Fluid sizing for smooth window resizing from 1440px down to 360px */
+.campus.unified-topbar {
+  overflow-x: clip;
+}
+
+.campus.unified-topbar > header > div {
+  transition: padding 180ms ease, gap 180ms ease;
+}
+
+.campus.unified-topbar .brand img {
+  height: clamp(28px, 2.8vw, 36px);
+  width: auto;
+  transition: height 180ms ease;
+}
+
+.campus.unified-topbar .hero {
+  padding: clamp(20px, 2.6vw, 34px) clamp(18px, 3vw, 36px);
+  transition: padding 180ms ease, border-radius 180ms ease;
+}
+
+.campus.unified-topbar .hero h1 {
+  font-size: clamp(25px, 2.8vw, 36px);
+}
+
+.campus.unified-topbar .panel {
+  padding: clamp(16px, 2.2vw, 24px);
+  transition: padding 180ms ease;
+}
+
+.campus.unified-topbar .bell-dropdown {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Mobile hamburger button (hidden above 700px) & frosted drawer */
+.campus.unified-topbar .mobile-menu-trigger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  flex: 0 0 42px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #463a5b;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
+}
+
+.campus.unified-topbar .mobile-menu-trigger:hover,
+.campus.unified-topbar .mobile-menu-trigger.open {
+  background: rgba(76, 29, 115, 0.10);
+  border-color: rgba(76, 29, 115, 0.22);
+  color: #3b155e;
+  text-decoration: none;
+}
+
+.campus.unified-topbar .mobile-nav-drawer {
+  position: fixed;
+  right: clamp(16px, 2.8vw, 40px);
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  z-index: 64;
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(246, 240, 255, 0.72) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 22px 52px rgba(31, 10, 50, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  transform-origin: top right;
+  animation: bellDropdownIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.campus.unified-topbar .mobile-nav-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(76, 29, 115, 0.10);
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.campus.unified-topbar .mobile-nav-drawer-head strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: #240c3a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campus.unified-topbar .mobile-nav-drawer-head .role-badge-lecturer {
+  display: inline-flex;
+}
+
+.campus.unified-topbar .mobile-nav-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+}
+
+.campus.unified-topbar .mobile-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  color: #3d3152;
+  font-size: 14.5px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.campus.unified-topbar .mobile-nav-link:hover {
+  background: rgba(76, 29, 115, 0.09);
+  color: #240c3a;
+  text-decoration: none;
+}
+
+.campus.unified-topbar.learner .mobile-nav-link.active {
+  background: rgba(76, 29, 115, 0.12);
+  color: #3b155e;
+  box-shadow: inset 0 0 0 1px rgba(76, 29, 115, 0.24);
+}
+
+.campus.unified-topbar.learner .mobile-nav-link.active svg {
+  color: #4c1d73;
+}
+
+.campus.unified-topbar.faculty .mobile-nav-link.active {
+  background: rgba(217, 119, 6, 0.13);
+  color: #3b155e;
+  box-shadow: inset 0 0 0 1.5px rgba(217, 119, 6, 0.42);
+}
+
+.campus.unified-topbar.faculty .mobile-nav-link.active svg {
+  color: #b45309;
+}
+
+/* Auto-switch Lecturer nav to frosted hamburger before 6 tabs can ever wrap or overlap (<= 1380px) */
+@media (max-width: 1380px) {
+  .campus.unified-topbar.faculty > header > div {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .campus.unified-topbar.faculty .nav {
+    display: none;
+  }
+  .campus.unified-topbar.faculty .mobile-menu-trigger {
+    display: inline-flex;
+  }
+}
+
+/* Auto-switch Student nav to frosted hamburger before 4 tabs can ever wrap or overlap (<= 1150px) */
+@media (max-width: 1150px) {
+  .campus.unified-topbar.learner > header > div {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .campus.unified-topbar.learner .nav {
+    display: none;
+  }
+  .campus.unified-topbar.learner .mobile-menu-trigger {
+    display: inline-flex;
+  }
+}
+
+/* Tablet & narrow desktop hero legibility (<= 1100px) */
+@media (max-width: 1100px) {
+  .campus.unified-topbar > header {
+    height: 70px;
+  }
+  .campus.unified-topbar > header > div {
+    padding: 0 clamp(14px, 3.2vw, 28px);
+    gap: 10px;
+  }
+  .campus.unified-topbar.faculty .hero {
+    background:
+      linear-gradient(
+        90deg,
+        #1d092f 0%,
+        #2b0f45 46%,
+        rgba(43, 15, 69, 0.78) 62%,
+        rgba(43, 15, 69, 0.30) 84%,
+        rgba(43, 15, 69, 0.12) 100%
+      ),
+      url('../../assets/library.webp') right 50% / cover no-repeat,
+      #1d092f;
+  }
+}
+
+/* Small tablet / landscape phone (<= 900px) */
+@media (max-width: 900px) {
+  .campus.unified-topbar .cal,
+  .campus.unified-topbar .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Mobile (<= 700px) — Compact 1-row topbar + frosted hamburger menu */
+@media (max-width: 700px) {
+  .campus.unified-topbar > main {
+    padding-top: 16px;
+    padding-bottom: 28px;
+  }
+  .campus.unified-topbar .nav {
+    display: none;
+  }
+  .campus.unified-topbar .mobile-menu-trigger {
+    display: inline-flex;
+  }
+  .campus.unified-topbar .brand img {
+    height: 28px;
+    width: auto;
+  }
+  .campus.unified-topbar > header .role-badge-lecturer,
+  .campus.unified-topbar .profile > div {
+    display: none;
+  }
+  .campus.unified-topbar .header-tools {
+    gap: 8px;
+  }
+  .campus.unified-topbar .header-utility-group {
+    padding-left: 8px;
+    gap: 4px;
+  }
+  /* 44px touch targets on mobile */
+  .campus.unified-topbar .inbox-link.bell-trigger,
+  .campus.unified-topbar .exit-btn {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    flex: 0 0 42px;
+  }
+  .campus.unified-topbar .nav > a {
+    min-height: 40px;
+    padding: 8px 13px;
+    font-size: 13.5px;
+  }
+  .campus.unified-topbar .btn {
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: 14.5px;
+  }
+  /* Prevent iOS Safari auto-zoom on form focus */
+  .campus.unified-topbar input,
+  .campus.unified-topbar select,
+  .campus.unified-topbar textarea {
+    font-size: 16px;
+  }
+  /* Strong vertical scrim on mobile hero for high text contrast */
+  .campus.unified-topbar.learner .hero {
+    border-radius: 18px;
+    background:
+      linear-gradient(
+        180deg,
+        rgba(38, 12, 62, 0.88) 0%,
+        rgba(56, 20, 88, 0.78) 65%,
+        rgba(38, 12, 62, 0.86) 100%
+      ),
+      url('../../assets/lake.webp') center / cover no-repeat,
+      #341354;
+  }
+  .campus.unified-topbar.faculty .hero {
+    border-radius: 18px;
+    background:
+      linear-gradient(
+        180deg,
+        rgba(29, 9, 47, 0.90) 0%,
+        rgba(43, 15, 69, 0.80) 65%,
+        rgba(29, 9, 47, 0.88) 100%
+      ),
+      url('../../assets/library.webp') center / cover no-repeat,
+      #1d092f;
+  }
+  .campus.unified-topbar .panel {
+    border-radius: 18px;
+  }
+  .campus.unified-topbar .item {
+    margin: 4px -4px;
+    padding: 12px 10px;
+  }
+  .campus.unified-topbar .day {
+    min-height: 40px;
+  }
+  .campus.unified-topbar .bar {
+    gap: 10px;
+  }
+}
+
+/* Mobile overlays, modals, toasts & narrow-screen stacking (<= 640px) */
+@media (max-width: 640px) {
+  .campus.unified-topbar .mobile-nav-drawer {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+  .campus.unified-topbar .bell-dropdown-item {
+    min-height: 48px;
+    padding: 13px 15px;
+  }
+  .campus.unified-topbar .bell-dropdown-footer {
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .campus.unified-topbar .inbox-modal {
+    padding: 20px 16px;
+    border-radius: 20px;
+    max-height: 88dvh;
+  }
+  .campus.unified-topbar .inbox-modal-hint {
+    min-width: 0;
+  }
+  .campus.unified-topbar .inbox-modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .campus.unified-topbar .inbox-modal-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  .campus.unified-topbar .inbox-modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .campus.unified-topbar .inbox-toast {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+  }
+}
+
+/* Narrow phone polish (<= 540px) */
+@media (max-width: 540px) {
+  .campus.unified-topbar .hero .btn.orange {
+    width: 100%;
+    justify-content: center;
+  }
+  .campus.unified-topbar .inbox-item-clickable {
+    flex-wrap: wrap;
+  }
+  .campus.unified-topbar .inbox-item-clickable > .btn {
+    width: 100%;
+    justify-content: center;
+    margin-top: 4px;
+  }
+  .campus.unified-topbar .sentiment-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .campus.unified-topbar .sentiment-row-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 420px) {
+  .campus.unified-topbar .sentiment-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Coarse pointer (touch devices) — ensure comfortable hit areas */
+@media (pointer: coarse) {
+  .campus.unified-topbar .nav > a,
+  .campus.unified-topbar .mm-more-options-trigger,
+  .campus.unified-topbar .mm-theme-option {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus.unified-topbar > header,
+  .campus.unified-topbar > header > div,
+  .campus.unified-topbar .brand img,
+  .campus.unified-topbar .hero,
+  .campus.unified-topbar .panel,
+  .campus.unified-topbar .nav > a,
+  .campus.unified-topbar .inbox-link,
+  .campus.unified-topbar .exit-btn,
+  .campus.unified-topbar .hero .btn.orange,
+  .campus.unified-topbar .item,
+  .campus.unified-topbar .item .action,
+  .campus .progress-fill,
+  .campus .plum .advisor-email-pill,
+  .mm-more-options-trigger,
+  .mm-more-options-chevron,
+  .mm-theme-option {
+    transition: none;
+    transform: none;
+  }
+}

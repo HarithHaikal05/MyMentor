@@ -1,10 +1,21 @@
 import { useState } from 'react';
+import {
+  ChevronDown,
+  Monitor,
+  Moon,
+  PanelTop,
+  PanelTopClose,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
 import AuthShell from '../../components/ui/AuthShell';
 import FormField from '../../components/ui/FormField';
 import PasswordField from '../../components/ui/PasswordField';
 import ErrorSummary from '../../components/ui/ErrorSummary';
 import Callout from '../../components/ui/Callout';
 import { useForm } from '../../lib/useForm';
+import { useTheme } from '../../lib/theme';
+import { useNavBehavior } from '../../lib/navBehavior';
 import {
   passwordChecks,
   validatePassword,
@@ -31,8 +42,34 @@ const CHECK_LABELS = [
   ['number', 'Includes a number'],
 ];
 
+const THEME_OPTIONS = [
+  { value: 'light', label: 'Light', description: 'Bright frosted surfaces', Icon: Sun },
+  { value: 'dark', label: 'Dark', description: 'Low-glare night palette', Icon: Moon },
+  { value: 'system', label: 'Follow system', description: 'Match your device setting', Icon: Monitor },
+];
+
+const NAV_OPTIONS = [
+  {
+    value: 'always',
+    label: 'Always show',
+    description: 'Keep the top navigation bar pinned',
+    Icon: PanelTop,
+  },
+  {
+    value: 'auto-hide',
+    label: 'Auto-hide',
+    description: 'Hide when scrolling; hover top edge to show',
+    Icon: PanelTopClose,
+  },
+];
+
 export default function Account({ user }) {
   const [changed, setChanged] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useTheme();
+  const { mode: navBehavior, setMode: setNavBehavior } = useNavBehavior();
+  const normalizedRole = (user?.role || '').toLowerCase();
+  const canToggleTheme = normalizedRole === 'student' || normalizedRole === 'lecturer';
 
   const form = useForm({
     initialValues: {
@@ -121,6 +158,121 @@ export default function Account({ user }) {
           </div>
         )}
       </dl>
+
+      {canToggleTheme && (
+        <>
+          <hr className="mm-auth-divider" />
+          <div className="mm-more-options">
+            <button
+              type="button"
+              className={'mm-more-options-trigger' + (moreOpen ? ' is-open' : '')}
+              aria-expanded={moreOpen}
+              aria-controls="account-more-options"
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <span className="mm-more-options-label">
+                <SlidersHorizontal size={17} aria-hidden="true" />
+                <span>More options</span>
+              </span>
+              <ChevronDown
+                size={18}
+                className={'mm-more-options-chevron' + (moreOpen ? ' is-open' : '')}
+                aria-hidden="true"
+              />
+            </button>
+
+            {moreOpen && (
+              <div id="account-more-options" className="mm-more-options-body">
+                <div className="mm-theme-section">
+                  <div className="mm-theme-head">
+                    <h3>Appearance</h3>
+                    <p>Choose how MyMentor looks on this device.</p>
+                  </div>
+
+                  <div
+                    className="mm-theme-grid"
+                    role="radiogroup"
+                    aria-label="Theme preference"
+                  >
+                    {THEME_OPTIONS.map((option) => {
+                      const Icon = option.Icon;
+                      const active = themeMode === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={'mm-theme-option' + (active ? ' is-active' : '')}
+                          onClick={() => setThemeMode(option.value)}
+                        >
+                          <span className="mm-theme-icon" aria-hidden="true">
+                            <Icon size={18} />
+                          </span>
+                          <span className="mm-theme-copy">
+                            <strong>{option.label}</strong>
+                            <small>{option.description}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mm-theme-hint">
+                    {themeMode === 'system'
+                      ? `Following your device setting (currently ${resolvedTheme === 'dark' ? 'Dark' : 'Light'} mode).`
+                      : `Using ${themeMode === 'dark' ? 'Dark' : 'Light'} mode on this browser.`}
+                  </p>
+                </div>
+
+                <hr className="mm-auth-divider mm-options-divider" />
+
+                <div className="mm-theme-section">
+                  <div className="mm-theme-head">
+                    <h3>Navigation bar</h3>
+                    <p>Choose whether the top navigation bar stays pinned or auto-hides.</p>
+                  </div>
+
+                  <div
+                    className="mm-theme-grid mm-theme-grid-two"
+                    role="radiogroup"
+                    aria-label="Navigation bar behavior"
+                  >
+                    {NAV_OPTIONS.map((option) => {
+                      const Icon = option.Icon;
+                      const active = navBehavior === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={'mm-theme-option' + (active ? ' is-active' : '')}
+                          onClick={() => setNavBehavior(option.value)}
+                        >
+                          <span className="mm-theme-icon" aria-hidden="true">
+                            <Icon size={18} />
+                          </span>
+                          <span className="mm-theme-copy">
+                            <strong>{option.label}</strong>
+                            <small>{option.description}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mm-theme-hint">
+                    {navBehavior === 'auto-hide'
+                      ? 'The bar hides smoothly while scrolling or idle and reappears when you hover near the top edge or scroll up.'
+                      : 'The top navigation bar will remain visible while scrolling.'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       <hr className="mm-auth-divider" />
 

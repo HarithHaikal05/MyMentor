@@ -1,0 +1,104 @@
+/* --------------------------------------------------------------------------
+   6. PRE-LOGIN CONSISTENCY (PUBLIC LANDING & SIGN-IN — ALWAYS LIGHT MODE)
+   -------------------------------------------------------------------------- */
+
+.public-site {
+  color-scheme: light;
+  background-color: #eee9f8;
+  background-image:
+    radial-gradient(ellipse 58% 46% at 6% 0%, rgba(139, 92, 246, 0.22), transparent 62%),
+    radial-gradient(ellipse 48% 42% at 94% 6%, rgba(251, 191, 36, 0.20), transparent 58%);
+  background-attachment: fixed;
+  color: #1a1026;
+}
+
+.public-site header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.56) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 6px 24px rgba(31, 10, 50, 0.06);
+}
+
+.public-site .hero {
+  border-radius: 22px;
+  background:
+    linear-gradient(
+      90deg,
+      #1d092f 0%,
+      #2b0f45 34%,
+      rgba(43, 15, 69, 0.84) 46%,
+      rgba(43, 15, 69, 0.24) 70%,
+      rgba(43, 15, 69, 0.05) 100%
+    ),
+    url('../../assets/study.webp') right 50% / 76% auto no-repeat,
+    #1d092f;
+  box-shadow: 0 20px 44px rgba(29, 9, 47, 0.22);
+}
+
+.public-site article section {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.56));
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  backdrop-filter: blur(20px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(31, 10, 50, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+.public-site a.cta,
+.public-site .btn,
+.mm-auth-page .mm-button {
+  border-radius: 999px;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.mm-auth-page {
+  color-scheme: light;
+  --mm-primary: #4c1d73;
+  --mm-heading: #1a1026;
+  --mm-muted: #4a3f5e;
+}
+
+.mm-auth-page .mm-auth-main {
+  background-color: #f3effb;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 88% 8%, rgba(139, 92, 246, 0.14), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 12% 92%, rgba(251, 191, 36, 0.14), transparent 60%);
+}
+
+.mm-auth-page .mm-button {
+  background: #4c1d73;
+  border-color: #4c1d73;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(76, 29, 115, 0.22);
+}
+
+.mm-auth-page .mm-button:not(:disabled):hover {
+  background: #371357;
+  border-color: #371357;
+  transform: translateY(-1px);
+}
+
+.mm-auth-page .mm-button:not(:disabled):active,
+.public-site a.cta:active {
+  transform: scale(0.97);
+}
+
+.mm-auth-page .mm-button-secondary {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(76, 29, 115, 0.26);
+  color: #3b155e;
+  box-shadow: none;
+}
+
+.mm-auth-page .mm-button-secondary:not(:disabled):hover {
+  background: #efe7fa;
+  color: #260d3d;
+}
+
+.mm-auth-page .mm-password-toggle {
+  border-radius: 999px;
+}

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Search,
   House,
   CalendarDays,
   BookOpen,
   UserRound,
   Bell,
-  ChevronDown,
   LogOut,
   Users,
   Clock,
@@ -14,23 +12,26 @@ import {
   X,
 } from 'lucide-react';
 import { initials } from '../lib/format';
+import { useNavBehavior } from '../lib/navBehavior';
 import logo from '../assets/mymentor-logo.png';
 import { notificationsApi } from '../modules/notifications/api';
 import { loadPortal } from './data';
 import Pages from './Pages';
-import NotificationDetailModal, { formatFriendlyRelative } from './NotificationModal';
+import NotificationDetailModal from './NotificationModal';
+import NotificationBell from './NotificationBell';
+import MobileNavMenu from './MobileNavMenu';
 import './campus.css';
+import './portal-theme.css';
 
 const home = ['dashboard', 'Home', House];
 const dates = ['appointments', 'Appointments', CalendarDays];
 const faculty = [
   home,
-  ['students', 'My students', Users],
+  ['students', 'Students', Users],
   dates,
-  ['availability', 'Consultation hours', Clock],
-  ['records', 'Session records', BookOpen],
+  ['availability', 'Hours', Clock],
+  ['records', 'Records', BookOpen],
   ['feedback', 'Feedback', ChartColumn],
-  ['notifications', 'Inbox', Bell],
 ];
 const student = [
   home,
@@ -71,11 +72,26 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const [notice, setNotice] = useState(null);
   const [toast, setToast] = useState(null);
   const [bellOpen, setBellOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState(null);
-  const bellMenuRef = useRef(null);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [compactViewport, setCompactViewport] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(hover: none), (max-width: 900px)').matches
+      : false,
+  );
+  const { mode: navBehavior } = useNavBehavior();
   const seenAlertIdsRef = useRef(null);
+  const headerHoveredRef = useRef(false);
+  const headerFocusedRef = useRef(false);
+  const bellOpenRef = useRef(false);
+  const idleTimerRef = useRef(null);
+  const lastScrollYRef = useRef(0);
   const lecturer = user.role === 'lecturer';
   const page = aliases[path] || path || 'dashboard';
+  useEffect(() => {
+    bellOpenRef.current = bellOpen;
+  }, [bellOpen]);
   function refresh() {
     setVersion((v) => v + 1);
   }
@@ -145,28 +161,72 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     const clear = () => {
       setNotice((n) => (n?.route === location.hash.slice(1) ? n : null));
       setBellOpen(false);
+      setHeaderHidden(false);
     };
     window.addEventListener('hashchange', clear);
     return () => window.removeEventListener('hashchange', clear);
   }, []);
   useEffect(() => {
-    if (!bellOpen) return undefined;
-    function onPointerDown(event) {
-      if (bellMenuRef.current && !bellMenuRef.current.contains(event.target)) {
-        setBellOpen(false);
+    const mq = window.matchMedia('(hover: none), (max-width: 900px)');
+    const onChange = (e) => setCompactViewport(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const allowAutoHide = navBehavior === 'auto-hide' && !compactViewport;
+
+  useEffect(() => {
+    function clearIdleTimer() {
+      if (idleTimerRef.current) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
       }
     }
-    function onKeyDown(event) {
-      if (event.key === 'Escape') setBellOpen(false);
+    if (!allowAutoHide) {
+      clearIdleTimer();
+      return undefined;
     }
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [bellOpen]);
 
+    function scheduleIdleHide() {
+      clearIdleTimer();
+      idleTimerRef.current = window.setTimeout(() => {
+        if (
+          window.scrollY >= 48 &&
+          !headerHoveredRef.current &&
+          !headerFocusedRef.current &&
+          !bellOpenRef.current
+        ) {
+          setHeaderHidden(true);
+        }
+      }, 2800);
+    }
+
+    function onScroll() {
+      const y = window.scrollY;
+      const delta = y - lastScrollYRef.current;
+      lastScrollYRef.current = y;
+
+      if (y < 48) {
+        clearIdleTimer();
+        setHeaderHidden(false);
+        return;
+      }
+      if (delta > 8 && !headerHoveredRef.current && !headerFocusedRef.current && !bellOpenRef.current) {
+        clearIdleTimer();
+        setHeaderHidden(true);
+      } else if (delta < -6) {
+        setHeaderHidden(false);
+        scheduleIdleHide();
+      }
+    }
+
+    lastScrollYRef.current = window.scrollY;
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      clearIdleTimer();
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [allowAutoHide]);
   async function openDropdownAlert(item) {
     setBellOpen(false);
     setSelectedAlert(item.is_read ? item : { ...item, is_read: true });
@@ -180,84 +240,47 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     }
   }
 
-  const latestAlerts = (data?.alerts || []).slice(0, 5);
-  const unread = (data?.alerts || []).some((a) => !a.is_read);
+  function handleBellOpenChange(nextOpen) {
+    if (nextOpen) setMobileMenuOpen(false);
+    setBellOpen(nextOpen);
+  }
+
+  function handleMobileMenuChange(nextOpen) {
+    if (nextOpen) setBellOpen(false);
+    setMobileMenuOpen(nextOpen);
+  }
+
+  const navItems = lecturer ? faculty : student;
   const bell = (
-    <div className="bell-menu-wrap" ref={bellMenuRef}>
-      <button
-        type="button"
-        className={'inbox-link bell-trigger' + (bellOpen ? ' open' : '')}
-        aria-expanded={bellOpen}
-        aria-haspopup="menu"
-        aria-label={unread ? 'Notifications, unread messages' : 'Notifications'}
-        onClick={() => setBellOpen((open) => !open)}
-      >
-        <span className={unread ? 'bell' : undefined}>
-          <Bell size={20} />
-        </span>
-        {!lecturer && 'Inbox'}
-        <ChevronDown
-          size={15}
-          className={'bell-arrow' + (bellOpen ? ' open' : '')}
-          aria-hidden="true"
-        />
-      </button>
-
-      {bellOpen && (
-        <div className="bell-dropdown" role="menu" aria-label="Latest notifications">
-          <div className="bell-dropdown-head">
-            <strong>Recent notifications</strong>
-            <span>Latest {latestAlerts.length}</span>
-          </div>
-          {latestAlerts.length === 0 ? (
-            <div className="bell-dropdown-empty">No notifications yet.</div>
-          ) : (
-            <div className="bell-dropdown-list">
-              {latestAlerts.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  role="menuitem"
-                  className={'bell-dropdown-item' + (item.is_read ? '' : ' is-unread')}
-                  onClick={() => openDropdownAlert(item)}
-                >
-                  <span
-                    className={'bell-item-dot' + (item.is_read ? ' read' : '')}
-                    aria-hidden="true"
-                  />
-                  <span className="bell-item-text">
-                    <span className="bell-item-subject">{item.title}</span>
-                    <small>{formatFriendlyRelative(item.created_at)}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          <a
-            href="#notifications"
-            className="bell-dropdown-footer"
-            onClick={() => setBellOpen(false)}
-          >
-            Read all notifications
-          </a>
-        </div>
-      )}
-    </div>
+    <NotificationBell
+      alerts={data?.alerts}
+      open={bellOpen}
+      onOpenChange={handleBellOpenChange}
+      onSelectAlert={openDropdownAlert}
+    />
   );
-  const account = (
-    <div className="user">
-      <a className="profile flex" href="#account" aria-label="My account">
-        <span className="avatar">{initials(user.name)}</span>
-        <div>
-          <strong>{user.name}</strong>
-          <small>{lecturer ? 'My account' : 'Student portal'}</small>
-        </div>
-      </a>
-      <a href="#sign-out" aria-label="Sign out">
-        <LogOut size={20} />
-
-      </a>
-    </div>
+  const mobileMenu = (
+    <MobileNavMenu
+      items={navItems}
+      activePage={page}
+      userName={user.name}
+      lecturer={lecturer}
+      open={mobileMenuOpen}
+      onOpenChange={handleMobileMenuChange}
+    />
+  );
+  const profileLink = (
+    <a className="profile flex" href="#account" aria-label="My account">
+      <span className="avatar">{initials(user.name)}</span>
+      <div>
+        <strong>{user.name}</strong>
+      </div>
+    </a>
+  );
+  const signOutLink = (
+    <a className="exit-btn" href="#sign-out" aria-label="Sign out" title="Sign out">
+      <LogOut size={19} />
+    </a>
   );
   const links = (
     <nav className="nav">
@@ -279,50 +302,85 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
       Retry
     </button>
   );
+  function handleHeaderEnter() {
+    headerHoveredRef.current = true;
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+    setHeaderHidden(false);
+  }
+
+  function handleHeaderLeave() {
+    headerHoveredRef.current = false;
+    if (
+      allowAutoHide &&
+      window.scrollY >= 48 &&
+      !headerFocusedRef.current &&
+      !bellOpenRef.current
+    ) {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = window.setTimeout(() => {
+        if (!headerHoveredRef.current && !headerFocusedRef.current && !bellOpenRef.current) {
+          setHeaderHidden(true);
+        }
+      }, 2200);
+    }
+  }
+
+  const isHeaderHidden = allowAutoHide && headerHidden && !bellOpen;
+
   return (
-    <div className={'campus ' + (lecturer ? 'faculty' : 'learner')}>
-      {lecturer ? (
-        <>
-          <header>
-            <div>
-              <a href="#dashboard">
-                <img width="155" src={logo} alt="MyMentor" />
-              </a>
-              <div className="school">
-                <strong>School of Computer Sciences</strong>
-                <small>{data?.semester?.semester_name || 'Universiti Sains Malaysia'}</small>
-              </div>
-              <form className="student-search" role="search" onSubmit={(event) => {
-                event.preventDefault();
-                window.location.hash = 'students';
-              }}>
-                <button aria-label="Search my students"><Search size={17} /></button>
-                <input type="search" placeholder="Search my students" aria-label="Search my students"
-                  value={query} onChange={(event) => setQuery(event.target.value)} />
-              </form>
-              {bell}
-              {account}
-            </div>
-          </header>
-          <aside>
-            <div className="cap">Lecturer portal</div>
-            {links}
-          </aside>
-        </>
-      ) : (
-        <header>
-          <div>
+    <div
+      className={
+        'campus unified-topbar ' +
+        (lecturer ? 'faculty' : 'learner') +
+        (navBehavior === 'auto-hide' ? ' has-autohide-nav' : '')
+      }
+    >
+      {isHeaderHidden && (
+        <div
+          className="nav-hover-zone"
+          aria-hidden="true"
+          onMouseEnter={handleHeaderEnter}
+        />
+      )}
+      <header
+        className={isHeaderHidden ? 'header-hidden' : ''}
+        onMouseEnter={handleHeaderEnter}
+        onMouseLeave={handleHeaderLeave}
+        onFocus={() => {
+          headerFocusedRef.current = true;
+          setHeaderHidden(false);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            headerFocusedRef.current = false;
+          }
+        }}
+      >
+        <div>
+          <div className="brand-group">
             <a className="brand" href="#dashboard">
               <img src={logo} alt="MyMentor" />
             </a>
-            {links}
-            <div className="flex">
+            {lecturer && (
+              <span className="role-badge-lecturer" aria-label="Lecturer portal">
+                Lecturer
+              </span>
+            )}
+          </div>
+          {links}
+          <div className="flex header-tools">
+            <div className="user">{profileLink}</div>
+            <div className="header-utility-group">
               {bell}
-              {account}
+              {signOutLink}
+              {mobileMenu}
             </div>
           </div>
-        </header>
-      )}
+        </div>
+      </header>
       <main>
         {error && <p role="alert">{error}</p>}
         {failure && (
@@ -343,7 +401,9 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
               <button disabled={loggingOut} className="btn" onClick={handleLogout}>
                 Yes, sign out
               </button>
-              <a href="#dashboard">Back to Home</a>
+              <a className="btn pale" href="#dashboard">
+                Cancel
+              </a>
             </div>
           </section>
         ) : data ? (

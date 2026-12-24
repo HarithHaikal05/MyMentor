@@ -1,117 +1,18 @@
 import { useEffect, useState } from 'react';
 import './styles/scheduling.css';
-import SchedulingLayout from './components/scheduling/SchedulingLayout';
 import SchedulingLogin from './pages/scheduling/SchedulingLogin';
 import Portal from './portal/Portal';
 import PublicSite from './portal/PublicSite';
 import SignUp from './pages/auth/SignUp';
 import Account from './pages/auth/Account';
+import AdminPortal from './pages/admin/AdminPortal';
 import AuthShell from './components/ui/AuthShell';
 import Callout from './components/ui/Callout';
 import { useHashRoute } from './lib/router';
 import {
-  AdminSemesterSettings,
-  AdminEscalations,
-} from './modules/notifications/Module4App';
-import {
-  AdminAnalytics,
-  AdminProgramSetup,
-} from './pages/admin/AdminPortalViews';
-import {
   getCurrentUser,
   logoutUser,
 } from './services/schedulingApi';
-
-const ADMIN_PAGES = {
-  '#admin-escalations': {
-    key: 'escalations',
-    activePage: 'Escalations',
-    title: 'Escalations',
-    description: 'Review consultation cases and check the status of escalation notices.',
-  },
-  '#admin-users': {
-    key: 'users',
-    activePage: 'Program setup',
-    title: 'Program setup',
-    description: 'Manage mentor assignments and monitor student and advisor activity.',
-  },
-  '#admin-analytics': {
-    key: 'analytics',
-    activePage: 'Analytics',
-    title: 'Program analytics',
-    description: 'Review school-wide consultation activity and recent student feedback.',
-  },
-  '#admin-settings': {
-    key: 'settings',
-    activePage: 'Settings',
-    title: 'Semester settings',
-    description: 'Set semester dates, consultation requirements and reminder deadlines.',
-  },
-};
-
-function getAdminPageKey() {
-  return ADMIN_PAGES[window.location.hash]?.key || 'settings';
-}
-
-function AdminPortal({ user }) {
-  const [page, setPage] = useState(getAdminPageKey);
-
-  const navigation = [
-    {
-      label: 'Settings',
-      href: '#admin-settings',
-    },
-    {
-      label: 'Program setup',
-      href: '#admin-users',
-    },
-    {
-      label: 'Analytics',
-      href: '#admin-analytics',
-    },
-    {
-      label: 'Escalations',
-      href: '#admin-escalations',
-    },
-  ];
-
-  useEffect(() => {
-    function handleHashChange() {
-      setPage(getAdminPageKey());
-    }
-
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const currentMeta =
-    Object.values(ADMIN_PAGES).find((item) => item.key === page) ||
-    ADMIN_PAGES['#admin-settings'];
-
-  return (
-    <SchedulingLayout
-      role="admin"
-      userName={user.name}
-      activePage={currentMeta.activePage}
-      title={currentMeta.title}
-      description={currentMeta.description}
-      navigation={navigation}
-    >
-      {page === 'users' && <AdminProgramSetup />}
-      {page === 'analytics' && <AdminAnalytics />}
-      {page === 'escalations' && (
-        <div className="m4-embedded">
-          <AdminEscalations />
-        </div>
-      )}
-      {page === 'settings' && (
-        <div className="m4-embedded">
-          <AdminSemesterSettings />
-        </div>
-      )}
-    </SchedulingLayout>
-  );
-}
 
 export default function App() {
   const [user, setUser] = useState(null);

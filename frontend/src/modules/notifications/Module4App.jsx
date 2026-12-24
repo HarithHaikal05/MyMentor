@@ -184,7 +184,8 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
                   </button>
 
                   {isOpen && (
-                    <table className="m4-table">
+                    <div className="m4-table-wrap">
+                      <table className="m4-table">
                       <thead>
                         <tr>
                           <th>Notification</th>
@@ -235,6 +236,7 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   )}
                 </section>
               );
@@ -479,7 +481,8 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
             &rarr; Settings, then click &ldquo;Run compliance check&rdquo;.
           </div>
         ) : (
-          <table className="m4-table">
+          <div className="m4-table-wrap">
+            <table className="m4-table">
             <thead>
               <tr>
                 <th>Student</th>
@@ -519,6 +522,7 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -764,7 +768,8 @@ export function AdminEscalations() {
         ) : cases.length === 0 ? (
           <div className="m4-empty">No escalation cases recorded yet.</div>
         ) : (
-          <table className="m4-table">
+          <div className="m4-table-wrap">
+            <table className="m4-table">
             <thead>
               <tr>
                 <th>Student</th>
@@ -794,6 +799,7 @@ export function AdminEscalations() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

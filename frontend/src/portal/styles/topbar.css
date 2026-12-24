@@ -1,0 +1,323 @@
+/* --------------------------------------------------------------------------
+   2. AMBIENT MESH BACKDROP & UNIFIED TOP-BAR NAVIGATION (STUDENT & LECTURER)
+   -------------------------------------------------------------------------- */
+
+.campus.unified-topbar {
+  background-color: #eee9f8;
+  background-image:
+    radial-gradient(ellipse 58% 46% at 6% 0%, rgba(139, 92, 246, 0.24), transparent 62%),
+    radial-gradient(ellipse 48% 42% at 94% 6%, rgba(251, 191, 36, 0.22), transparent 58%),
+    radial-gradient(ellipse 52% 44% at 84% 78%, rgba(192, 132, 252, 0.20), transparent 60%),
+    radial-gradient(ellipse 50% 42% at 18% 88%, rgba(96, 165, 250, 0.14), transparent 60%);
+  background-attachment: fixed;
+}
+
+.campus.unified-topbar.faculty {
+  padding-left: 0;
+}
+
+.campus.unified-topbar.faculty::before {
+  display: none;
+}
+
+.campus.unified-topbar .brand::after {
+  display: none;
+}
+
+/* Invisible top-edge hover sensor (mounted only when header is auto-hidden) */
+.nav-hover-zone {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  z-index: 50;
+}
+
+.campus.unified-topbar > header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 78px;
+  margin-left: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  color: var(--ink);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 8px 28px rgba(31, 10, 50, 0.07),
+    inset 0 -1px 0 rgba(76, 29, 115, 0.08);
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+  will-change: transform, opacity;
+}
+
+.campus.unified-topbar > header.header-hidden {
+  transform: translateY(-108%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.campus.unified-topbar > header > div {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 clamp(20px, 2.8vw, 40px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: clamp(12px, 1.8vw, 24px);
+}
+
+.campus.unified-topbar .brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  justify-self: start;
+}
+
+.campus.unified-topbar .brand {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.campus.unified-topbar .brand img {
+  height: 36px;
+  width: auto;
+  display: block;
+}
+
+.role-badge-lecturer {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(217, 119, 6, 0.34);
+  color: #8a3d06;
+  white-space: nowrap;
+}
+
+/* Main nav links — no outer wrapper frame, dead-center on wide desktop */
+.campus.unified-topbar .nav {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  gap: 6px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.campus.unified-topbar .nav > a {
+  height: auto;
+  padding: 8px 14px;
+  gap: 7px;
+  border-radius: 999px;
+  color: #463a5b;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
+}
+
+.campus.unified-topbar.faculty .nav > a:nth-child(5) {
+  margin-top: 0;
+}
+
+.campus.unified-topbar.learner .nav > a:hover {
+  color: #3b155e;
+  background: rgba(76, 29, 115, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(76, 29, 115, 0.22);
+  text-decoration: none;
+}
+
+.campus.unified-topbar.learner .nav > a.active {
+  border-radius: 999px;
+  color: #3b155e;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 4px 14px rgba(76, 29, 115, 0.12),
+    inset 0 0 0 1px rgba(76, 29, 115, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.campus.unified-topbar .nav > a.active:after {
+  display: none;
+}
+
+.campus.unified-topbar.learner .nav > a.active svg {
+  color: #4c1d73;
+}
+
+/* Harmonized Lecturer Light Mode nav: royal plum text + warm gold accent ring */
+.campus.unified-topbar.faculty .nav > a:hover {
+  border-radius: 999px;
+  color: #3b155e;
+  background: rgba(217, 119, 6, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.30);
+  text-decoration: none;
+}
+
+.campus.unified-topbar.faculty .nav > a.active {
+  border-radius: 999px;
+  color: #3b155e;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 4px 14px rgba(180, 83, 9, 0.12),
+    inset 0 0 0 1.5px rgba(217, 119, 6, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.campus.unified-topbar.faculty .nav > a.active svg {
+  color: #b45309;
+}
+
+/* Right tools: [Avatar Name] | [Bell] [Sign out] */
+.campus.unified-topbar .header-tools {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  justify-self: end;
+}
+
+.campus.unified-topbar .user,
+.campus.unified-topbar.faculty header .user {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  border-left: 0;
+}
+
+.campus.unified-topbar .user .profile,
+.campus.unified-topbar.faculty header .user .profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.campus.unified-topbar .user .profile:hover,
+.campus.unified-topbar.faculty header .user .profile:hover,
+.campus.unified-topbar .user .profile:focus-visible {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.campus.unified-topbar .profile strong {
+  max-width: 170px;
+  color: var(--ink);
+  font-size: 14.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 160ms ease;
+}
+
+.campus.unified-topbar.learner .user .profile:hover strong {
+  color: #4c1d73;
+}
+
+.campus.unified-topbar.faculty .user .profile:hover strong {
+  color: #92400e;
+}
+
+.campus.unified-topbar.faculty .avatar {
+  box-shadow: inset 0 0 0 2px rgba(217, 119, 6, 0.36);
+}
+
+.campus.unified-topbar .header-utility-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(76, 29, 115, 0.16);
+}
+
+.campus.unified-topbar .inbox-link.bell-trigger,
+.campus.unified-topbar .exit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  flex: 0 0 38px;
+  margin-left: 0;
+  padding: 0;
+  gap: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #463a5b;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
+}
+
+.campus.unified-topbar .bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.campus.unified-topbar .inbox-link.bell-trigger:hover,
+.campus.unified-topbar .inbox-link.bell-trigger.open {
+  background: rgba(76, 29, 115, 0.10);
+  border-color: rgba(76, 29, 115, 0.20);
+  color: #3b155e;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.campus.unified-topbar .bell:after {
+  background: #7c3aed;
+  border-color: #ffffff;
+}
+
+.campus.unified-topbar .exit-btn:hover {
+  background: rgba(164, 45, 67, 0.10);
+  border-color: rgba(164, 45, 67, 0.20);
+  color: #a42d43;
+  text-decoration: none;
+}
+
+.campus.unified-topbar.faculty .directory-search {
+  display: block;
+}

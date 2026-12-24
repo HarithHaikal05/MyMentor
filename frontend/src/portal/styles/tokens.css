@@ -1,0 +1,152 @@
+/* --------------------------------------------------------------------------
+   1. SHARED TOKENS & HIGH-CONTRAST PILL BUTTONS (LIGHT MODE DEFAULT)
+   -------------------------------------------------------------------------- */
+
+.campus {
+  --p: #4c1d73;
+  --ink: #1a1026;
+  --mid: #4a3f5e;
+  --line: rgba(76, 29, 115, 0.13);
+  --lilac: #efe7fa;
+  --dark: #1f0a32;
+  --mm-primary: #4c1d73;
+  --mm-heading: #1a1026;
+  --mm-muted: #4a3f5e;
+  --mm-border: rgba(76, 29, 115, 0.18);
+  --mm-accent: #efe7fa;
+  --mm-background: #eee9f8;
+  --ring-track: rgba(76, 29, 115, 0.14);
+  --ring-start: #3b155e;
+  --ring-end: #7c3aed;
+  --glass-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.84);
+  --glass-shadow:
+    0 16px 40px rgba(31, 10, 50, 0.09),
+    0 2px 6px rgba(31, 10, 50, 0.04);
+  --glass-inset:
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(76, 29, 115, 0.05);
+}
+
+/* Unified pill-curved buttons & tactile press animations */
+.campus .btn,
+.campus .mm-button,
+.campus .mm-button-secondary,
+.campus .mm-button-danger,
+.campus .mm-password-toggle,
+.campus .m4-btn,
+.campus .m4-btn-secondary,
+.campus .m4-btn-danger,
+.campus .mm-more-options-trigger {
+  border-radius: 999px;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    color 160ms ease,
+    filter 180ms ease;
+}
+
+.campus .btn:not(:disabled):hover,
+.campus .mm-button:not(:disabled):hover,
+.campus .m4-btn:not(:disabled):hover,
+.campus .m4-btn-secondary:not(:disabled):hover,
+.campus .m4-btn-danger:not(:disabled):hover {
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.campus .btn:not(:disabled):active,
+.campus .mm-button:not(:disabled):active,
+.campus .mm-button-secondary:not(:disabled):active,
+.campus .mm-button-danger:not(:disabled):active,
+.campus .mm-password-toggle:not(:disabled):active,
+.campus .mm-more-options-trigger:not(:disabled):active,
+.campus .mm-theme-option:not(:disabled):active,
+.campus .m4-btn:not(:disabled):active,
+.campus .m4-btn-secondary:not(:disabled):active,
+.campus .m4-btn-danger:not(:disabled):active,
+.campus .inbox-link:not(:disabled):active,
+.campus .nav > a:active,
+.campus .advisor-email-pill:active,
+.campus .day:active,
+.campus .exit-btn:active {
+  transform: scale(0.97);
+}
+
+.campus .btn,
+.campus .mm-button,
+.campus .m4-btn {
+  background: #4c1d73;
+  border: 1px solid #4c1d73;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(76, 29, 115, 0.22);
+}
+
+.campus .btn:not(:disabled):hover,
+.campus .mm-button:not(:disabled):hover,
+.campus .m4-btn:not(:disabled):hover {
+  background: #371357;
+  border-color: #371357;
+  color: #ffffff;
+  box-shadow: 0 10px 22px rgba(55, 19, 87, 0.28);
+  filter: none;
+}
+
+.campus .btn.pale,
+.campus .mm-button-secondary,
+.campus a.mm-button-secondary,
+.campus .m4-btn-secondary {
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(76, 29, 115, 0.26);
+  color: #3b155e;
+  box-shadow: 0 4px 12px rgba(31, 10, 50, 0.06);
+}
+
+.campus .btn.pale:not(:disabled):hover,
+.campus .mm-button-secondary:not(:disabled):hover,
+.campus a.mm-button-secondary:not(:disabled):hover,
+.campus .m4-btn-secondary:not(:disabled):hover {
+  background: #efe7fa;
+  border-color: rgba(76, 29, 115, 0.42);
+  color: #260d3d;
+}
+
+.campus .btn.danger,
+.campus .mm-button-danger,
+.campus .m4-btn-danger {
+  background: #b42318;
+  border-color: #b42318;
+  color: #ffffff;
+}
+
+.campus .btn.danger:not(:disabled):hover,
+.campus .mm-button-danger:not(:disabled):hover,
+.campus .m4-btn-danger:not(:disabled):hover {
+  background: #912018;
+  border-color: #912018;
+  color: #ffffff;
+}
+
+.campus .mm-text-button {
+  color: var(--p);
+  font-weight: 700;
+}
+
+.campus .mm-password-toggle {
+  padding: 6px 12px;
+  border: 1px solid rgba(76, 29, 115, 0.24);
+  background: #efe7fa;
+  color: #3b155e;
+}
+
+.campus .mm-password-toggle:hover {
+  background: #e3d3f7;
+  color: #240c3a;
+}

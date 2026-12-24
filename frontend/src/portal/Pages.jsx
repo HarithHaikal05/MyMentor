@@ -567,10 +567,11 @@ export default function Pages(props) {
     if (page === 'feedback')
       return (
         <>
-          <Heading title="Feedback" />
-          <div className="mm-scheduling">
-            <SentimentOverview />
-          </div>
+          <Heading
+            title="Feedback"
+            subtitle="Review student consultation sentiment and open any student for the full NLP report."
+          />
+          <SentimentOverview />
         </>
       );
   } else {

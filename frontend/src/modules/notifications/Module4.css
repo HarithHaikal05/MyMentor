@@ -576,3 +576,24 @@
   padding: 2px 9px;
   border-radius: 999px;
 }
+
+.m4-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .m4-card-header {
+    padding: 16px;
+    flex-wrap: wrap;
+  }
+  .m4-table th,
+  .m4-table td {
+    padding: 12px 14px;
+    white-space: nowrap;
+  }
+  .m4-group-toggle {
+    padding: 12px 14px;
+  }
+}
