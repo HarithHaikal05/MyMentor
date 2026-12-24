@@ -1,4 +1,5 @@
 import { apiRequest } from '../lib/api';
+import { clearTabToken, getTabToken, setTabToken } from './tabAuth';
 
 const API_BASE = '/api/scheduling';
 const AUTH_BASE = '/api/accounts';
@@ -44,24 +45,45 @@ async function safeJsonCall(endpoint, options = {}) {
 
 
 export async function loginUser(username, password) {
-  return safeJsonCall('/auth/login/', {
+  const data = await safeJsonCall('/auth/login/', {
     method: 'POST',
     body: { username, password },
   });
+
+  if (data && data.auth_token) {
+    setTabToken(data.auth_token);
+  }
+
+  return data;
 }
 
 
 export async function getCurrentUser() {
-  return request('/auth/me/', {}, AUTH_BASE);
+  if (!getTabToken()) {
+    return null;
+  }
+
+  try {
+    return await request('/auth/me/', {}, AUTH_BASE);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) {
+      clearTabToken();
+    }
+    throw err;
+  }
 }
 
 
 export async function logoutUser() {
   await initializeCsrf();
 
-  return request('/auth/logout/', {
-    method: 'POST',
-  }, AUTH_BASE);
+  try {
+    return await request('/auth/logout/', {
+      method: 'POST',
+    }, AUTH_BASE);
+  } finally {
+    clearTabToken();
+  }
 }
 
 

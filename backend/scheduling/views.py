@@ -13,6 +13,8 @@ from .serializers import (
     AvailabilitySlotSerializer,
     AppointmentSerializer,
     CancelAppointmentSerializer,
+    RejectAppointmentSerializer,
+    MarkAttendanceSerializer,
 )
 
 from .permissions import (
@@ -27,6 +29,9 @@ from .services import (
     remove_availability,
     book_appointment,
     cancel_appointment,
+    accept_appointment,
+    reject_appointment,
+    mark_appointment_attendance,
     update_expired_appointments,
     slot_datetime,
 )
@@ -104,6 +109,10 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
             ).exclude(
                 id__in=booked_slot_ids
             )
+
+        # Admin can view all active availability slots (read-only).
+        if role == 'admin':
+            return queryset.filter(is_active=True)
 
         return queryset.none()
 
@@ -191,6 +200,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 IsStudent()
             ]
 
+        if self.action in ('accept', 'reject', 'attendance'):
+            return [
+                IsAuthenticated(),
+                IsLecturer()
+            ]
+
         return [IsAuthenticated()]
 
     def get_queryset(self):
@@ -214,6 +229,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             return queryset.filter(
                 slot__lecturer=user
             )
+
+        # Admin can view all appointments (read-only).
+        if role == 'admin':
+            return queryset
 
         return queryset.none()
 
@@ -291,5 +310,52 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             self.get_serializer(
                 cancelled_appointment
             ).data,
+            status=status.HTTP_200_OK
+        )
+
+    # Accept appointment booking (lecturer).
+    @action(detail=True, methods=['post'])
+    def accept(self, request, pk=None):
+        appointment = self.get_object()
+        accepted_appointment = accept_appointment(
+            appointment=appointment,
+            lecturer=request.user,
+        )
+        return Response(
+            self.get_serializer(accepted_appointment).data,
+            status=status.HTTP_200_OK
+        )
+
+    # Reject appointment booking (lecturer).
+    @action(detail=True, methods=['post'])
+    def reject(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = RejectAppointmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        rejected_appointment = reject_appointment(
+            appointment=appointment,
+            lecturer=request.user,
+            reason=serializer.validated_data['reason'],
+        )
+        return Response(
+            self.get_serializer(rejected_appointment).data,
+            status=status.HTTP_200_OK
+        )
+
+    # Mark appointment attendance (lecturer).
+    @action(detail=True, methods=['post'])
+    def attendance(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = MarkAttendanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        updated_appointment = mark_appointment_attendance(
+            appointment=appointment,
+            lecturer=request.user,
+            attendance_status=serializer.validated_data['attendance_status'],
+        )
+        return Response(
+            self.get_serializer(updated_appointment).data,
             status=status.HTTP_200_OK
         )

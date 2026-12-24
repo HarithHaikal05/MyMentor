@@ -1,4 +1,3 @@
-
 import json
 
 from django.conf import settings
@@ -7,6 +6,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts.auth_token import create_tab_token, extract_bearer_token
 from mymentor.throttling import (
     clear_attempts,
     client_ip,
@@ -154,7 +154,9 @@ def login_with_roles(request, allowed_roles, portal_label='portal'):
     clear_attempts('login', throttle_key)
     login(request, user)
 
-    return JsonResponse(serialize_user(user))
+    payload = serialize_user(user)
+    payload['auth_token'] = create_tab_token(user)
+    return JsonResponse(payload)
 
 
 @require_POST
@@ -198,8 +200,9 @@ def current_user(request):
 @require_POST
 @csrf_protect
 def logout_user(request):
-
-    logout(request)
+    # Preserve the shared cookie when logging out a single token-authenticated tab
+    if not extract_bearer_token(request):
+        logout(request)
 
     return JsonResponse({
         'detail': 'Logged out successfully.'

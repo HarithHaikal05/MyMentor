@@ -19,7 +19,8 @@ from mymentor.throttling import (
     register_attempt,
     start_cooldown,
 )
-from scheduling.models import Appointment
+from notifications.models import Escalation, Notification, SemesterRequirement
+from scheduling.models import Appointment, AvailabilitySlot
 from scheduling.services import update_expired_appointments
 from sentiment.models import SentimentAnalysisResult
 from scheduling.session_views import (
@@ -27,6 +28,7 @@ from scheduling.session_views import (
     current_user_with_roles,
     login_with_roles,
     logout_user,
+    serialize_user,
 )
 from .emails import (
     send_password_reset_email,
@@ -67,12 +69,58 @@ def _validation_error(serializer):
     }, status=400)
 
 
-def _require_admin(request):
+def _require_role(request, required_role, error_message):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication required.'}, status=401)
-    if getattr(request.user, 'role', None) != User.Role.ADMIN:
-        return JsonResponse({'detail': 'Administrator access required.'}, status=403)
+    if getattr(request.user, 'role', None) != required_role:
+        return JsonResponse({'detail': error_message}, status=403)
     return None
+
+
+def _require_admin(request):
+    return _require_role(request, User.Role.ADMIN, 'Administrator access required.')
+
+
+def _serialize_semester(semester):
+    if not semester:
+        return None
+    return {
+        'id': semester.id,
+        'semester_name': semester.semester_name,
+        'start_date': semester.start_date.isoformat(),
+        'end_date': semester.end_date.isoformat(),
+        'reminder_deadline': (
+            semester.reminder_deadline.isoformat()
+            if semester.reminder_deadline
+            else None
+        ),
+        'min_sessions': semester.min_sessions,
+    }
+
+
+def _serialize_dashboard_appointment(apt):
+    return {
+        'id': apt.id,
+        'student_id': apt.student_id,
+        'student_name': apt.student.get_full_name() or apt.student.username,
+        'lecturer_id': apt.slot.lecturer_id,
+        'lecturer_name': apt.slot.lecturer.get_full_name() or apt.slot.lecturer.username,
+        'date': apt.slot.date.isoformat(),
+        'start_time': apt.slot.start_time.strftime('%H:%M:%S'),
+        'end_time': apt.slot.end_time.strftime('%H:%M:%S'),
+        'meeting_format': apt.slot.meeting_format,
+        'purpose': apt.purpose,
+        'status': apt.status,
+        'booking_status': apt.booking_status,
+        'attendance_status': apt.attendance_status,
+    }
+
+
+def _unread_notifications_count_for(user):
+    scope = Q(recipient=user)
+    if user.email:
+        scope |= Q(recipient_email__iexact=user.email)
+    return Notification.objects.filter(scope, is_read=False).count()
 
 
 @require_POST
@@ -88,7 +136,7 @@ def current_user(request):
 
 
 # ==========================================
-# SELF-SERVICE SIGN UP + EMAIL VERIFICATION
+# SELF-SERVICE SIGN UP (ADMIN APPROVAL FLOW)
 # ==========================================
 
 
@@ -425,6 +473,213 @@ def change_password(request):
 
 
 # ==========================================
+# STUDENT & LECTURER PARALLEL DASHBOARDS
+# ==========================================
+
+
+@require_GET
+def student_dashboard(request):
+    auth_error = _require_role(request, User.Role.STUDENT, 'Student access required.')
+    if auth_error:
+        return auth_error
+
+    update_expired_appointments()
+    user = request.user
+    now = timezone.localtime()
+    active_semester = SemesterRequirement.objects.filter(is_active=True).first()
+    required_sessions = active_semester.min_sessions if active_semester else 2
+
+    student_appointments = Appointment.objects.select_related(
+        'student', 'slot', 'slot__lecturer'
+    ).filter(student=user)
+
+    status_counts = student_appointments.aggregate(
+        total=Count('id'),
+        scheduled=Count('id', filter=Q(status=Appointment.Status.SCHEDULED)),
+        incomplete=Count('id', filter=Q(status=Appointment.Status.INCOMPLETE)),
+        completed=Count('id', filter=Q(status=Appointment.Status.COMPLETED)),
+        cancelled=Count('id', filter=Q(status=Appointment.Status.CANCELLED)),
+    )
+
+    completed_qs = student_appointments.filter(status=Appointment.Status.COMPLETED)
+    if active_semester:
+        completed_qs = completed_qs.filter(
+            slot__date__gte=active_semester.start_date,
+            slot__date__lte=active_semester.end_date,
+        )
+    completed_sessions = completed_qs.count()
+
+    next_apt = (
+        student_appointments.filter(status=Appointment.Status.SCHEDULED)
+        .filter(
+            Q(slot__date__gt=now.date())
+            | Q(slot__date=now.date(), slot__start_time__gt=now.time())
+        )
+        .order_by('slot__date', 'slot__start_time')
+        .first()
+    )
+
+    not_attended_ids = student_appointments.filter(
+        attendance_status=Appointment.AttendanceStatus.NOT_ATTENDED
+    ).values_list('id', flat=True)
+    candidate_records = (
+        PostConsultationRecord.objects.filter(student=user)
+        .exclude(status='COMPLETED')
+        .exclude(appointment_id__in=not_attended_ids)
+        .prefetch_related('follow_up_questions')
+    )
+    pending_reflections_count = sum(
+        1
+        for rec in candidate_records
+        if not rec.student_submitted_at
+        or any(not (q.student_answer or '').strip() for q in rec.follow_up_questions.all())
+    )
+
+    esc_scope = Q(student=user)
+    if user.email:
+        esc_scope |= Q(student_email__iexact=user.email)
+
+    return JsonResponse({
+        'student': serialize_user(user),
+        'active_semester': _serialize_semester(active_semester),
+        'progress': {
+            'completed_sessions': completed_sessions,
+            'required_sessions': required_sessions,
+            'is_compliant': completed_sessions >= required_sessions,
+            'remaining_sessions': max(0, required_sessions - completed_sessions),
+        },
+        'appointments': {
+            **status_counts,
+            'next_appointment': (
+                _serialize_dashboard_appointment(next_apt) if next_apt else None
+            ),
+        },
+        'pending_reflections_count': pending_reflections_count,
+        'unread_notifications_count': _unread_notifications_count_for(user),
+        'escalations_count': Escalation.objects.filter(esc_scope).count(),
+    })
+
+
+@require_GET
+def lecturer_dashboard(request):
+    auth_error = _require_role(request, User.Role.LECTURER, 'Lecturer access required.')
+    if auth_error:
+        return auth_error
+
+    update_expired_appointments()
+    user = request.user
+    now = timezone.localtime()
+    active_semester = SemesterRequirement.objects.filter(is_active=True).first()
+    required_sessions = active_semester.min_sessions if active_semester else 2
+
+    mentees_qs = User.objects.filter(
+        role=User.Role.STUDENT,
+        assigned_advisor=user,
+    ).order_by('first_name', 'username')
+
+    mentees_data = []
+    compliant_count = 0
+    for mentee in mentees_qs:
+        completed_qs = Appointment.objects.filter(
+            student=mentee,
+            slot__lecturer=user,
+            status=Appointment.Status.COMPLETED,
+        )
+        if active_semester:
+            completed_qs = completed_qs.filter(
+                slot__date__gte=active_semester.start_date,
+                slot__date__lte=active_semester.end_date,
+            )
+        completed_sessions = completed_qs.count()
+        is_compliant = completed_sessions >= required_sessions
+        if is_compliant:
+            compliant_count += 1
+        mentees_data.append({
+            'id': mentee.id,
+            'name': mentee.get_full_name() or mentee.username,
+            'email': mentee.email,
+            'completed_sessions': completed_sessions,
+            'is_compliant': is_compliant,
+        })
+
+    lecturer_appointments = Appointment.objects.select_related(
+        'student', 'slot', 'slot__lecturer'
+    ).filter(slot__lecturer=user)
+
+    status_counts = lecturer_appointments.aggregate(
+        total=Count('id'),
+        scheduled=Count('id', filter=Q(status=Appointment.Status.SCHEDULED)),
+        incomplete=Count('id', filter=Q(status=Appointment.Status.INCOMPLETE)),
+        completed=Count('id', filter=Q(status=Appointment.Status.COMPLETED)),
+        cancelled=Count('id', filter=Q(status=Appointment.Status.CANCELLED)),
+        pending_approval=Count(
+            'id',
+            filter=Q(
+                status=Appointment.Status.SCHEDULED,
+                booking_status=Appointment.BookingStatus.PENDING,
+            ),
+        ),
+    )
+
+    upcoming_appointments = (
+        lecturer_appointments.filter(status=Appointment.Status.SCHEDULED)
+        .filter(
+            Q(slot__date__gt=now.date())
+            | Q(slot__date=now.date(), slot__start_time__gt=now.time())
+        )
+        .order_by('slot__date', 'slot__start_time')[:5]
+    )
+
+    booked_slot_ids = Appointment.objects.exclude(
+        status=Appointment.Status.CANCELLED
+    ).values_list('slot_id', flat=True)
+    available_slots_count = (
+        AvailabilitySlot.objects.filter(lecturer=user, is_active=True)
+        .filter(
+            Q(date__gt=now.date())
+            | Q(date=now.date(), start_time__gt=now.time())
+        )
+        .exclude(id__in=booked_slot_ids)
+        .count()
+    )
+
+    pending_summaries_count = PostConsultationRecord.objects.filter(
+        lecturer=user,
+        lecturer_submitted_at__isnull=True,
+    ).count()
+
+    esc_scope = Q(advisor=user)
+    if user.email:
+        esc_scope |= Q(advisor_email__iexact=user.email)
+    pending_escalations_count = Escalation.objects.filter(
+        esc_scope, status='PENDING_ADVISOR'
+    ).count()
+
+    total_mentees = len(mentees_data)
+    return JsonResponse({
+        'lecturer': serialize_user(user),
+        'active_semester': _serialize_semester(active_semester),
+        'mentees_summary': {
+            'total_mentees': total_mentees,
+            'compliant_mentees': compliant_count,
+            'at_risk_mentees': total_mentees - compliant_count,
+        },
+        'mentees': mentees_data,
+        'appointments': {
+            **status_counts,
+            'upcoming_appointments': [
+                _serialize_dashboard_appointment(apt)
+                for apt in upcoming_appointments
+            ],
+        },
+        'available_slots_count': available_slots_count,
+        'pending_summaries_count': pending_summaries_count,
+        'pending_escalations_count': pending_escalations_count,
+        'unread_notifications_count': _unread_notifications_count_for(user),
+    })
+
+
+# ==========================================
 # ADMIN OVERVIEW
 # ==========================================
 
@@ -541,6 +796,11 @@ def admin_overview(request):
             'is_at_risk': sentiment.is_at_risk if sentiment else False,
         })
 
+    pending_escalations = Escalation.objects.filter(
+        status__in=('PENDING_ADVISOR', 'PENDING_ADMIN')
+    ).count()
+    unread_notifications = Notification.objects.filter(is_read=False).count()
+
     return JsonResponse({
         'students': student_list,
         'lecturers': lecturer_list,
@@ -554,6 +814,8 @@ def admin_overview(request):
             ),
             'appointments': status_counts,
             'sentiment': sentiment_counts,
+            'pending_escalations': pending_escalations,
+            'unread_notifications': unread_notifications,
         },
         'recent_feedback': feedback_list,
     })

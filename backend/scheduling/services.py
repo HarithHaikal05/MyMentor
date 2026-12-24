@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.contrib.auth import get_user_model
 from django.db import transaction, IntegrityError
@@ -25,46 +25,15 @@ def slot_datetime(date, time):
     return value
 
 
-MIN_SLOT_MINUTES = 15
-MAX_SLOT_MINUTES = 240
-MAX_ADVANCE_DAYS = 90
-MIN_PURPOSE_LENGTH = 10
-MAX_PURPOSE_LENGTH = 250
-MIN_CANCEL_REASON_LENGTH = 3
-MAX_CANCEL_REASON_LENGTH = 500
-
-
 def validate_slot_time(date, start_time, end_time):
     if end_time <= start_time:
         raise ValidationError(
-            "The end time must be later than the start time."
+            "End time must be after start time."
         )
 
     if slot_datetime(date, start_time) <= timezone.now():
         raise ValidationError(
             "Availability must be scheduled in the future."
-        )
-
-    if date > timezone.localdate() + timedelta(days=MAX_ADVANCE_DAYS):
-        raise ValidationError(
-            f"Availability can only be set up to {MAX_ADVANCE_DAYS} days ahead."
-        )
-
-    duration_minutes = (
-        datetime.combine(date, end_time)
-        - datetime.combine(date, start_time)
-    ).total_seconds() / 60
-
-    if duration_minutes < MIN_SLOT_MINUTES:
-        raise ValidationError(
-            f"Each consultation slot must be at least "
-            f"{MIN_SLOT_MINUTES} minutes long."
-        )
-
-    if duration_minutes > MAX_SLOT_MINUTES:
-        raise ValidationError(
-            f"Each consultation slot can be at most "
-            f"{MAX_SLOT_MINUTES // 60} hours long."
         )
 
 
@@ -134,7 +103,7 @@ def create_availability(
             "Invalid meeting format."
         )
 
-    return AvailabilitySlot.objects.create(
+    slot = AvailabilitySlot.objects.create(
         lecturer=lecturer,
         date=date,
         start_time=start_time,
@@ -142,6 +111,11 @@ def create_availability(
         meeting_format=meeting_format,
         is_active=True
     )
+
+    from notifications.services import notify_students_slot_available
+    notify_students_slot_available(slot)
+
+    return slot
 
 
 # ==========================================
@@ -260,18 +234,6 @@ def book_appointment(student, slot_id, purpose):
             "Please provide a consultation purpose."
         )
 
-    if len(purpose) < MIN_PURPOSE_LENGTH:
-        raise ValidationError(
-            "Please describe your consultation topic in at least "
-            f"{MIN_PURPOSE_LENGTH} characters."
-        )
-
-    if len(purpose) > MAX_PURPOSE_LENGTH:
-        raise ValidationError(
-            f"Please keep the consultation topic to "
-            f"{MAX_PURPOSE_LENGTH} characters or fewer."
-        )
-
     try:
         slot = AvailabilitySlot.objects.select_for_update().get(
             id=slot_id
@@ -299,7 +261,7 @@ def book_appointment(student, slot_id, purpose):
 
     try:
         with transaction.atomic():
-            return Appointment.objects.create(
+            appointment = Appointment.objects.create(
                 student=student,
                 slot=slot,
                 purpose=purpose,
@@ -310,6 +272,11 @@ def book_appointment(student, slot_id, purpose):
         raise ValidationError(
             "The appointment could not be booked."
         )
+
+    from notifications.services import notify_advisor_appointment_booked
+    notify_advisor_appointment_booked(appointment)
+
+    return appointment
 
 
 # ==========================================
@@ -351,23 +318,152 @@ def cancel_appointment(appointment, user, reason):
             "A cancellation reason is required."
         )
 
-    if len(reason) < MIN_CANCEL_REASON_LENGTH:
-        raise ValidationError(
-            "Please give a short reason for cancelling."
-        )
-
-    if len(reason) > MAX_CANCEL_REASON_LENGTH:
-        raise ValidationError(
-            f"Please keep the cancellation reason to "
-            f"{MAX_CANCEL_REASON_LENGTH} characters or fewer."
-        )
-
     appointment.status = Appointment.Status.CANCELLED
     appointment.cancellation_reason = reason
     appointment.cancelled_by = user
     appointment.cancelled_at = timezone.now()
 
     appointment.save()
+
+    from notifications.services import notify_appointment_cancelled
+    notify_appointment_cancelled(appointment, user)
+
+    return appointment
+
+
+# ==========================================
+# ACCEPT / REJECT / ATTENDANCE
+# ==========================================
+
+@transaction.atomic
+def accept_appointment(appointment, lecturer):
+    slot = AvailabilitySlot.objects.select_for_update().get(
+        pk=appointment.slot_id
+    )
+    appointment = Appointment.objects.select_for_update().get(
+        pk=appointment.pk
+    )
+
+    if slot.lecturer_id != lecturer.id:
+        raise PermissionDenied(
+            "You cannot accept another lecturer's appointment."
+        )
+
+    if appointment.status != Appointment.Status.SCHEDULED:
+        raise ValidationError(
+            "Only scheduled appointments can be accepted."
+        )
+
+    appointment.booking_status = Appointment.BookingStatus.ACCEPTED
+    appointment.save(update_fields=['booking_status', 'updated_at'])
+
+    from notifications.services import notify_student_booking_decision
+    notify_student_booking_decision(appointment, accepted=True)
+
+    return appointment
+
+
+@transaction.atomic
+def reject_appointment(appointment, lecturer, reason):
+    slot = AvailabilitySlot.objects.select_for_update().get(
+        pk=appointment.slot_id
+    )
+    appointment = Appointment.objects.select_for_update().get(
+        pk=appointment.pk
+    )
+
+    if slot.lecturer_id != lecturer.id:
+        raise PermissionDenied(
+            "You cannot reject another lecturer's appointment."
+        )
+
+    if appointment.status != Appointment.Status.SCHEDULED:
+        raise ValidationError(
+            "Only scheduled appointments can be rejected."
+        )
+
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValidationError(
+            "A rejection reason is required."
+        )
+
+    appointment.booking_status = Appointment.BookingStatus.REJECTED
+    appointment.status = Appointment.Status.CANCELLED
+    appointment.cancellation_reason = reason
+    appointment.cancelled_by = lecturer
+    appointment.cancelled_at = timezone.now()
+    appointment.save(
+        update_fields=[
+            'booking_status',
+            'status',
+            'cancellation_reason',
+            'cancelled_by',
+            'cancelled_at',
+            'updated_at',
+        ]
+    )
+
+    from notifications.services import notify_student_booking_decision
+    notify_student_booking_decision(appointment, accepted=False, reason=reason)
+
+    return appointment
+
+
+@transaction.atomic
+def mark_appointment_attendance(appointment, lecturer, attendance_status):
+    slot = AvailabilitySlot.objects.select_for_update().get(
+        pk=appointment.slot_id
+    )
+    appointment = Appointment.objects.select_for_update().get(
+        pk=appointment.pk
+    )
+
+    if slot.lecturer_id != lecturer.id:
+        raise PermissionDenied(
+            "You cannot mark attendance for another lecturer's appointment."
+        )
+
+    if appointment.status == Appointment.Status.CANCELLED:
+        raise ValidationError(
+            "Attendance cannot be marked for a cancelled appointment."
+        )
+
+    if attendance_status not in (
+        Appointment.AttendanceStatus.ATTENDED,
+        Appointment.AttendanceStatus.NOT_ATTENDED,
+    ):
+        raise ValidationError(
+            "Invalid attendance status. Use 'attended' or 'not_attended'."
+        )
+
+    appointment.attendance_status = attendance_status
+    appointment.attendance_marked_at = timezone.now()
+
+    update_fields = ['attendance_status', 'attendance_marked_at', 'updated_at']
+
+    if attendance_status == Appointment.AttendanceStatus.ATTENDED:
+        if appointment.booking_status == Appointment.BookingStatus.PENDING:
+            appointment.booking_status = Appointment.BookingStatus.ACCEPTED
+            update_fields.append('booking_status')
+        if appointment.status == Appointment.Status.SCHEDULED:
+            appointment.status = Appointment.Status.INCOMPLETE
+            update_fields.append('status')
+        appointment.save(update_fields=update_fields)
+
+        from consultation.services import ensure_consultation_record
+        from notifications.services import notify_student_attendance_marked
+
+        ensure_consultation_record(appointment)
+        notify_student_attendance_marked(appointment)
+    else:
+        if appointment.status == Appointment.Status.SCHEDULED:
+            appointment.status = Appointment.Status.INCOMPLETE
+            update_fields.append('status')
+        appointment.save(update_fields=update_fields)
+
+        from notifications.services import notify_student_attendance_marked
+        notify_student_attendance_marked(appointment)
 
     return appointment
 
@@ -403,8 +499,10 @@ def update_expired_appointments():
             )
 
             from consultation.services import ensure_consultation_record
+            from notifications.services import notify_student_reflection_due
 
             ensure_consultation_record(appointment)
+            notify_student_reflection_due(appointment)
 
             updated_count += 1
 

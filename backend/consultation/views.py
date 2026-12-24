@@ -35,29 +35,65 @@ def _ensure_ended_status(appointment):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def pending_lecturer_consultations(request):
-    """FR-21: View appointments requiring lecturer post-consultation submission."""
-    if getattr(request.user, 'role', None) != 'lecturer':
-        raise PermissionDenied('Only lecturers can view pending lecturer consultations.')
+    """FR-21: View appointments requiring post-consultation submission (parallel for lecturer & student)."""
+    role = getattr(request.user, 'role', None)
+    if role not in ('lecturer', 'student'):
+        raise PermissionDenied('Only lecturers or students can view pending consultations.')
 
     update_expired_appointments()
 
-    incomplete_appointments = Appointment.objects.select_related(
-        'slot__lecturer', 'student'
-    ).filter(
-        slot__lecturer=request.user,
-        status=Appointment.Status.INCOMPLETE,
+    if role == 'lecturer':
+        incomplete_appointments = (
+            Appointment.objects.select_related('slot__lecturer', 'student')
+            .filter(
+                slot__lecturer=request.user,
+                status=Appointment.Status.INCOMPLETE,
+            )
+            .exclude(attendance_status=Appointment.AttendanceStatus.NOT_ATTENDED)
+        )
+        ensure_consultation_records(incomplete_appointments)
+
+        records = (
+            PostConsultationRecord.objects.filter(
+                lecturer=request.user,
+                lecturer_submitted_at__isnull=True,
+            )
+            .select_related('lecturer', 'student')
+            .prefetch_related('follow_up_questions')
+            .order_by('-updated_at')
+        )
+        return Response(PostConsultationRecordSerializer(records, many=True).data)
+
+    # Student: pending reflections or unanswered follow-up questions
+    incomplete_appointments = (
+        Appointment.objects.select_related('slot__lecturer', 'student')
+        .filter(
+            student=request.user,
+            status=Appointment.Status.INCOMPLETE,
+        )
+        .exclude(attendance_status=Appointment.AttendanceStatus.NOT_ATTENDED)
     )
     ensure_consultation_records(incomplete_appointments)
 
-    records = (
-        PostConsultationRecord.objects.filter(
-            lecturer=request.user,
-            lecturer_submitted_at__isnull=True,
-        )
+    not_attended_ids = Appointment.objects.filter(
+        student=request.user,
+        attendance_status=Appointment.AttendanceStatus.NOT_ATTENDED,
+    ).values_list('id', flat=True)
+
+    candidate_records = (
+        PostConsultationRecord.objects.filter(student=request.user)
+        .exclude(status='COMPLETED')
+        .exclude(appointment_id__in=not_attended_ids)
+        .select_related('lecturer', 'student')
         .prefetch_related('follow_up_questions')
         .order_by('-updated_at')
     )
-    return Response(PostConsultationRecordSerializer(records, many=True).data)
+    pending_records = [
+        rec for rec in candidate_records
+        if not rec.student_submitted_at
+        or any(not (q.student_answer or '').strip() for q in rec.follow_up_questions.all())
+    ]
+    return Response(PostConsultationRecordSerializer(pending_records, many=True).data)
 
 
 @api_view(['GET'])
@@ -204,6 +240,10 @@ def submit_student_reflection(request, appointment_id):
     record.save()
 
     record.run_completion_check()
+
+    from notifications.services import notify_advisor_reflection_submitted
+    notify_advisor_reflection_submitted(record)
+
     return Response(PostConsultationRecordSerializer(record).data, status=status.HTTP_200_OK)
 
 
