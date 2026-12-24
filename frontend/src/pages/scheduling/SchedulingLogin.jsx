@@ -5,7 +5,7 @@ import PasswordField from '../../components/ui/PasswordField';
 import Callout from '../../components/ui/Callout';
 import { loginUser } from '../../services/schedulingApi';
 
-export default function SchedulingLogin({ onLogin, notice = '' }) {
+export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -55,15 +55,30 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to book consultations, review sessions, and keep your mentoring on track."
+      title={lecturer ? 'Lecturer sign in' : 'Student sign in'}
+      subtitle="Sign in to manage your academic consultations."
+      switchRole={
+        <a className="mm-inline-link" href={lecturer ? '#login' : '#lecturer-login'}>
+          {lecturer ? 'Student' : 'Lecturer'} sign in →
+        </a>
+      }
+      asideTitle={
+        <>
+          Academic mentoring
+          <br />
+          <span>at USM</span>
+        </>
+      }
+      asidePoints={[]}
       footer={
-        <p className="mm-auth-note">
-          New to MyMentor?{' '}
-          <a className="mm-inline-link" href="#signup">
-            Create a student account
-          </a>
-        </p>
+        !lecturer && (
+          <p className="mm-auth-note">
+            New to MyMentor?{' '}
+            <a className="mm-inline-link" href="#signup">
+              Create a student account
+            </a>
+          </p>
+        )
       }
     >
       {notice && <Callout tone="success">{notice}</Callout>}
@@ -72,7 +87,6 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
         <FormField
           id="identifier"
           label="Username or USM email"
-          hint="Use the username you chose, or your USM email address."
           error={fieldErrors.identifier}
           required
         >
@@ -83,7 +97,7 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
               className="mm-input"
               type="text"
               autoComplete="username"
-              placeholder="e.g. aisyah or aisyah@student.usm.my"
+              placeholder="Username or email address"
               value={identifier}
               onChange={(event) => {
                 setIdentifier(event.target.value);
@@ -96,12 +110,7 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
           )}
         </FormField>
 
-        <FormField
-          id="password"
-          label="Password"
-          error={fieldErrors.password}
-          required
-        >
+        <FormField id="password" label="Password" error={fieldErrors.password} required>
           {({ describedBy, invalid }) => (
             <PasswordField
               id="password"
@@ -133,22 +142,21 @@ export default function SchedulingLogin({ onLogin, notice = '' }) {
 
             {error.code === 'invalid_credentials' && (
               <p className="mm-auth-note">
-                If you have forgotten your password, contact your programme administrator for
-                help.
+                If you have forgotten your password, contact your programme administrator for help.
               </p>
             )}
           </Callout>
         )}
 
+        <p className="mm-auth-note">
+          <a className="mm-inline-link" href="#forgot-password">
+            Forgot your password?
+          </a>
+        </p>
         <button type="submit" className="mm-button mm-auth-submit" disabled={loading}>
           {loading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-
-      <p className="mm-auth-note">
-        Lecturers and administrators receive their accounts from the programme administrator.
-        If you need help signing in, contact your programme administrator.
-      </p>
     </AuthShell>
   );
 }

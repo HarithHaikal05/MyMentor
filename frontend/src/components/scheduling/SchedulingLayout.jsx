@@ -1,5 +1,21 @@
+import { useState } from 'react';
+import {
+  Menu, X, Bell, BookOpen, CalendarCheck, CalendarClock, ChartColumn,
+  History, NotebookPen, Users, GraduationCap, Presentation,
+} from 'lucide-react';
 import logo from '../../assets/mymentor-logo.png';
 import '../../styles/scheduling.css';
+
+const icons = {
+  Availability: CalendarClock,
+  Appointments: CalendarCheck,
+  'Consultation summary': NotebookPen,
+  'Consultation history': History,
+  'Sentiment analysis': ChartColumn,
+  Mentees: Users,
+  Notifications: Bell,
+  'Submit reflection': NotebookPen,
+};
 
 const PORTAL_BY_ROLE = {
   lecturer: { name: 'Lecturer portal', homeHref: '#availability' },
@@ -17,6 +33,7 @@ export default function SchedulingLayout({
   headerAction,
   children,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const { name: portalName, homeHref } =
     PORTAL_BY_ROLE[role] || PORTAL_BY_ROLE.student;
 
@@ -29,7 +46,7 @@ export default function SchedulingLayout({
     .join('');
 
   return (
-    <div className="mm-scheduling">
+    <div className={`mm-scheduling portal portal-${role}`}>
 
       {/* Keyboard accessibility */}
       <a
@@ -73,6 +90,8 @@ export default function SchedulingLayout({
             </a>
 
             <span className="mm-portal-label">
+              {role === 'lecturer' && <Presentation size={18} aria-hidden />}
+              {role === 'student' && <GraduationCap size={20} aria-hidden />}
               {portalName}
             </span>
 
@@ -100,9 +119,20 @@ export default function SchedulingLayout({
             className="mm-navigation"
             aria-label={`${portalName} navigation`}
           >
-            <div className="mm-container mm-nav-row">
+            <button
+              type="button"
+              className="portal-toggle"
+              aria-expanded={menuOpen}
+              aria-controls="portal-links"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              {menuOpen ? <X size={19} aria-hidden /> : <Menu size={19} aria-hidden />}
+              {menuOpen ? 'Close menu' : activePage}
+            </button>
+            <div id="portal-links" className="mm-container mm-nav-row">
 
               {navigation.map((item) => {
+                const Icon = icons[item.label] || BookOpen;
                 const isActive =
                   activePage === item.label;
 
@@ -110,6 +140,7 @@ export default function SchedulingLayout({
                   <a
                     key={item.label}
                     href={item.href}
+                    onClick={() => setMenuOpen(false)}
                     aria-current={
                       isActive ? 'page' : undefined
                     }
@@ -117,6 +148,7 @@ export default function SchedulingLayout({
                       isActive ? 'active' : ''
                     }`}
                   >
+                    <Icon size={17} aria-hidden />
                     {item.label}
                   </a>
                 );
@@ -136,7 +168,7 @@ export default function SchedulingLayout({
         <div className="mm-page-heading">
 
           <p className="mm-breadcrumb">
-            {portalName} / {activePage}
+            {portalName}
           </p>
 
           <div className="mm-heading-row">

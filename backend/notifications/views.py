@@ -34,9 +34,12 @@ class NotificationViewSet(viewsets.ModelViewSet):
         queryset = super().get_queryset()
         user = self.request.user
 
+        if not user or not user.is_authenticated:
+            return queryset.none()
+
         # Scope notifications to the signed-in student/lecturer so users
         # never see other people's private notifications.
-        if user and user.is_authenticated and getattr(user, 'role', None) != 'admin':
+        if getattr(user, 'role', None) != 'admin':
             scope = Q(recipient=user)
             if user.email:
                 scope |= Q(recipient_email__iexact=user.email)
@@ -117,21 +120,23 @@ class EscalationViewSet(viewsets.ModelViewSet):
         queryset = super().get_queryset()
         user = self.request.user
 
+        if not user or not user.is_authenticated:
+            return queryset.none()
+
         # Scope escalations by role when authenticated
-        if user and user.is_authenticated:
-            role = getattr(user, 'role', None)
-            if role == 'lecturer':
-                scope = Q(advisor=user)
-                if user.email:
-                    scope |= Q(advisor_email__iexact=user.email)
-                queryset = queryset.filter(scope)
-            elif role == 'student':
-                scope = Q(student=user)
-                if user.email:
-                    scope |= Q(student_email__iexact=user.email)
-                queryset = queryset.filter(scope)
-            elif role != 'admin':
-                queryset = queryset.none()
+        role = getattr(user, 'role', None)
+        if role == 'lecturer':
+            scope = Q(advisor=user)
+            if user.email:
+                scope |= Q(advisor_email__iexact=user.email)
+            queryset = queryset.filter(scope)
+        elif role == 'student':
+            scope = Q(student=user)
+            if user.email:
+                scope |= Q(student_email__iexact=user.email)
+            queryset = queryset.filter(scope)
+        elif role != 'admin':
+            queryset = queryset.none()
 
         escalation_status = self.request.query_params.get('status')
         advisor_email = self.request.query_params.get('advisor_email')

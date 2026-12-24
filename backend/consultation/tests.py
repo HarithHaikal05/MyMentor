@@ -46,6 +46,8 @@ class ConsultationSyncTests(TestCase):
 
     def test_update_expired_appointments_creates_consultation_record(self):
         apt = self._create_past_appointment(status=Appointment.Status.SCHEDULED)
+        apt.verified_at = timezone.now()
+        apt.save()
 
         updated = update_expired_appointments()
 
@@ -445,6 +447,8 @@ class ConsultationApiTests(APITestCase):
 
     def test_consultation_endpoints_auto_expire_past_scheduled_appointments(self):
         apt = self._create_appointment(status=Appointment.Status.SCHEDULED, days_offset=-1)
+        apt.verified_at = timezone.now()
+        apt.save()
         self.client.force_authenticate(user=self.lecturer)
         res_pending = self.client.get('/api/consultation/pending/')
         self.assertEqual(res_pending.status_code, 200)

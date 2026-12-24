@@ -5,7 +5,7 @@ function formatDate(year, month, day) {
 }
 
 function getToday() {
-  return new Intl.DateTimeFormat('en-CA', {
+  return new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Kuala_Lumpur',
     year: 'numeric',
     month: '2-digit',
@@ -25,6 +25,7 @@ export default function Calendar({
   allowAllDates = false,
 }) {
   const today = getToday();
+  const lastDate = new Date(Date.parse(today) + 90 * 86400000).toISOString().slice(0, 10);
 
   const [currentMonth, setCurrentMonth] = useState(
     () => getMonth(selectedDate || today)
@@ -137,7 +138,7 @@ export default function Calendar({
               date === today;
 
             const isDisabled =
-              !allowAllDates && !isAvailable;
+              allowAllDates ? date < today || date > lastDate : !isAvailable;
 
             const dateLabel = new Date(
               `${date}T00:00:00`

@@ -905,7 +905,7 @@ class CancellationTests(SchedulingTestBase):
 class AppointmentLifecycleTests(SchedulingTestBase):
 
     # UT15
-    def test_expired_appointment_becomes_incomplete(self):
+    def test_unverified_appointment_ends_without_documentation(self):
 
         expired_slot = self.make_slot(
             date=self.past_date,
@@ -944,7 +944,7 @@ class AppointmentLifecycleTests(SchedulingTestBase):
 
         self.assertEqual(
             expired_appointment.status,
-            "incomplete",
+            "ended",
         )
 
         self.assertEqual(

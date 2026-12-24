@@ -18,6 +18,7 @@ export default function AuthShell({
   children,
   footer,
   asideProfile,
+  switchRole,
   asideTitle = 'A calmer way to manage mentoring.',
   asidePoints = [
     'Book and reschedule consultations with your academic advisor.',
@@ -48,15 +49,15 @@ export default function AuthShell({
           <div className="mm-auth-aside-copy">
             <p className="mm-auth-eyebrow">USM Academic Mentoring</p>
             <h2>{asideTitle}</h2>
-            <ul className="mm-auth-points">
+            {asidePoints.length > 0 && <ul className="mm-auth-points">
               {asidePoints.map((point) => (
                 <li key={point}>{point}</li>
               ))}
-            </ul>
+            </ul>}
           </div>
 
           <p className="mm-auth-help">
-            Need a hand? Contact your programme administrator or academic advisor.
+            Universiti Sains Malaysia
           </p>
         </aside>
 
@@ -66,6 +67,7 @@ export default function AuthShell({
               <img src={logo} alt="MyMentor" />
             </a>
 
+            {switchRole}
             {(title || subtitle) && (
               <header className="mm-auth-heading">
                 {title && <h1>{title}</h1>}

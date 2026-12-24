@@ -21,6 +21,15 @@ User = get_user_model()
 
 class Module4NotificationsAPITests(APITestCase):
     def setUp(self):
+        self.admin = User.objects.create_user(
+            username="m4_admin",
+            email="m4_admin@usm.my",
+            password="password123",
+            role=User.Role.ADMIN,
+            first_name="Portal",
+            last_name="Admin",
+        )
+        self.client.force_authenticate(user=self.admin)
         self.semester = SemesterRequirement.objects.create(
             semester_name="Semester 1 · 2026/2027",
             start_date="2026-10-12",
@@ -347,6 +356,7 @@ class NotificationTriggersIntegrationTests(APITestCase):
             slot=slot,
             purpose="Academic review",
             status=Appointment.Status.SCHEDULED,
+            verified_at=timezone.now(),
         )
 
         updated = update_expired_appointments()

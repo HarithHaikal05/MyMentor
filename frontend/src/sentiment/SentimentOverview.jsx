@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  analyzeConsultationSentiment,
-  getSentimentOverview,
-} from './api';
+import { useEffect, useMemo, useState } from 'react';
+import { analyzeConsultationSentiment, getSentimentOverview } from './api';
 
 const SENTIMENT_BADGE = {
   Positive: {
@@ -44,32 +41,26 @@ export default function SentimentOverview() {
   const [filter, setFilter] = useState('ALL');
   const [analyzingId, setAnalyzingId] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
-  const dialogRef = useRef(null);
 
-  const loadOverview = useCallback(async () => {
-    setError('');
-    try {
-      const data = await getSentimentOverview();
-      setOverview(data);
-    } catch (err) {
-      setError(err.message || 'Unable to load sentiment overview.');
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    getSentimentOverview()
+      .then((data) => {
+        if (active) setOverview(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Unable to load sentiment overview.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    loadOverview();
-  }, [loadOverview]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (selectedItem && !dialog.open) {
-      dialog.showModal();
-    } else if (!selectedItem && dialog.open) {
-      dialog.close();
-    }
+    if (selectedItem) window.scrollTo(0, 0);
   }, [selectedItem]);
 
   async function handleRunAnalysis(item) {
@@ -82,19 +73,20 @@ export default function SentimentOverview() {
       const refreshed = await getSentimentOverview();
       setOverview(refreshed);
 
-      const updatedItem =
-        refreshed.records.find((rec) => rec.appointment_id === item.appointment_id) || {
-          ...item,
-          sentiment,
-        };
+      const updatedItem = refreshed.records.find(
+        (rec) => rec.appointment_id === item.appointment_id,
+      ) || {
+        ...item,
+        sentiment,
+      };
       if (selectedItem?.appointment_id === item.appointment_id) {
         setSelectedItem(updatedItem);
       }
 
       setBanner(
         `Sentiment analysis completed for ${item.student_name}: ${sentiment.label} (${formatScore(
-          sentiment.compound_score
-        )}).`
+          sentiment.compound_score,
+        )}).`,
       );
     } catch (err) {
       setError(err.message || 'Failed to run sentiment analysis.');
@@ -112,7 +104,7 @@ export default function SentimentOverview() {
     positive_count: 0,
   };
   const atRisk = overview?.at_risk || [];
-  const records = overview?.records || [];
+  const records = useMemo(() => overview?.records || [], [overview]);
 
   const filteredRecords = useMemo(() => {
     if (filter === 'ALL') return records;
@@ -139,229 +131,8 @@ export default function SentimentOverview() {
         </p>
       )}
 
-      {/* KPI Summary Cards */}
-      <div className="mm-stat-grid">
-        <div className="mm-card mm-stat-card">
-          <p className="mm-stat-label">At-risk (Concerning)</p>
-          <strong className="mm-stat-value mm-stat-red">{summary.concerning_count}</strong>
-          {summary.concerning_count > 0 ? (
-            <button
-              type="button"
-              className="mm-text-button"
-              onClick={() => setFilter('Concerning')}
-            >
-              Filter concerning feedback
-            </button>
-          ) : (
-            <span className="mm-field-hint">No students flagged as concerning</span>
-          )}
-        </div>
-
-        <div className="mm-card mm-stat-card">
-          <p className="mm-stat-label">Analyzed submissions</p>
-          <strong className="mm-stat-value mm-stat-green">{summary.analyzed_count}</strong>
-          <span className="mm-field-hint">
-            {summary.positive_count} positive · {summary.neutral_count} neutral
-          </span>
-        </div>
-
-        <div className="mm-card mm-stat-card">
-          <p className="mm-stat-label">Pending analysis</p>
-          <strong className="mm-stat-value mm-stat-amber">{summary.pending_analysis_count}</strong>
-          {summary.pending_analysis_count > 0 ? (
-            <button
-              type="button"
-              className="mm-text-button"
-              onClick={() => setFilter('PENDING')}
-            >
-              Filter unanalyzed feedback
-            </button>
-          ) : (
-            <span className="mm-field-hint">All submitted feedback analyzed</span>
-          )}
-        </div>
-      </div>
-
-      {/* At-Risk Sentiment Overview */}
-      <section
-        className={`mm-card mm-table-card ${atRisk.length > 0 ? 'mm-at-risk-card' : ''}`}
-        aria-labelledby="at-risk-heading"
-      >
-        <div className="mm-table-heading">
-          <div>
-            <h2 id="at-risk-heading">At-risk sentiment overview</h2>
-            <p className="mm-section-description">
-              Priority student feedback categorized as Concerning by VADER NLP, ranked from most
-              urgent score first.
-            </p>
-          </div>
-          {atRisk.length > 0 && (
-            <span className="mm-status mm-status-cancelled">
-              {atRisk.length} {atRisk.length === 1 ? 'student needs attention' : 'students need attention'}
-            </span>
-          )}
-        </div>
-
-        {atRisk.length === 0 ? (
-          <div className="mm-empty">
-            No at-risk student feedback flagged yet. Click &ldquo;Run Sentiment Analysis&rdquo; on
-            any submitted feedback below to evaluate student sentiment.
-          </div>
-        ) : (
-          <div className="mm-at-risk-list">
-            {atRisk.map((item) => (
-              <article key={item.appointment_id} className="mm-at-risk-item">
-                <div className="mm-at-risk-item-top">
-                  <div>
-                    <div className="mm-table-primary">{item.student_name}</div>
-                    <p className="mm-table-secondary">
-                      {item.purpose}
-                      {item.appointment_date ? ` · ${formatDate(item.appointment_date)}` : ''}
-                    </p>
-                  </div>
-                  <div className="mm-actions">
-                    <span className="mm-sentiment-score mm-sentiment-score-concerning">
-                      Score: {formatScore(item.sentiment.compound_score)}
-                    </span>
-                    <span className="mm-status mm-status-cancelled">Concerning</span>
-                  </div>
-                </div>
-
-                <p className="mm-at-risk-quote">&ldquo;{item.student_feedback}&rdquo;</p>
-
-                <div className="mm-actions">
-                  <button
-                    type="button"
-                    className="mm-text-button"
-                    onClick={() => setSelectedItem(item)}
-                  >
-                    Inspect NLP breakdown
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* All Student Feedback Submissions */}
-      <section className="mm-card mm-table-card" aria-labelledby="sentiment-records-heading">
-        <div className="mm-table-heading">
-          <div>
-            <h2 id="sentiment-records-heading">Student feedback submissions</h2>
-            <p className="mm-section-description">
-              Review post-consultation feedback and run VADER sentiment evaluation per session.
-            </p>
-          </div>
-
-          <select
-            aria-label="Filter feedback by sentiment category"
-            className="mm-input mm-filter"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="ALL">All feedback ({records.length})</option>
-            <option value="Concerning">Concerning ({summary.concerning_count})</option>
-            <option value="Neutral">Neutral ({summary.neutral_count})</option>
-            <option value="Positive">Positive ({summary.positive_count})</option>
-            <option value="PENDING">Not analyzed ({summary.pending_analysis_count})</option>
-          </select>
-        </div>
-
-        {filteredRecords.length === 0 ? (
-          <div className="mm-empty">
-            {records.length === 0
-              ? 'No student feedback has been submitted for your consultations yet.'
-              : 'No submissions match the selected sentiment filter.'}
-          </div>
-        ) : (
-          <div className="mm-table-wrapper" tabIndex={0}>
-            <table className="mm-table mm-appointment-table">
-              <thead>
-                <tr>
-                  <th>Student &amp; session</th>
-                  <th>Student feedback</th>
-                  <th>Sentiment</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRecords.map((item) => {
-                  const sentiment = item.sentiment;
-                  const badge = sentiment ? SENTIMENT_BADGE[sentiment.label] : null;
-                  const isRunning = analyzingId === item.appointment_id;
-
-                  return (
-                    <tr key={item.appointment_id}>
-                      <td>
-                        <div className="mm-table-primary">{item.student_name}</div>
-                        <p className="mm-table-secondary">
-                          {item.purpose}
-                          {item.appointment_date ? ` · ${formatDate(item.appointment_date)}` : ''}
-                        </p>
-                      </td>
-                      <td>
-                        <p className="mm-sentiment-excerpt">{item.student_feedback}</p>
-                      </td>
-                      <td>
-                        {sentiment ? (
-                          <div className="mm-sentiment-cell">
-                            <span className={badge?.className || 'mm-status'}>
-                              {badge?.label || sentiment.label}
-                            </span>
-                            <span className="mm-table-secondary">
-                              Score: {formatScore(sentiment.compound_score)}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="mm-status mm-status-expired">Not analyzed</span>
-                        )}
-                      </td>
-                      <td>
-                        <div className="mm-actions mm-table-actions">
-                          <button
-                            type="button"
-                            className={sentiment ? 'mm-text-button' : 'mm-button'}
-                            disabled={isRunning}
-                            onClick={() => handleRunAnalysis(item)}
-                          >
-                            {isRunning
-                              ? 'Analyzing...'
-                              : sentiment
-                                ? 'Re-run analysis'
-                                : 'Run Sentiment Analysis'}
-                          </button>
-                          {sentiment && (
-                            <button
-                              type="button"
-                              className="mm-text-button"
-                              onClick={() => setSelectedItem(item)}
-                            >
-                              Details
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Sentiment Details Modal */}
-      <dialog
-        ref={dialogRef}
-        className="mm-modal"
-        aria-labelledby="sentiment-dialog-title"
-        onClose={() => setSelectedItem(null)}
-        onClick={(e) => {
-          if (e.target === dialogRef.current) setSelectedItem(null);
-        }}
-      >
-        {selectedItem && (
+      {selectedItem ? (
+        <section className="mm-card">
           <div className="mm-stack">
             <div className="mm-detail-heading">
               <div>
@@ -447,12 +218,217 @@ export default function SentimentOverview() {
                 className="mm-button mm-button-secondary"
                 onClick={() => setSelectedItem(null)}
               >
-                Close
+                Back to feedback
               </button>
             </div>
           </div>
-        )}
-      </dialog>
+        </section>
+      ) : (
+        <>
+          <section className="panel stack">
+            <h2>
+              {summary.total_feedback} feedback{' '}
+              {summary.total_feedback === 1 ? 'submission' : 'submissions'}
+            </h2>
+            <div className="distribution" aria-hidden="true">
+              <span style={{ flex: summary.positive_count, background: '#167561' }} />
+              <span style={{ flex: summary.neutral_count, background: '#885bb6' }} />
+              <span style={{ flex: summary.concerning_count, background: '#bb5116' }} />
+              <span style={{ flex: summary.pending_analysis_count, background: '#dfdae8' }} />
+            </div>
+            <div className="flex">
+              {['Positive', 'Neutral', 'Concerning', 'PENDING'].map((name, i) => (
+                <button
+                  key={name}
+                  className={'btn ' + (filter === name ? '' : 'pale')}
+                  onClick={() => setFilter(filter === name ? 'ALL' : name)}
+                >
+                  {
+                    [
+                      summary.positive_count,
+                      summary.neutral_count,
+                      summary.concerning_count,
+                      summary.pending_analysis_count,
+                    ][i]
+                  }{' '}
+                  {i === 3 ? 'Pending' : name}
+                </button>
+              ))}
+            </div>
+          </section>
+          {/* At-Risk Sentiment Overview */}
+          <section
+            className={`mm-card mm-table-card ${atRisk.length > 0 ? 'mm-at-risk-card' : ''}`}
+            aria-labelledby="at-risk-heading"
+          >
+            <div className="mm-table-heading">
+              <div>
+                <h2 id="at-risk-heading">At-risk sentiment overview</h2>
+                <p className="mm-section-description">
+                  Priority student feedback categorized as Concerning by VADER NLP, ranked from most
+                  urgent score first.
+                </p>
+              </div>
+              {atRisk.length > 0 && (
+                <span className="mm-status mm-status-cancelled">
+                  {atRisk.length}{' '}
+                  {atRisk.length === 1 ? 'student needs attention' : 'students need attention'}
+                </span>
+              )}
+            </div>
+
+            {atRisk.length === 0 ? (
+              <div className="mm-empty">
+                No at-risk student feedback flagged yet. Click &ldquo;Run Sentiment Analysis&rdquo;
+                on any submitted feedback below to evaluate student sentiment.
+              </div>
+            ) : (
+              <div className="mm-at-risk-list">
+                {atRisk.map((item) => (
+                  <article key={item.appointment_id} className="mm-at-risk-item">
+                    <div className="mm-at-risk-item-top">
+                      <div>
+                        <div className="mm-table-primary">{item.student_name}</div>
+                        <p className="mm-table-secondary">
+                          {item.purpose}
+                          {item.appointment_date ? ` · ${formatDate(item.appointment_date)}` : ''}
+                        </p>
+                      </div>
+                      <div className="mm-actions">
+                        <span className="mm-sentiment-score mm-sentiment-score-concerning">
+                          Score: {formatScore(item.sentiment.compound_score)}
+                        </span>
+                        <span className="mm-status mm-status-cancelled">Concerning</span>
+                      </div>
+                    </div>
+
+                    <p className="mm-at-risk-quote">&ldquo;{item.student_feedback}&rdquo;</p>
+
+                    <div className="mm-actions">
+                      <button
+                        type="button"
+                        className="mm-text-button"
+                        onClick={() => setSelectedItem(item)}
+                      >
+                        Inspect NLP breakdown
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* All Student Feedback Submissions */}
+          <section className="mm-card mm-table-card" aria-labelledby="sentiment-records-heading">
+            <div className="mm-table-heading">
+              <div>
+                <h2 id="sentiment-records-heading">Student feedback submissions</h2>
+                <p className="mm-section-description">
+                  Review post-consultation feedback and run VADER sentiment evaluation per session.
+                </p>
+              </div>
+
+              <select
+                aria-label="Filter feedback by sentiment category"
+                className="mm-input mm-filter"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="ALL">All feedback ({records.length})</option>
+                <option value="Concerning">Concerning ({summary.concerning_count})</option>
+                <option value="Neutral">Neutral ({summary.neutral_count})</option>
+                <option value="Positive">Positive ({summary.positive_count})</option>
+                <option value="PENDING">Not analyzed ({summary.pending_analysis_count})</option>
+              </select>
+            </div>
+
+            {filteredRecords.length === 0 ? (
+              <div className="mm-empty">
+                {records.length === 0
+                  ? 'No student feedback has been submitted for your consultations yet.'
+                  : 'No submissions match the selected sentiment filter.'}
+              </div>
+            ) : (
+              <div className="mm-table-wrapper" tabIndex={0}>
+                <table className="mm-table mm-appointment-table">
+                  <thead>
+                    <tr>
+                      <th>Student &amp; session</th>
+                      <th>Student feedback</th>
+                      <th>Sentiment</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRecords.map((item) => {
+                      const sentiment = item.sentiment;
+                      const badge = sentiment ? SENTIMENT_BADGE[sentiment.label] : null;
+                      const isRunning = analyzingId === item.appointment_id;
+
+                      return (
+                        <tr key={item.appointment_id}>
+                          <td>
+                            <div className="mm-table-primary">{item.student_name}</div>
+                            <p className="mm-table-secondary">
+                              {item.purpose}
+                              {item.appointment_date
+                                ? ` · ${formatDate(item.appointment_date)}`
+                                : ''}
+                            </p>
+                          </td>
+                          <td>
+                            <p className="mm-sentiment-excerpt">{item.student_feedback}</p>
+                          </td>
+                          <td>
+                            {sentiment ? (
+                              <div className="mm-sentiment-cell">
+                                <span className={badge?.className || 'mm-status'}>
+                                  {badge?.label || sentiment.label}
+                                </span>
+                                <span className="mm-table-secondary">
+                                  Score: {formatScore(sentiment.compound_score)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="mm-status mm-status-expired">Not analyzed</span>
+                            )}
+                          </td>
+                          <td>
+                            <div className="mm-actions mm-table-actions">
+                              <button
+                                type="button"
+                                className={sentiment ? 'mm-text-button' : 'mm-button'}
+                                disabled={isRunning}
+                                onClick={() => handleRunAnalysis(item)}
+                              >
+                                {isRunning
+                                  ? 'Analyzing...'
+                                  : sentiment
+                                    ? 'Re-run analysis'
+                                    : 'Run Sentiment Analysis'}
+                              </button>
+                              {sentiment && (
+                                <button
+                                  type="button"
+                                  className="mm-text-button"
+                                  onClick={() => setSelectedItem(item)}
+                                >
+                                  Details
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }

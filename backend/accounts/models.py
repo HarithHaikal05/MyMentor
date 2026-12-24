@@ -1,6 +1,7 @@
 
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -61,3 +62,25 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.get_full_name() or self.username
+
+
+class StudentProfile(models.Model):
+    student = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='academic_profile',
+        limit_choices_to={'role': User.Role.STUDENT},
+    )
+    matric_number = models.CharField(max_length=32, unique=True, blank=True, null=True)
+    programme = models.CharField(max_length=180, blank=True)
+    year_of_study = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    current_semester = models.CharField(
+        max_length=80, blank=True, help_text='Student semester, for example Semester 5.'
+    )
+    cgpa = models.DecimalField(
+        'CGPA', max_digits=3, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(4)],
+    )
+
+    def __str__(self):
+        return str(self.student)

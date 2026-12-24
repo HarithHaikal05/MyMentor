@@ -300,7 +300,7 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
 }
 
 /* 2. Lecturer Portal — Mentee Tracking Screen */
-export function LecturerMenteeTracking() {
+export function LecturerMenteeTracking({ user } = {}) {
   const [semester, setSemester] = useState(null);
   const [escalations, setEscalations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -309,10 +309,10 @@ export function LecturerMenteeTracking() {
   const [advisorNotes, setAdvisorNotes] = useState('');
   const [showCheckForm, setShowCheckForm] = useState(false);
   const [checkForm, setCheckForm] = useState({
-    student_name: 'Siti Lim',
-    student_email: 'siti@student.usm.my',
-    advisor_name: 'Dr. Nadia',
-    advisor_email: 'nadia@usm.my',
+    student_name: '',
+    student_email: '',
+    advisor_name: user?.name || '',
+    advisor_email: user?.email || '',
     completed_sessions: 0,
   });
 
@@ -533,6 +533,9 @@ export function LecturerMenteeTracking() {
                       className="m4-link-btn"
                       onClick={() => {
                         setSelectedCase(item);
+                        requestAnimationFrame(() =>
+                          document.querySelector('.m4-modal-actions')?.scrollIntoView({ block: 'center' })
+                        );
                         setAdvisorNotes(item.advisor_notes || '');
                       }}
                     >
@@ -549,8 +552,8 @@ export function LecturerMenteeTracking() {
       </div>
 
       {selectedCase && (
-        <div className="m4-modal-backdrop" onClick={() => setSelectedCase(null)}>
-          <div className="m4-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="panel">
+          <div className="stack">
             <h3>Review Escalation — {selectedCase.student_name}</h3>
             <p className="m4-subtitle">
               {selectedCase.semester_name} &middot; {selectedCase.completed_sessions} of{' '}

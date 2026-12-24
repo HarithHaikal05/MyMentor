@@ -26,6 +26,7 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
             'meeting_format',
             'is_active',
             'is_booked',
+            'venue',
             'created_at'
         ]
 
@@ -35,6 +36,13 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
             'is_active',
             'created_at'
         ]
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        request = self.context.get('request')
+        if request is None or request.user.pk != instance.lecturer_id:
+            result.pop('venue', None)
+        return result
 
     def get_is_booked(self, obj):
         return obj.appointments.exclude(
@@ -65,6 +73,11 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    venue = serializers.SerializerMethodField()
+
+    def get_venue(self, obj):
+        # A cancelled slot may have been reused by another student.
+        return '' if obj.status == Appointment.Status.CANCELLED else obj.slot.venue
 
     student_name = serializers.StringRelatedField(
         source='student',
@@ -102,6 +115,13 @@ class AppointmentSerializer(serializers.ModelSerializer):
             'booking_status',
             'attendance_status',
             'attendance_marked_at',
+            'venue',
+            'student_checkin',
+            'lecturer_checkin',
+            'verified_at',
+            'ended_at',
+            'student_report',
+            'lecturer_report',
             'cancellation_reason',
             'cancelled_by',
             'cancelled_at',
@@ -118,6 +138,13 @@ class AppointmentSerializer(serializers.ModelSerializer):
             'booking_status',
             'attendance_status',
             'attendance_marked_at',
+            'venue',
+            'student_checkin',
+            'lecturer_checkin',
+            'verified_at',
+            'ended_at',
+            'student_report',
+            'lecturer_report',
             'cancellation_reason',
             'cancelled_by',
             'cancelled_at',

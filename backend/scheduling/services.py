@@ -1,17 +1,29 @@
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoError
+from django.core.validators import URLValidator
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError, PermissionDenied
 
-from .models import AvailabilitySlot, Appointment
+from .models import AvailabilitySlot, Appointment, BlockedDay, Proposal
 
 
 # ==========================================
 # HELPER FUNCTIONS
 # ==========================================
+
+def validate_venue(kind, venue):
+    if not venue:
+        raise ValidationError("Provide a meeting room or online link.")
+    if kind == 'online':
+        try:
+            URLValidator(schemes=['https'])(venue)
+        except DjangoError:
+            raise ValidationError("Use a valid HTTPS meeting link.")
+    return venue
 
 def slot_datetime(date, time):
     value = datetime.combine(date, time)
@@ -44,6 +56,8 @@ def check_slot_overlap(
     end_time,
     exclude_id=None
 ):
+    if BlockedDay.objects.filter(lecturer=lecturer, date=date).exists():
+        raise ValidationError("This date is blocked.")
     slots = AvailabilitySlot.objects.filter(
         lecturer=lecturer,
         date=date,
@@ -78,7 +92,9 @@ def create_availability(
     date,
     start_time,
     end_time,
-    meeting_format=AvailabilitySlot.MeetingFormat.ONLINE
+    meeting_format=AvailabilitySlot.MeetingFormat.ONLINE,
+    venue="",
+    private=False,
 ):
 
     get_user_model().objects.select_for_update().get(
@@ -103,17 +119,23 @@ def create_availability(
             "Invalid meeting format."
         )
 
+    if venue:
+        validate_venue(meeting_format, venue)
+
     slot = AvailabilitySlot.objects.create(
         lecturer=lecturer,
         date=date,
         start_time=start_time,
         end_time=end_time,
         meeting_format=meeting_format,
+        venue=venue,
+        private=private,
         is_active=True
     )
 
-    from notifications.services import notify_students_slot_available
-    notify_students_slot_available(slot)
+    if not slot.private:
+        from notifications.services import notify_students_slot_available
+        notify_students_slot_available(slot)
 
     return slot
 
@@ -189,6 +211,9 @@ def update_availability(slot, lecturer, data):
     slot.start_time = start_time
     slot.end_time = end_time
     slot.meeting_format = meeting_format
+    slot.venue = data.get("venue", slot.venue)
+    if slot.venue:
+        validate_venue(meeting_format, slot.venue)
 
     slot.save()
 
@@ -226,7 +251,10 @@ def remove_availability(slot, lecturer):
 # ==========================================
 
 @transaction.atomic
-def book_appointment(student, slot_id, purpose):
+def book_appointment(student, slot_id, purpose, *, negotiated=False):
+    student = get_user_model().objects.select_for_update().get(pk=student.pk)
+    if student.assigned_advisor_id:
+        get_user_model().objects.select_for_update().get(pk=student.assigned_advisor_id)
     purpose = purpose.strip()
 
     if not purpose:
@@ -243,6 +271,20 @@ def book_appointment(student, slot_id, purpose):
         raise ValidationError(
             "The selected availability slot does not exist."
         )
+
+    if slot.private and not negotiated:
+        raise ValidationError("This is a private appointment.")
+    if student.assigned_advisor_id != slot.lecturer_id:
+        raise PermissionDenied("Your advisor assignment has changed.")
+    if BlockedDay.objects.filter(lecturer=slot.lecturer, date=slot.date).exists():
+        raise ValidationError("This date is blocked.")
+    active = Appointment.objects.filter(student=student, status='scheduled')
+    if active.filter(
+        slot__date=slot.date,
+        slot__start_time__lt=slot.end_time,
+        slot__end_time__gt=slot.start_time,
+    ).exists():
+        raise ValidationError("You already have an appointment at that time.")
 
     if not slot.is_active:
         raise ValidationError(
@@ -285,6 +327,8 @@ def book_appointment(student, slot_id, purpose):
 
 @transaction.atomic
 def cancel_appointment(appointment, user, reason):
+    get_user_model().objects.select_for_update().get(pk=appointment.student_id)
+    get_user_model().objects.select_for_update().get(pk=appointment.slot.lecturer_id)
     slot = AvailabilitySlot.objects.select_for_update().get(
         pk=appointment.slot_id
     )
@@ -301,6 +345,8 @@ def cancel_appointment(appointment, user, reason):
             "You cannot cancel this appointment."
         )
 
+    if appointment.student_checkin or appointment.lecturer_checkin:
+        raise ValidationError('Check-in has already started.')
     if appointment.status != Appointment.Status.SCHEDULED:
         raise ValidationError(
             "Only scheduled appointments can be cancelled."
@@ -324,6 +370,11 @@ def cancel_appointment(appointment, user, reason):
     appointment.cancelled_at = timezone.now()
 
     appointment.save()
+
+    if user.id == slot.lecturer_id or slot.private:
+        slot.is_active = False
+        slot.save(update_fields=['is_active'])
+    Proposal.objects.filter(original=appointment, state='pending').update(state='withdrawn')
 
     from notifications.services import notify_appointment_cancelled
     notify_appointment_cancelled(appointment, user)
@@ -473,10 +524,24 @@ def mark_appointment_attendance(appointment, lecturer, attendance_status):
 # ==========================================
 
 @transaction.atomic
+def finish_session(appointment):
+    appointment.ended_at = timezone.now()
+    appointment.status = 'incomplete' if appointment.verified_at else 'ended'
+    appointment.code_digest = ''
+    appointment.save()
+    Proposal.objects.filter(original=appointment, state='pending').update(state='expired')
+    if appointment.verified_at:
+        from consultation.services import ensure_consultation_record
+        from notifications.services import notify_student_reflection_due
+        ensure_consultation_record(appointment)
+        notify_student_reflection_due(appointment)
+
+
+@transaction.atomic
 def update_expired_appointments():
     appointments = (
         Appointment.objects
-        .select_for_update()
+        .select_for_update(of=('self',))
         .filter(
             status=Appointment.Status.SCHEDULED,
             slot__date__lte=timezone.localdate()
@@ -492,18 +557,7 @@ def update_expired_appointments():
         )
 
         if end_datetime <= timezone.now():
-            appointment.status = Appointment.Status.INCOMPLETE
-
-            appointment.save(
-                update_fields=['status', 'updated_at']
-            )
-
-            from consultation.services import ensure_consultation_record
-            from notifications.services import notify_student_reflection_due
-
-            ensure_consultation_record(appointment)
-            notify_student_reflection_due(appointment)
-
+            finish_session(appointment)
             updated_count += 1
 
     return updated_count

@@ -1,0 +1,324 @@
+"""Participant-only scheduling endpoints. All times are in the campus time zone."""
+import secrets
+from datetime import datetime, timedelta
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.crypto import salted_hmac, constant_time_compare
+from rest_framework import serializers as fields
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from .models import Appointment, AvailabilitySlot, BlockedDay, Proposal
+from .permissions import IsLecturer
+from .services import (book_appointment, cancel_appointment, create_availability,
+                       finish_session, slot_datetime, validate_slot_time, validate_venue, is_slot_booked)
+
+User = get_user_model()
+formats = AvailabilitySlot.MeetingFormat.values
+
+
+class Window(fields.Serializer):
+    date = fields.DateField()
+    start_time = fields.TimeField(input_formats=['%H:%M'])
+    end_time = fields.TimeField(input_formats=['%H:%M'])
+    meeting_format = fields.ChoiceField(choices=formats)
+
+
+class Options(fields.Serializer):
+    purpose = fields.CharField(min_length=10, max_length=250, required=False)
+    options = Window(many=True, min_length=1, max_length=3)
+    original = fields.IntegerField(min_value=1, required=False)
+    venue = fields.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class Hours(Window):
+    until = fields.DateField()
+    duration = fields.IntegerField(min_value=15, max_value=240)
+    gap = fields.IntegerField(min_value=0, max_value=120, default=0)
+    venue = fields.CharField(max_length=500)
+
+
+def parse(serializer, data):
+    form = serializer(data=data)
+    form.is_valid(raise_exception=True)
+    return form.validated_data
+
+
+def visible(user):
+    if user.role not in ('student', 'lecturer'):
+        raise PermissionDenied()
+    return Proposal.objects.filter(**{user.role: user})
+
+
+def expire(query):
+    now = timezone.now()
+    for p in query.filter(state='pending').select_related('original__slot'):
+        original_closed = p.original and (
+            p.original.status != 'scheduled' or
+            slot_datetime(p.original.slot.date, p.original.slot.start_time) <= now)
+        if original_closed or all(
+            slot_datetime(w['date'], w['start_time']) <= now
+            for w in Window(many=True).run_validation(p.options)
+        ):
+            query.filter(pk=p.pk, state='pending').update(state='expired')
+
+
+def check_original(a):
+    if (a.status != 'scheduled' or a.student_checkin or a.lecturer_checkin or
+            slot_datetime(a.slot.date, a.slot.start_time) <= timezone.now()):
+        raise ValidationError("Only an upcoming appointment can be rescheduled.")
+
+
+def check_window(student, lecturer, w, original=None):
+    date, start, end = w['date'], w['start_time'], w['end_time']
+    validate_slot_time(date, start, end)
+    if BlockedDay.objects.filter(lecturer=lecturer, date=date).exists():
+        raise ValidationError("Your advisor has blocked this date.")
+    conflicts = AvailabilitySlot.objects.filter(
+        lecturer=lecturer, date=date, is_active=True, start_time__lt=end, end_time__gt=start)
+    slot = conflicts.filter(start_time=start, end_time=end, meeting_format=w['meeting_format']).first()
+    if conflicts.exists() and (not slot or slot.private or is_slot_booked(slot)):
+        raise ValidationError("This overlaps another slot. Choose another time or use a published slot.")
+    if Appointment.objects.filter(
+        student=student, status='scheduled', slot__date=date,
+        slot__start_time__lt=end, slot__end_time__gt=start
+    ).exclude(pk=original).exists():
+        raise ValidationError("You already have a meeting at this time.")
+    return slot
+
+
+def submit_options(request, student, lecturer, previous=None):
+    data = parse(Options, request.data)
+    original = previous.original_id if previous else data.get('original')
+    purpose = previous.purpose if previous else data.get('purpose')
+    if original:
+        a = get_object_or_404(Appointment.objects.select_for_update(),
+                               pk=original, student=student, slot__lecturer=lecturer)
+        check_original(a)
+        purpose = a.purpose
+    elif not previous and request.user != student:
+        raise PermissionDenied()
+    if not purpose:
+        raise ValidationError("Describe the consultation topic.")
+    if not previous and Proposal.objects.filter(
+            student=student, lecturer=lecturer, state='pending').exists():
+        raise ValidationError("You already have a pending request. Review it under Appointments.")
+    windows = data['options']
+    for idx, w in enumerate(windows):
+        check_window(student, lecturer, w, original)
+        if any(x['date'] == w['date'] and x['start_time'] < w['end_time']
+               and x['end_time'] > w['start_time'] for x in windows[:idx]):
+            raise ValidationError("Choose distinct, non-overlapping options.")
+    venue = ''
+    if request.user == lecturer:
+        if len(windows) != 1:
+            raise ValidationError("Suggest one alternative at a time.")
+        venue = validate_venue(windows[0]['meeting_format'], data.get('venue'))
+    if previous:
+        previous.state = 'countered'
+        previous.save(update_fields=['state'])
+    options = [dict(date=w['date'].isoformat(), start_time=w['start_time'].strftime('%H:%M'),
+                    end_time=w['end_time'].strftime('%H:%M'), meeting_format=w['meeting_format'])
+               for w in windows]
+    if venue:
+        options[0]['venue'] = venue
+    p = Proposal.objects.create(student=student, lecturer=lecturer, author=request.user,
+                                original_id=original, previous=previous, purpose=purpose, options=options)
+    return Response({'id': p.id}, status=201)
+
+
+def accept(p, request):
+    i = fields.IntegerField(min_value=0, max_value=len(p.options)-1).run_validation(
+        request.data.get('choice', 0))
+    option = p.options[i]
+    w = parse(Window, option)
+    venue = option.get('venue') if request.user == p.student else request.data.get('venue')
+    venue = validate_venue(w['meeting_format'], fields.CharField(max_length=500).run_validation(venue))
+    slot = check_window(p.student, p.lecturer, w, p.original_id)
+    if p.original_id:
+        check_original(p.original)
+        # The transaction rolls back the cancellation if the new booking fails.
+        cancel_appointment(p.original, request.user, 'Rescheduled by mutual agreement')
+        AvailabilitySlot.objects.filter(pk=p.original.slot_id).update(is_active=False)
+    if not slot:
+        slot = create_availability(p.lecturer, **w, private=True, venue=venue)
+    else:
+        slot.venue = venue
+        slot.save(update_fields=['venue'])
+    booking = book_appointment(p.student, slot.pk, p.purpose, negotiated=True)
+    p.booking = booking
+    p.state = 'accepted'
+    p.save(update_fields=['state', 'booking'])
+    return Response({'appointment': booking.pk})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def proposals(request, pk=None):
+    user = request.user
+    query = visible(user)
+    if request.method == 'GET':
+        expire(query)
+        rows = [{
+            'id': p.pk, 'purpose': p.purpose, 'options': p.options, 'state': p.state,
+            'mine': p.author_id == user.pk, 'original': p.original_id, 'booking': p.booking_id,
+            'previous': p.previous_id, 'reason': p.reason, 'created_at': p.created_at,
+            'name': str(p.student if user.role == 'lecturer' else p.lecturer),
+        } for p in query.select_related('student', 'lecturer')]
+        return Response({'requests': rows, 'blocked': list(BlockedDay.objects.filter(
+            lecturer_id=user.pk if user.role == 'lecturer' else user.assigned_advisor_id,
+            date__gte=timezone.localdate()).values_list('date', flat=True))})
+    if pk:
+        existing = get_object_or_404(query, pk=pk)
+        sid, lid = existing.student_id, existing.lecturer_id
+    elif user.role == 'student':
+        sid, lid = user.pk, user.assigned_advisor_id
+    else:
+        original = fields.IntegerField(min_value=1).run_validation(request.data.get('original'))
+        sid = get_object_or_404(Appointment, pk=original, slot__lecturer=user).student_id
+        lid = user.pk
+    if not lid:
+        raise ValidationError("An advisor must be assigned first.")
+    student = get_object_or_404(User.objects.select_for_update(), pk=sid, role='student')
+    lecturer = get_object_or_404(User.objects.select_for_update(), pk=lid, role='lecturer')
+    if pk and existing.original_id:
+        Appointment.objects.select_for_update().get(pk=existing.original_id)
+    expire(query.filter(student=student, lecturer=lecturer))
+    action = request.data.get('action')
+    if pk:
+        p = get_object_or_404(query.select_for_update(), pk=pk)
+        if p.state != 'pending':
+            raise ValidationError("This request is closed or expired.")
+        if (p.author_id == user.pk) != (action == 'withdraw'):
+            raise PermissionDenied()
+        if action in ('decline', 'withdraw'):
+            if action == 'decline':
+                p.reason = fields.CharField(max_length=500).run_validation(request.data.get('reason'))
+            p.state = 'declined' if action == 'decline' else 'withdrawn'
+            p.save(update_fields=['state', 'reason'])
+            return Response({'state': p.state})
+    if student.assigned_advisor_id != lecturer.id or not student.is_active or not lecturer.is_active:
+        raise ValidationError("The advisor assignment is no longer active.")
+    if not pk:
+        return submit_options(request, student, lecturer)
+    if action == 'counter':
+        return submit_options(request, student, lecturer, p)
+    if action == 'accept':
+        return accept(p, request)
+    raise ValidationError("Unknown request action.")
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsLecturer])
+@transaction.atomic
+def hours(request):
+    lecturer = User.objects.select_for_update().get(pk=request.user.pk)
+    action = request.data.get('action')
+    today = timezone.localdate()
+    day = fields.DateField().run_validation(request.data.get('date'))
+    if not today <= day <= today + timedelta(days=90):
+        raise ValidationError("Choose a date within the next 90 days.")
+    if action == 'unblock':
+        BlockedDay.objects.filter(lecturer=lecturer, date=day).delete()
+        return Response({'date': day})
+    if action == 'block':
+        slots = AvailabilitySlot.objects.filter(lecturer=lecturer, date=day, is_active=True)
+        if Appointment.objects.filter(slot__in=slots, status='scheduled').exists():
+            raise ValidationError("Reschedule or cancel confirmed appointments first.")
+        BlockedDay.objects.get_or_create(lecturer=lecturer, date=day)
+        return Response({'date': day})
+    data = parse(Hours, request.data)
+    if not day <= data['until'] <= today + timedelta(days=90):
+        raise ValidationError("Choose an end date within the next 90 days.")
+    venue = validate_venue(data['meeting_format'], data['venue'])
+    length = timedelta(minutes=data['duration'])
+    step = length + timedelta(minutes=data['gap'])
+    count = 0
+    while day <= data['until']:
+        start = datetime.combine(day, data['start_time'])
+        stop = datetime.combine(day, data['end_time'])
+        if not BlockedDay.objects.filter(lecturer=lecturer, date=day).exists():
+            while start + length <= stop:
+                create_availability(lecturer, day, start.time(), (start+length).time(),
+                                    data['meeting_format'], venue)
+                count += 1
+                start += step
+        day += timedelta(days=7)
+    if not count:
+        raise ValidationError("No sessions fit these hours and unblocked dates.")
+    return Response({'count': count}, status=201)
+
+
+def digest(appointment, code):
+    return salted_hmac('consultation-checkin', f'{appointment.pk}:{appointment.code_expiry.timestamp()}:{code}',
+                       algorithm='sha256').hexdigest()
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def attendance(request, pk):
+    user = request.user
+    lecturer = user.role == 'lecturer'
+    if lecturer:
+        User.objects.select_for_update().get(pk=user.pk)
+    allowed = {'slot__lecturer': user} if lecturer else {'student': user}
+    a = get_object_or_404(Appointment.objects.select_for_update(of=('self',)), pk=pk, **allowed)
+    action = request.data.get('action')
+    now = timezone.now()
+    start = slot_datetime(a.slot.date, a.slot.start_time)
+    end = slot_datetime(a.slot.date, a.slot.end_time)
+    if action == 'venue' and lecturer and a.status == 'scheduled' and now < end:
+        text = fields.CharField(max_length=500).run_validation(request.data.get('venue'))
+        a.slot.venue = validate_venue(a.slot.meeting_format, text)
+        a.slot.save(update_fields=['venue'])
+        return Response({'venue': a.slot.venue})
+    if action == 'report' and now >= end and not a.verified_at and a.status in ('scheduled', 'ended'):
+        if a.status == 'scheduled':
+            finish_session(a)
+        field = 'lecturer_report' if lecturer else 'student_report'
+        if getattr(a, field):
+            raise ValidationError("Your report has already been recorded.")
+        setattr(a, field, fields.CharField(max_length=500).run_validation(request.data.get('reason')))
+        a.save(update_fields=[field])
+        return Response({'state': 'under review'})
+    if a.status != 'scheduled' or not start-timedelta(minutes=10) <= now < end:
+        raise ValidationError("Check-in opens 10 minutes before the meeting and closes at its end.")
+    if action == 'end' and lecturer:
+        if not a.verified_at:
+            raise ValidationError('Verify attendance before ending the consultation.')
+        finish_session(a)
+        return Response({'state': a.status})
+    if a.verified_at:
+        raise ValidationError("Attendance already verified.")
+    result = {}
+    if action == 'start' and lecturer:
+        a.lecturer_checkin = a.lecturer_checkin or now
+        code = f'{secrets.randbelow(1000000):06d}'
+        a.code_expiry = min(now + timedelta(minutes=5), end)
+        a.code_digest = digest(a, code)
+        a.attempts = 0
+        result = {'code': code, 'expires': a.code_expiry}
+    elif action == 'checkin' and user.role == 'student':
+        a.student_checkin = a.student_checkin or now
+    elif action == 'verify' and user.role == 'student':
+        if not a.code_digest or now >= a.code_expiry or a.attempts >= 5:
+            raise ValidationError("Ask your lecturer for a new code.")
+        code = str(request.data.get('code', ''))
+        if not constant_time_compare(a.code_digest, digest(a, code)):
+            a.attempts += 1
+            a.save(update_fields=['attempts'])
+            return Response({'detail': f'Invalid code. {5-a.attempts} attempts left.'}, status=400)
+        a.student_checkin = a.student_checkin or now
+        a.verified_at = now
+        a.code_digest = ''
+    else:
+        raise PermissionDenied()
+    a.save()
+    return Response(result)

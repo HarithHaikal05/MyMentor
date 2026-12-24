@@ -1,0 +1,460 @@
+import AcademicProfile from './AcademicProfile';
+import { LiveSession, RequestForm, RequestList, Proposal, Hours } from './Workflow';
+import { useState } from 'react';
+import { Mail } from 'lucide-react';
+import { formatDateTime, formatWeekdayDate, initials } from '../lib/format';
+import { notificationsApi } from '../modules/notifications/api';
+import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
+import LecturerSummaryForm from '../consultation/LecturerSummaryForm';
+import StudentReflectionForm from '../consultation/StudentReflectionForm';
+import SentimentOverview from '../sentiment/SentimentOverview';
+import Account from '../pages/auth/Account';
+import Dashboard, { Progress, Advisor } from './Dashboard';
+import { Availability, Booking, Cancel } from './Schedule';
+import { Panel, Heading, Link, Event, Sessions } from './shared';
+
+function Alerts({ alerts, refresh }) {
+  const [error, setError] = useState('');
+  async function read(id) {
+    try {
+      await notificationsApi.markAlertRead(id);
+      refresh();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  return (
+    <>
+      <Heading title="Inbox" subtitle={alerts.filter((a) => !a.is_read).length + ' unread'} />
+      <Panel>
+        {error && <p role="alert">{error}</p>}
+        {!alerts.length && <p>Your inbox is empty.</p>}
+        {alerts.map((a) => (
+          <div className="item" key={a.id}>
+            <span className="symbol">
+              <Mail />
+            </span>
+            <div className="grow">
+              <h3>{a.title}</h3>
+              <p>{a.message}</p>
+              <small>{formatDateTime(a.created_at)}</small>
+            </div>
+            {!a.is_read && (
+              <button className="btn pale" onClick={() => read(a.id)}>
+                Mark as read
+              </button>
+            )}
+          </div>
+        ))}
+      </Panel>
+    </>
+  );
+}
+function Tabs({ page, params, options }) {
+  return (
+    <div className="tabs flex">
+      {Object.entries(options).map(([key, label]) => (
+        <a
+          key={key}
+          className={'btn ' + ((params.show || Object.keys(options)[0]) === key ? '' : 'pale')}
+          href={'#' + page + '?show=' + key}
+        >
+          {label}
+        </a>
+      ))}
+    </div>
+  );
+}
+function Directory({ people, semester, params, past, query, setQuery }) {
+  const below = people.filter((p) => p.count < semester?.min_sessions);
+  const met = people.filter((p) => p.count >= semester?.min_sessions);
+  const shown = ({ below, met }[params.show] || people).filter((p) =>
+    (p.name + ' ' + p.email + ' ' + p.username).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <Heading title="My students" subtitle={semester?.semester_name || 'Your assigned students'}>
+        <Link to="cases">Compliance reviews</Link>
+      </Heading>
+      <Tabs
+        page="students"
+        params={params}
+        options={{
+          all: 'All students · ' + people.length,
+          ...(semester && {
+            below: 'Below target · ' + below.length,
+            met: 'Target met · ' + met.length,
+          }),
+        }}
+      />
+      <Panel>
+        <input
+          type="search"
+          className="input directory-search"
+          aria-label="Search students"
+          placeholder="Search by name, username or email"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {shown.map((p) => {
+          const last = past.find((a) => a.student === p.id);
+          return (
+            <a key={p.id} className="item" href={'#profile?id=' + p.id}>
+              <span className="avatar">{initials(p.name)}</span>
+              <div className="grow">
+                <h4>{p.name}</h4>
+                <p>{p.email || p.username}</p>
+              </div>
+              <div className="grow">
+                {last
+                  ? 'Last session · ' + formatWeekdayDate(last.when.date)
+                  : 'No previous session'}
+              </div>
+              <span
+                className={
+                  'pill ' + (semester ? (p.count >= semester.min_sessions ? 'green' : 'amber') : '')
+                }
+              >
+                {p.count}
+                {semester ? ' of ' + semester.min_sessions : ' completed'}
+              </span>
+              <span className="action">View profile →</span>
+            </a>
+          );
+        })}
+        {!shown.length && <p>No students found.</p>}
+      </Panel>
+    </>
+  );
+}
+function Profile({ lecturer, person, semester, upcoming, past, completed }) {
+  const mine = (a) => (lecturer ? a.student === person.id : a.when.lecturer === person.id);
+  const next = person && upcoming.find(mine);
+  return (
+    <>
+      <Heading title={lecturer ? 'Student profile' : 'My advisor'}>
+        <Link to={lecturer ? 'students' : 'dashboard'}>{lecturer ? 'My students' : 'Home'}</Link>
+      </Heading>
+      {!person ? (
+        <Panel title="No advisor assigned">
+          Contact your programme administrator to check your assignment.
+        </Panel>
+      ) : (
+        <div className="stack">
+          <Panel tone="bar">
+            <div className="flex">
+              <span className="avatar">{initials(person.name)}</span>
+              <div>
+                <h2>{person.name}</h2>
+                <p>{lecturer ? person.username : 'Academic advisor'}</p>
+                <a className="action" href={'mailto:' + person.email}>
+                  {person.email}
+                </a>
+              </div>
+            </div>
+            {!lecturer && <Progress count={completed.length} semester={semester} />}
+          </Panel>
+          {lecturer && <AcademicProfile key={person.id} person={person} semester={semester} />}
+          <div className="grid">
+            <Panel title="Consultation record">
+              <Sessions items={past.filter(mine)} lecturer={false} records />
+            </Panel>
+            <Panel title="Next appointment">
+              <Event session={next} />
+              {next ? (
+                <Link to={'appointment?id=' + next.id}>View appointment</Link>
+              ) : (
+                !lecturer && <Link to="book">Book a consultation</Link>
+              )}
+            </Panel>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+function Detail({ a, lecturer, people, user, finish, requests }) {
+  const r = a.record;
+  const contact = people.find((p) => p.id === a.student);
+  return (
+    <>
+      <Heading title={r ? 'Session record' : 'Appointment details'}>
+        <Link to={r ? 'records' : 'appointments'}>{r ? 'All records' : 'Appointments'}</Link>
+      </Heading>
+      <div className="grid">
+        <div className="stack">
+          <Panel>
+            <Event session={a} />
+            <h4>{formatWeekdayDate(a.when.date)}</h4>
+            <div className="bottom">
+              <span className="pill">
+                {a.status === 'scheduled'
+                  ? 'Confirmed'
+                  : a.status === 'incomplete'
+                    ? 'Documentation pending'
+                    : a.status}
+              </span>
+            </div>
+            {a.cancellation_reason && <p>{a.cancellation_reason}</p>}
+            {requests
+              .filter(
+                (p) =>
+                  p.state === 'accepted' &&
+                  p.original &&
+                  (p.original === a.id || p.booking === a.id),
+              )
+              .map((p) => (
+                <Link
+                  key={p.id}
+                  to={'appointment?id=' + (p.original === a.id ? p.booking : p.original)}
+                >
+                  {p.original === a.id
+                    ? 'View replacement appointment'
+                    : 'View original appointment'}
+                </Link>
+              ))}
+          </Panel>
+          <LiveSession key={a.id} session={a} {...{ lecturer, finish, requests }} />
+          {r && (
+            <Panel title="Consultation notes">
+              {[
+                ['Advisor summary', r.lecturer_summary],
+                ['Student reflection', r.student_reflection],
+                ['Feedback', r.student_feedback],
+                ...r.follow_up_questions.map((q) => [q.question_text, q.student_answer]),
+              ].map(([title, value], i) => (
+                <div className="summary" key={i}>
+                  <span>{title}</span>
+                  <div>{value || 'Awaiting response'}</div>
+                </div>
+              ))}
+            </Panel>
+          )}
+        </div>
+        {!lecturer && !r && a.when.lecturer === user.assigned_advisor?.id ? (
+          <Advisor user={user} />
+        ) : (
+          <Panel tone="stack" title={lecturer ? a.student_name : a.lecturer_name}>
+            {lecturer ? (
+              contact && <Link to={'profile?id=' + contact.id}>Student profile</Link>
+            ) : (
+              <Link to="advisor">My advisor</Link>
+            )}
+            {a.status === 'incomplete' && (
+              <a
+                className="btn"
+                href={'#' + (lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + a.id}
+              >
+                {lecturer ? 'Write summary' : 'Write reflection'}
+              </a>
+            )}
+          </Panel>
+        )}
+      </div>
+    </>
+  );
+}
+export default function Pages(props) {
+  const {
+    page,
+    user,
+    params,
+    lecturer,
+    people,
+    upcoming,
+    sessions,
+    past,
+    finish,
+    due,
+    semester,
+    completed,
+  } = props;
+  const id = Number(params.id);
+  const a = sessions.find((s) => s.id === id);
+  const missing = (
+    <Panel title="This item is unavailable">
+      <Link to="dashboard">Home</Link>
+    </Panel>
+  );
+  if (page === 'account') return <Account user={user} />;
+  if (page === 'notifications') return <Alerts {...props} />;
+  if (page === 'request') return <RequestForm {...props} />;
+  if (page === 'proposal') return <Proposal {...props} />;
+  if (page === 'hours' && lecturer) return <Hours {...props} />;
+  if (page === 'appointments') {
+    const pending = props.requests.filter((p) => p.state === 'pending');
+    const list =
+      params.show === 'requests'
+        ? pending
+        : params.show === 'cancelled'
+          ? props.requests.filter((p) => ['expired', 'withdrawn', 'declined'].includes(p.state))
+          : [];
+
+    const items =
+      params.show === 'cancelled'
+        ? sessions.filter((s) => s.status === 'cancelled').reverse()
+        : params.show === 'past'
+          ? sessions
+              .filter((s) => ['incomplete', 'completed', 'ended'].includes(s.status))
+              .reverse()
+          : params.show === 'requests'
+            ? []
+            : upcoming;
+    return (
+      <>
+        <Heading title="Appointments" subtitle="Your consultation schedule and history.">
+          <div className="flex">
+            {!lecturer && (
+              <a className="btn" href="#request">
+                Request appointment
+              </a>
+            )}
+            <a className="btn pale" href={lecturer ? '#availability' : '#book'}>
+              {lecturer ? 'Consultation hours' : 'Book available slot'}
+            </a>
+          </div>
+        </Heading>
+        <Tabs
+          {...props}
+          options={{
+            upcoming: 'Upcoming',
+            requests: lecturer ? 'Requests' : 'Pending',
+            past: 'Past',
+            cancelled: 'Cancelled',
+          }}
+        />
+        <Panel>
+          <RequestList items={list} />
+          {(!list.length || items.length > 0) && (
+            <Sessions
+              items={items}
+              lecturer={lecturer}
+              empty={
+                params.show === 'requests'
+                  ? 'No pending requests.'
+                  : 'No appointments in this view.'
+              }
+            />
+          )}
+          <div className="bottom">
+            <button className="action" onClick={props.refresh}>
+              Refresh appointments
+            </button>
+          </div>
+        </Panel>
+      </>
+    );
+  }
+  if (page === 'records')
+    return (
+      <>
+        <Heading
+          title={lecturer ? 'Session records' : 'My learning'}
+          subtitle={semester?.semester_name || 'Consultation history'}
+        />
+        <div className="grid">
+          <div>
+            {!lecturer && due.length > 0 && (
+              <Panel tone="plum stack focus-session">
+                <div className="cap">Reflection due · {formatWeekdayDate(due[0].when.date)}</div>
+                <h2>{due[0].purpose}</h2>
+                <div>What will you take away from this session?</div>
+                <div className="flex">
+                  <a className="btn orange" href={'#student-reflection?id=' + due[0].id}>
+                    Write reflection
+                  </a>
+                  <Link to={'record?id=' + due[0].id}>Read notes</Link>
+                </div>
+              </Panel>
+            )}
+            <Tabs
+              {...props}
+              options={{
+                all: 'All sessions',
+                due: lecturer ? 'Summary due' : 'Reflection due',
+                complete: 'Completed',
+              }}
+            />
+            <Panel>
+              <Sessions
+                items={
+                  params.show === 'due'
+                    ? due
+                    : params.show === 'complete'
+                      ? past.filter((s) => s.status === 'completed')
+                      : past
+                }
+                records
+                lecturer={lecturer}
+              />
+            </Panel>
+          </div>
+          <div className="stack">
+            <Panel title={lecturer ? 'Awaiting summary' : 'Your progress'}>
+              {lecturer ? (
+                <Sessions items={due} records lecturer empty="No outstanding summaries." />
+              ) : (
+                <Progress count={completed.length} semester={semester} />
+              )}
+            </Panel>
+            {!lecturer && past[0]?.record?.lecturer_summary && (
+              <Panel title="Latest advisor notes">
+                <div className="note">{past[0].record.lecturer_summary}</div>
+                <div className="bottom">
+                  <Link to={'record?id=' + past[0].id}>View session record</Link>
+                </div>
+              </Panel>
+            )}
+          </div>
+        </div>
+      </>
+    );
+  if (page === 'appointment' || page === 'record') return a ? <Detail {...props} a={a} /> : missing;
+  if (page === 'cancel')
+    return a?.status === 'scheduled' ? <Cancel session={a} finish={finish} /> : missing;
+  if (page === (lecturer ? 'lecturer-summary' : 'student-reflection')) {
+    const Form = lecturer ? LecturerSummaryForm : StudentReflectionForm;
+    return params.id && a?.status !== 'incomplete' ? (
+      missing
+    ) : (
+      <div className="mm-scheduling">
+        <Form
+          appointments={sessions}
+          initialAppointmentId={id}
+          onSubmitted={(r) =>
+            finish('record?id=' + r.appointment_id, 'Your response has been saved.')
+          }
+          onCancel={() => (location.hash = 'records')}
+        />
+      </div>
+    );
+  }
+  if (lecturer) {
+    if (page === 'students') return <Directory {...props} />;
+    if (page === 'cases')
+      return (
+        <div className="mm-scheduling">
+          <Link to="students">My students</Link>
+          <LecturerMenteeTracking user={user} />
+        </div>
+      );
+    if (page === 'profile') {
+      const person = people.find((p) => p.id === id);
+      return person ? <Profile {...props} person={person} /> : missing;
+    }
+    if (['availability', 'slot', 'remove'].includes(page)) return <Availability {...props} />;
+    if (page === 'feedback')
+      return (
+        <>
+          <Heading title="Feedback" />
+          <div className="mm-scheduling">
+            <SentimentOverview />
+          </div>
+        </>
+      );
+  } else {
+    if (page === 'book') return <Booking {...props} />;
+    if (page === 'advisor') return <Profile {...props} person={user.assigned_advisor} />;
+  }
+  return <Dashboard {...props} />;
+}

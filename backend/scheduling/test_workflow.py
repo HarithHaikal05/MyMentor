@@ -1,0 +1,149 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.utils import timezone
+from rest_framework.test import APITestCase
+
+from accounts.models import User
+from consultation.models import PostConsultationRecord
+from .models import Appointment, AvailabilitySlot, Proposal
+from .services import update_expired_appointments
+
+
+class WorkflowTests(APITestCase):
+    def setUp(self):
+        self.l = User.objects.create_user(username='advisor', role='lecturer')
+        self.s = User.objects.create_user(username='student', role='student', assigned_advisor=self.l)
+        self.other = User.objects.create_user(username='peer', role='student', assigned_advisor=self.l)
+        self.day = timezone.localdate()+timedelta(days=3)
+        self.w = dict(date=str(self.day), start_time='09:00', end_time='09:30', meeting_format='in_person')
+        self.topic = 'Discuss study plan'
+        self.now = timezone.localtime().replace(hour=9, minute=4, second=0, microsecond=0)+timedelta(days=3)
+
+    def post(self, user, path, status=200, **data):
+        self.client.force_authenticate(user)
+        response = self.client.post('/api/scheduling/'+path+'/', data, format='json')
+        self.assertEqual(response.status_code, status, response.data)
+        return response.data
+
+    def propose(self, **fields):
+        data = {'purpose': self.topic, 'options':[self.w], **fields}
+        return 'requests/'+str(self.post(self.s,'requests',201,**data)['id'])
+
+    def book(self):
+        slot = AvailabilitySlot.objects.create(lecturer=self.l, **self.w)
+        pk = self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)['id']
+        return Appointment.objects.get(pk=pk)
+
+    def test_counter_and_accept_without_published_hours(self):
+        path = self.propose()
+        self.post(self.s, path,403,action='accept',venue='A')
+        self.post(self.other,path,404,action='accept',venue='A')
+        self.post(self.l,path,201,action='counter',options=[self.w],venue='Room 2')
+        new = 'requests/'+str(Proposal.objects.get(state='pending').pk)
+        self.post(self.s,new,action='accept',venue='Changed')
+        self.post(self.s,new,400,action='accept')
+        self.assertEqual(Appointment.objects.get().slot.venue,'Room 2')
+        self.assertTrue(Appointment.objects.get().slot.private)
+
+    def test_decline_withdraw_and_expire(self):
+        path = self.propose()
+        self.post(self.l,path,400,action='decline')
+        self.post(self.l,path,action='decline',reason='Teaching')
+        path = self.propose()
+        self.post(self.s,path,action='withdraw')
+        self.propose()
+        with patch('django.utils.timezone.now',return_value=self.now):
+            self.client.get('/api/scheduling/requests/')
+        self.assertEqual(Proposal.objects.first().state,'expired')
+
+    def test_reschedule_preserves_original_when_slot_taken(self):
+        a = self.book()
+        w = dict(self.w,start_time='11:00',end_time='11:30')
+        path = self.propose(original=a.pk,options=[w])
+        slot = AvailabilitySlot.objects.create(lecturer=self.l, **w)
+        self.post(self.other,'appointments',201,slot=slot.id,purpose=self.topic)
+        self.post(self.l,path,400,action='accept',venue='School office')
+        a.refresh_from_db()
+        self.assertEqual(a.status,'scheduled')
+        self.assertEqual(Proposal.objects.get().state,'pending')
+
+    def test_successful_reschedule(self):
+        a = self.book()
+        w = dict(self.w,start_time='11:00',end_time='11:30')
+        p = self.post(self.l,'requests',201,original=a.pk,options=[w],venue='Room 1')
+        self.post(self.s,'requests/'+str(p['id']),action='accept')
+        a.refresh_from_db()
+        self.assertEqual(a.status,'cancelled')
+        self.assertFalse(a.slot.is_active)
+        self.assertEqual(Appointment.objects.get(status='scheduled').slot.venue,'Room 1')
+
+    def test_series_blocking_conflicts_and_room_privacy(self):
+        values = dict(self.w,end_time='10:00',duration=30,until=str(self.day+timedelta(days=7)),venue='Private')
+        self.post(self.s,'hours',403,**values)
+        self.assertEqual(self.post(self.l,'hours',201,**values)['count'],4)
+        self.post(self.l,'hours',400,**values)
+        self.post(self.l,'hours',action='block',date=str(self.day))
+        slot = AvailabilitySlot.objects.first()
+        self.post(self.s,'appointments',400,slot=slot.pk,purpose=self.topic)
+        rows = self.client.get('/api/scheduling/slots/').data
+        self.assertEqual(len(rows),2)
+        self.assertNotIn('venue',rows[0])
+        self.post(self.l,'hours',action='unblock',date=str(self.day))
+        self.post(self.s,'appointments',201,slot=slot.pk,purpose=self.topic)
+        self.post(self.l,'hours',400,action='block',date=str(self.day))
+
+    def test_lecturer_cancellation_retires_slot(self):
+        a = self.book()
+        self.post(self.l,f'appointments/{a.pk}/cancel',cancellation_reason='Not available')
+        self.assertFalse(AvailabilitySlot.objects.get(pk=a.slot_id).is_active)
+
+    def test_code_expiry_limit_ownership_and_documentation(self):
+        a = self.book()
+        path = f'attendance/{a.pk}'
+        self.post(self.l,path,400,action='start')
+        with patch('django.utils.timezone.now',return_value=self.now):
+            self.post(self.other,path,404,action='checkin')
+            self.post(self.s,path,403,action='start')
+            self.post(self.s,path,action='checkin')
+            code = self.post(self.l,path,action='start')['code']
+            self.post(self.l,path,400,action='end')
+            for _ in range(5):
+                self.post(self.s,path,400,action='verify',code='wrong')
+            self.post(self.s,path,400,action='verify',code=code)
+            code = self.post(self.l,path,action='start')['code']
+        with patch('django.utils.timezone.now',return_value=self.now+timedelta(minutes=6)):
+            self.post(self.s,path,400,action='verify',code=code)
+            code = self.post(self.l,path,action='start')['code']
+            self.post(self.s,path,action='verify',code=code)
+            self.post(self.s,path,400,action='verify',code=code)
+            self.assertFalse(PostConsultationRecord.objects.exists())
+            self.post(self.l,path,action='end')
+            a.refresh_from_db()
+            self.assertTrue(a.verified_at)
+            self.assertEqual(a.status,'incomplete')
+            self.assertTrue(PostConsultationRecord.objects.filter(appointment_id=a.pk).exists())
+
+    def test_no_show_and_disputed_reports(self):
+        a = self.book()
+        path=f'attendance/{a.pk}'
+        with patch('django.utils.timezone.now',return_value=self.now+timedelta(hours=1)):
+            update_expired_appointments()
+            self.post(self.s,path,action='report',reason='I waited')
+            self.post(self.l,path,action='report',reason='Student absent')
+            a.refresh_from_db()
+            self.assertTrue(a.student_report and a.lecturer_report)
+            self.assertFalse(a.verified_at)
+            self.assertEqual(a.status,'ended')
+            self.assertFalse(PostConsultationRecord.objects.exists())
+            self.assertEqual(self.client.get(f'/api/consultation/{a.pk}/').status_code,400)
+
+    def test_cancelled_student_cannot_read_reused_room(self):
+        a = self.book()
+        self.post(self.s, f'appointments/{a.pk}/cancel', cancellation_reason='Timetable clash')
+        AvailabilitySlot.objects.filter(pk=a.slot_id).update(venue='Private room')
+        self.post(self.other, 'appointments', 201, slot=a.slot_id, purpose=self.topic)
+        self.client.force_authenticate(self.s)
+        response = self.client.get(f'/api/scheduling/appointments/{a.pk}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Private room', str(response.data))
