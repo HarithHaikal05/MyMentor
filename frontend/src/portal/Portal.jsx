@@ -6,6 +6,7 @@ import {
   BookOpen,
   UserRound,
   Bell,
+  ChevronDown,
   LogOut,
   Users,
   Clock,
@@ -17,6 +18,7 @@ import logo from '../assets/mymentor-logo.png';
 import { notificationsApi } from '../modules/notifications/api';
 import { loadPortal } from './data';
 import Pages from './Pages';
+import NotificationDetailModal, { formatFriendlyRelative } from './NotificationModal';
 import './campus.css';
 
 const home = ['dashboard', 'Home', House];
@@ -68,6 +70,9 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState(null);
   const [toast, setToast] = useState(null);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [selectedAlert, setSelectedAlert] = useState(null);
+  const bellMenuRef = useRef(null);
   const seenAlertIdsRef = useRef(null);
   const lecturer = user.role === 'lecturer';
   const page = aliases[path] || path || 'dashboard';
@@ -137,27 +142,107 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     return () => window.removeEventListener('focus', update);
   }, []);
   useEffect(() => {
-    const clear = () => setNotice((n) => (n?.route === location.hash.slice(1) ? n : null));
+    const clear = () => {
+      setNotice((n) => (n?.route === location.hash.slice(1) ? n : null));
+      setBellOpen(false);
+    };
     window.addEventListener('hashchange', clear);
     return () => window.removeEventListener('hashchange', clear);
   }, []);
-  const unreadCount = (data?.alerts || []).filter((a) => !a.is_read).length;
-  const unread = unreadCount > 0;
+  useEffect(() => {
+    if (!bellOpen) return undefined;
+    function onPointerDown(event) {
+      if (bellMenuRef.current && !bellMenuRef.current.contains(event.target)) {
+        setBellOpen(false);
+      }
+    }
+    function onKeyDown(event) {
+      if (event.key === 'Escape') setBellOpen(false);
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [bellOpen]);
+
+  async function openDropdownAlert(item) {
+    setBellOpen(false);
+    setSelectedAlert(item.is_read ? item : { ...item, is_read: true });
+    if (!item.is_read) {
+      try {
+        await notificationsApi.markAlertRead(item.id);
+        refresh();
+      } catch {
+        // Ignore transient mark-read failure.
+      }
+    }
+  }
+
+  const latestAlerts = (data?.alerts || []).slice(0, 5);
+  const unread = (data?.alerts || []).some((a) => !a.is_read);
   const bell = (
-    <a
-      href="#notifications"
-      className="inbox-link"
-      aria-current={page === 'notifications' ? 'page' : undefined}
-      aria-label={unread ? `Inbox, ${unreadCount} unread messages` : 'Inbox'}
-    >
-      <span className={unread ? 'bell' : undefined}>
-        <Bell size={20} />
-      </span>
-      {unreadCount > 0 && (
-        <span className="inbox-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+    <div className="bell-menu-wrap" ref={bellMenuRef}>
+      <button
+        type="button"
+        className={'inbox-link bell-trigger' + (bellOpen ? ' open' : '')}
+        aria-expanded={bellOpen}
+        aria-haspopup="menu"
+        aria-label={unread ? 'Notifications, unread messages' : 'Notifications'}
+        onClick={() => setBellOpen((open) => !open)}
+      >
+        <span className={unread ? 'bell' : undefined}>
+          <Bell size={20} />
+        </span>
+        {!lecturer && 'Inbox'}
+        <ChevronDown
+          size={15}
+          className={'bell-arrow' + (bellOpen ? ' open' : '')}
+          aria-hidden="true"
+        />
+      </button>
+
+      {bellOpen && (
+        <div className="bell-dropdown" role="menu" aria-label="Latest notifications">
+          <div className="bell-dropdown-head">
+            <strong>Recent notifications</strong>
+            <span>Latest {latestAlerts.length}</span>
+          </div>
+          {latestAlerts.length === 0 ? (
+            <div className="bell-dropdown-empty">No notifications yet.</div>
+          ) : (
+            <div className="bell-dropdown-list">
+              {latestAlerts.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  role="menuitem"
+                  className={'bell-dropdown-item' + (item.is_read ? '' : ' is-unread')}
+                  onClick={() => openDropdownAlert(item)}
+                >
+                  <span
+                    className={'bell-item-dot' + (item.is_read ? ' read' : '')}
+                    aria-hidden="true"
+                  />
+                  <span className="bell-item-text">
+                    <span className="bell-item-subject">{item.title}</span>
+                    <small>{formatFriendlyRelative(item.created_at)}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <a
+            href="#notifications"
+            className="bell-dropdown-footer"
+            onClick={() => setBellOpen(false)}
+          >
+            Read all notifications
+          </a>
+        </div>
       )}
-      {!lecturer && 'Inbox'}
-    </a>
+    </div>
   );
   const account = (
     <div className="user">
@@ -288,9 +373,17 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
           <div className="inbox-toast-body">
             <strong>{toast.title}</strong>
             <p>{toast.message}</p>
-            <a href="#notifications" onClick={() => setToast(null)}>
-              Open inbox
-            </a>
+            <button
+              type="button"
+              className="inbox-toast-link"
+              onClick={() => {
+                const current = toast;
+                setToast(null);
+                openDropdownAlert(current);
+              }}
+            >
+              Read details
+            </button>
           </div>
           <button
             type="button"
@@ -302,6 +395,12 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
           </button>
         </div>
       )}
+      <NotificationDetailModal
+        alert={selectedAlert}
+        lecturer={lecturer}
+        sessions={data?.sessions || []}
+        onClose={() => setSelectedAlert(null)}
+      />
     </div>
   );
 }

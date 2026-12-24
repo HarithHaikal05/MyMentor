@@ -8,6 +8,7 @@ import {
   LecturerMenteeTracking,
   groupAlertsByPeriod,
 } from '../modules/notifications/Module4App';
+import NotificationDetailModal from './NotificationModal';
 import LecturerSummaryForm from '../consultation/LecturerSummaryForm';
 import StudentReflectionForm from '../consultation/StudentReflectionForm';
 import SentimentOverview from '../sentiment/SentimentOverview';
@@ -16,10 +17,11 @@ import Dashboard, { Progress, Advisor } from './Dashboard';
 import { Availability, Booking, Cancel } from './Schedule';
 import { Panel, Heading, Link, Event, Sessions } from './shared';
 
-function Alerts({ alerts, refresh }) {
+function Alerts({ alerts, refresh, lecturer, sessions = [] }) {
   const [error, setError] = useState('');
   const [markingAll, setMarkingAll] = useState(false);
   const [toggled, setToggled] = useState({});
+  const [selected, setSelected] = useState(null);
 
   const groups = useMemo(() => groupAlertsByPeriod(alerts), [alerts]);
   const unreadCount = useMemo(
@@ -46,6 +48,13 @@ function Alerts({ alerts, refresh }) {
       refresh();
     } catch (e) {
       setError(e.message);
+    }
+  }
+
+  async function openAlert(item) {
+    setSelected(item.is_read ? item : { ...item, is_read: true });
+    if (!item.is_read) {
+      await read(item.id);
     }
   }
 
@@ -111,7 +120,19 @@ function Alerts({ alerts, refresh }) {
                   {open && (
                     <div className="inbox-group-items">
                       {group.items.map((a) => (
-                        <div className="item" key={a.id}>
+                        <div
+                          className={'item inbox-item-clickable' + (a.is_read ? '' : ' is-unread')}
+                          key={a.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openAlert(a)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openAlert(a);
+                            }
+                          }}
+                        >
                           <span className="symbol">
                             <Mail />
                           </span>
@@ -124,7 +145,10 @@ function Alerts({ alerts, refresh }) {
                             <button
                               type="button"
                               className="btn pale"
-                              onClick={() => read(a.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                read(a.id);
+                              }}
                             >
                               Mark as read
                             </button>
@@ -139,6 +163,13 @@ function Alerts({ alerts, refresh }) {
           </div>
         )}
       </Panel>
+
+      <NotificationDetailModal
+        alert={selected}
+        lecturer={lecturer}
+        sessions={sessions}
+        onClose={() => setSelected(null)}
+      />
     </>
   );
 }
