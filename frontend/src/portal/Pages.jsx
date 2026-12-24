@@ -1,10 +1,13 @@
 import AcademicProfile from './AcademicProfile';
 import { LiveSession, RequestForm, RequestList, Proposal, Hours } from './Workflow';
-import { useState } from 'react';
-import { Mail } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronRight, Mail } from 'lucide-react';
 import { formatDateTime, formatWeekdayDate, initials } from '../lib/format';
 import { notificationsApi } from '../modules/notifications/api';
-import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
+import {
+  LecturerMenteeTracking,
+  groupAlertsByPeriod,
+} from '../modules/notifications/Module4App';
 import LecturerSummaryForm from '../consultation/LecturerSummaryForm';
 import StudentReflectionForm from '../consultation/StudentReflectionForm';
 import SentimentOverview from '../sentiment/SentimentOverview';
@@ -15,7 +18,29 @@ import { Panel, Heading, Link, Event, Sessions } from './shared';
 
 function Alerts({ alerts, refresh }) {
   const [error, setError] = useState('');
+  const [markingAll, setMarkingAll] = useState(false);
+  const [toggled, setToggled] = useState({});
+
+  const groups = useMemo(() => groupAlertsByPeriod(alerts), [alerts]);
+  const unreadCount = useMemo(
+    () => alerts.reduce((count, a) => count + (a.is_read ? 0 : 1), 0),
+    [alerts]
+  );
+
+  function isGroupOpen(group, index) {
+    if (Object.prototype.hasOwnProperty.call(toggled, group.key)) {
+      return Boolean(toggled[group.key]);
+    }
+    return index === 0;
+  }
+
+  function toggleGroup(group, index) {
+    const currentlyOpen = isGroupOpen(group, index);
+    setToggled((prev) => ({ ...prev, [group.key]: !currentlyOpen }));
+  }
+
   async function read(id) {
+    setError('');
     try {
       await notificationsApi.markAlertRead(id);
       refresh();
@@ -23,29 +48,96 @@ function Alerts({ alerts, refresh }) {
       setError(e.message);
     }
   }
+
+  async function readAll() {
+    setError('');
+    setMarkingAll(true);
+    try {
+      await notificationsApi.markAllRead();
+      refresh();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setMarkingAll(false);
+    }
+  }
+
   return (
     <>
-      <Heading title="Inbox" subtitle={alerts.filter((a) => !a.is_read).length + ' unread'} />
+      <Heading title="Inbox" subtitle={unreadCount + ' unread'}>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            className="btn pale"
+            onClick={readAll}
+            disabled={markingAll}
+          >
+            {markingAll ? 'Marking...' : 'Mark all as read'}
+          </button>
+        )}
+      </Heading>
       <Panel>
         {error && <p role="alert">{error}</p>}
-        {!alerts.length && <p>Your inbox is empty.</p>}
-        {alerts.map((a) => (
-          <div className="item" key={a.id}>
-            <span className="symbol">
-              <Mail />
-            </span>
-            <div className="grow">
-              <h3>{a.title}</h3>
-              <p>{a.message}</p>
-              <small>{formatDateTime(a.created_at)}</small>
-            </div>
-            {!a.is_read && (
-              <button className="btn pale" onClick={() => read(a.id)}>
-                Mark as read
-              </button>
-            )}
+        {!groups.length && <p>Your inbox is empty.</p>}
+        {groups.length > 0 && (
+          <div className="inbox-groups">
+            {groups.map((group, index) => {
+              const open = isGroupOpen(group, index);
+              return (
+                <section className="inbox-group" key={group.key}>
+                  <button
+                    type="button"
+                    className="inbox-group-toggle"
+                    aria-expanded={open}
+                    onClick={() => toggleGroup(group, index)}
+                  >
+                    <span className="inbox-group-left">
+                      <ChevronRight
+                        className={'inbox-group-chevron' + (open ? ' open' : '')}
+                        size={18}
+                        aria-hidden="true"
+                      />
+                      <span className="inbox-group-label">{group.label}</span>
+                    </span>
+                    <span className="inbox-group-meta">
+                      {group.unreadCount > 0 && (
+                        <span className="inbox-group-unread">
+                          {group.unreadCount} unread
+                        </span>
+                      )}
+                      <span className="inbox-group-count">{group.items.length}</span>
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="inbox-group-items">
+                      {group.items.map((a) => (
+                        <div className="item" key={a.id}>
+                          <span className="symbol">
+                            <Mail />
+                          </span>
+                          <div className="grow">
+                            <h3>{a.title}</h3>
+                            <p>{a.message}</p>
+                            <small>{formatDateTime(a.created_at)}</small>
+                          </div>
+                          {!a.is_read && (
+                            <button
+                              type="button"
+                              className="btn pale"
+                              onClick={() => read(a.id)}
+                            >
+                              Mark as read
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
           </div>
-        ))}
+        )}
       </Panel>
     </>
   );

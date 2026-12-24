@@ -70,7 +70,7 @@ function getTimeGroup(isoDate, now = new Date()) {
   return { key: `month-${monthKey}`, label };
 }
 
-function groupAlertsByPeriod(alerts) {
+export function groupAlertsByPeriod(alerts) {
   const now = new Date();
   const groupMap = new Map();
 

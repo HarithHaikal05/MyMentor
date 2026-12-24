@@ -1198,3 +1198,66 @@
   .campus.faculty header .user { padding-left: 10px; gap: 10px; }
   .campus.faculty header img { width: clamp(105px, 35vw, 137px); }
 }
+
+/* Collapsible date groups inside the redesigned Inbox */
+.campus .inbox-groups {
+  display: flex;
+  flex-direction: column;
+}
+.campus .inbox-group {
+  border-bottom: 1px solid rgba(46, 16, 73, 0.1);
+}
+.campus .inbox-group:last-child {
+  border-bottom: none;
+}
+.campus .inbox-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  transition: background-color 0.15s ease;
+}
+.campus .inbox-group-toggle:hover {
+  background: rgba(91, 44, 131, 0.06);
+}
+.campus .inbox-group-left,
+.campus .inbox-group-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.campus .inbox-group-chevron {
+  transition: transform 0.15s ease;
+  opacity: 0.75;
+}
+.campus .inbox-group-chevron.open {
+  transform: rotate(90deg);
+}
+.campus .inbox-group-unread {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+}
+.campus .inbox-group-count {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(91, 44, 131, 0.1);
+}
+.campus .inbox-group-items {
+  padding-left: 12px;
+}
