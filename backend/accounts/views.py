@@ -21,6 +21,7 @@ from mymentor.throttling import (
 )
 from scheduling.models import Appointment
 from scheduling.services import update_expired_appointments
+from sentiment.models import SentimentAnalysisResult
 from scheduling.session_views import (
     csrf_token,
     current_user_with_roles,
@@ -476,8 +477,16 @@ def admin_overview(request):
         cancelled=Count('id', filter=Q(status=Appointment.Status.CANCELLED)),
     )
 
+    sentiment_counts = SentimentAnalysisResult.objects.aggregate(
+        analyzed=Count('id'),
+        positive=Count('id', filter=Q(label='Positive')),
+        neutral=Count('id', filter=Q(label='Neutral')),
+        concerning=Count('id', filter=Q(label='Concerning')),
+        at_risk=Count('id', filter=Q(is_at_risk=True)),
+    )
+
     recent_feedback = (
-        PostConsultationRecord.objects.select_related('student', 'lecturer')
+        PostConsultationRecord.objects.select_related('student', 'lecturer', 'sentiment_result')
         .exclude(student_feedback__isnull=True)
         .exclude(student_feedback__exact='')
         .order_by('-updated_at')[:10]
@@ -516,8 +525,10 @@ def admin_overview(request):
         for lec in lecturers
     ]
 
-    feedback_list = [
-        {
+    feedback_list = []
+    for rec in recent_feedback:
+        sentiment = getattr(rec, 'sentiment_result', None)
+        feedback_list.append({
             'id': rec.id,
             'appointment_id': rec.appointment_id,
             'student_name': rec.student.get_full_name() or rec.student.username,
@@ -525,9 +536,10 @@ def admin_overview(request):
             'student_feedback': rec.student_feedback,
             'status': rec.status,
             'updated_at': rec.updated_at.isoformat(),
-        }
-        for rec in recent_feedback
-    ]
+            'sentiment_label': sentiment.label if sentiment else None,
+            'sentiment_score': sentiment.compound_score if sentiment else None,
+            'is_at_risk': sentiment.is_at_risk if sentiment else False,
+        })
 
     return JsonResponse({
         'students': student_list,
@@ -541,6 +553,7 @@ def admin_overview(request):
                 + sum(1 for lec in lecturer_list if not lec['email_verified'])
             ),
             'appointments': status_counts,
+            'sentiment': sentiment_counts,
         },
         'recent_feedback': feedback_list,
     })

@@ -589,3 +589,109 @@ class SeedMyMentorCommandTests(TestCase):
 
         call_command('seed_mymentor')
         self.assertEqual(User.objects.count(), 25)
+
+
+class AdminOverviewSentimentTests(TestCase):
+    def setUp(self):
+        from datetime import date, time
+        from consultation.models import PostConsultationRecord
+        from scheduling.models import Appointment, AvailabilitySlot
+        from sentiment.models import SentimentAnalysisResult
+
+        self.admin = User.objects.create_user(
+            username='sent_admin',
+            password='TestPassword123!',
+            email='sent-admin@usm.my',
+            role='admin',
+        )
+        self.lecturer = User.objects.create_user(
+            username='sent_lecturer',
+            password='TestPassword123!',
+            email='sent-lecturer@usm.my',
+            role='lecturer',
+        )
+        self.student = User.objects.create_user(
+            username='sent_student',
+            password='TestPassword123!',
+            email='sent-student@student.usm.my',
+            role='student',
+        )
+
+        slot1 = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=date(2026, 12, 1),
+            start_time=time(10, 0),
+            end_time=time(10, 30),
+        )
+        slot2 = AvailabilitySlot.objects.create(
+            lecturer=self.lecturer,
+            date=date(2026, 12, 2),
+            start_time=time(10, 0),
+            end_time=time(10, 30),
+        )
+        appt1 = Appointment.objects.create(
+            student=self.student,
+            slot=slot1,
+            purpose='Check progress',
+            status=Appointment.Status.COMPLETED,
+        )
+        appt2 = Appointment.objects.create(
+            student=self.student,
+            slot=slot2,
+            purpose='Follow up',
+            status=Appointment.Status.COMPLETED,
+        )
+        self.rec_analyzed = PostConsultationRecord.objects.create(
+            appointment_id=appt1.id,
+            lecturer=self.lecturer,
+            student=self.student,
+            student_feedback='I feel overwhelmed and stressed about my grades.',
+            status='COMPLETED',
+        )
+        self.rec_unanalyzed = PostConsultationRecord.objects.create(
+            appointment_id=appt2.id,
+            lecturer=self.lecturer,
+            student=self.student,
+            student_feedback='Session was helpful.',
+            status='COMPLETED',
+        )
+        SentimentAnalysisResult.objects.create(
+            consultation=self.rec_analyzed,
+            analyzed_text=self.rec_analyzed.student_feedback,
+            compound_score=-0.65,
+            label='Concerning',
+            is_at_risk=True,
+        )
+
+    def test_admin_overview_includes_sentiment_summary_and_feedback_fields(self):
+        self.client.force_login(self.admin)
+        res = self.client.get('/api/accounts/admin/overview/')
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+
+        self.assertEqual(
+            body['analytics']['sentiment'],
+            {
+                'analyzed': 1,
+                'positive': 0,
+                'neutral': 0,
+                'concerning': 1,
+                'at_risk': 1,
+            },
+        )
+
+        by_id = {item['id']: item for item in body['recent_feedback']}
+        analyzed = by_id[self.rec_analyzed.id]
+        self.assertEqual(analyzed['sentiment_label'], 'Concerning')
+        self.assertEqual(analyzed['sentiment_score'], -0.65)
+        self.assertTrue(analyzed['is_at_risk'])
+
+        unanalyzed = by_id[self.rec_unanalyzed.id]
+        self.assertIsNone(unanalyzed['sentiment_label'])
+        self.assertIsNone(unanalyzed['sentiment_score'])
+        self.assertFalse(unanalyzed['is_at_risk'])
+
+    def test_non_admin_cannot_access_admin_overview(self):
+        for user in (self.student, self.lecturer):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get('/api/accounts/admin/overview/').status_code, 403)

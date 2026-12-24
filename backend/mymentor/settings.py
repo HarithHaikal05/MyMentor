@@ -17,21 +17,29 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
+
+def _env_list(name, default):
+    return [item.strip() for item in os.getenv(name, default).split(',') if item.strip()]
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-aa@#o90ccy4ji*n(*2ze_!_ntb(bpqea##+zj@akhtx9ge#xzt'
+SECRET_KEY = os.getenv(
+    'SECRET_KEY',
+    'django-insecure-aa@#o90ccy4ji*n(*2ze_!_ntb(bpqea##+zj@akhtx9ge#xzt',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'True').strip().lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-]
+CSRF_TRUSTED_ORIGINS = _env_list(
+    'CSRF_TRUSTED_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173',
+)
 
 # Frontend URL used to build links inside verification and reset emails.
 FRONTEND_BASE_URL = os.getenv(
@@ -135,6 +143,8 @@ WSGI_APPLICATION = 'mymentor.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+_db_sslmode = os.getenv('DB_SSLMODE', '').strip()
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -143,11 +153,7 @@ DATABASES = {
         'PASSWORD': os.getenv('DB_PASSWORD', ''),
         'HOST': os.getenv('DB_HOST', 'localhost'),
         'PORT': os.getenv('DB_PORT', '5432'),
-        'OPTIONS': (
-            {'sslmode': os.getenv('DB_SSLMODE').strip()}
-            if os.getenv('DB_SSLMODE', '').strip()
-            else {}
-        ),
+        'OPTIONS': {'sslmode': _db_sslmode} if _db_sslmode else {},
     }
 }
 
@@ -192,10 +198,25 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+_email_host = os.getenv('EMAIL_HOST', '').strip()
+_email_backend = os.getenv(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if _email_host
+    else 'django.core.mail.backends.console.EmailBackend',
+).strip()
+_default_mailer = {'BACKEND': _email_backend}
+if _email_backend == 'django.core.mail.backends.smtp.EmailBackend' and _email_host:
+    _default_mailer['OPTIONS'] = {
+        'host': _email_host,
+        'port': int(os.getenv('EMAIL_PORT', '587')),
+        'username': os.getenv('EMAIL_HOST_USER', ''),
+        'password': os.getenv('EMAIL_HOST_PASSWORD', ''),
+        'use_tls': os.getenv('EMAIL_USE_TLS', 'true').strip().lower() in ('1', 'true', 'yes'),
+    }
+
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
+    'default': _default_mailer,
 }
 
 DEFAULT_FROM_EMAIL = os.getenv(
@@ -207,11 +228,9 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'mymentor.exceptions.api_exception_handler',
 }
 
-CORS_ALLOWED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-]
+CORS_ALLOWED_ORIGINS = _env_list(
+    'CORS_ALLOWED_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000',
+)
 
 AUTH_USER_MODEL = 'accounts.User'

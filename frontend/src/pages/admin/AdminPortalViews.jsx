@@ -251,6 +251,13 @@ export function AdminProgramSetup() {
   );
 }
 
+function sentimentBadgeClass(label) {
+  if (label === 'Positive') return 'mm-status mm-status-completed';
+  if (label === 'Neutral') return 'mm-status mm-status-incomplete';
+  if (label === 'Concerning') return 'mm-status mm-status-cancelled';
+  return 'mm-status mm-status-expired';
+}
+
 export function AdminAnalytics() {
   const { data, loading, error } = useAdminOverview();
 
@@ -259,6 +266,7 @@ export function AdminAnalytics() {
 
   const analytics = data?.analytics || {};
   const counts = analytics.appointments || {};
+  const sentiment = analytics.sentiment || {};
   const recentFeedback = data?.recent_feedback || [];
 
   return (
@@ -293,6 +301,14 @@ export function AdminAnalytics() {
             </span>
           )}
         </div>
+
+        <div className="mm-card mm-stat-card">
+          <p className="mm-stat-label">Student sentiment</p>
+          <strong className="mm-stat-value">{sentiment.concerning ?? 0} concerning</strong>
+          <span className="mm-field-hint">
+            {sentiment.positive ?? 0} positive · {sentiment.neutral ?? 0} neutral · {sentiment.analyzed ?? 0} analyzed
+          </span>
+        </div>
       </div>
 
       <section className="mm-card mm-table-card" aria-labelledby="admin-feedback-heading">
@@ -314,6 +330,7 @@ export function AdminAnalytics() {
                 <tr>
                   <th>Session</th>
                   <th>Feedback</th>
+                  <th>Sentiment</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -327,6 +344,11 @@ export function AdminAnalytics() {
                       </p>
                     </td>
                     <td>{item.student_feedback}</td>
+                    <td>
+                      <span className={sentimentBadgeClass(item.sentiment_label)}>
+                        {item.sentiment_label || 'Not analyzed'}
+                      </span>
+                    </td>
                     <td>
                       <span
                         className={
