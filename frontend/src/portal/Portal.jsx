@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Search,
   House,
@@ -10,9 +10,11 @@ import {
   Users,
   Clock,
   ChartColumn,
+  X,
 } from 'lucide-react';
 import { initials } from '../lib/format';
 import logo from '../assets/mymentor-logo.png';
+import { notificationsApi } from '../modules/notifications/api';
 import { loadPortal } from './data';
 import Pages from './Pages';
 import './campus.css';
@@ -65,6 +67,8 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const [failure, setFailure] = useState('');
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState(null);
+  const [toast, setToast] = useState(null);
+  const seenAlertIdsRef = useRef(null);
   const lecturer = user.role === 'lecturer';
   const page = aliases[path] || path || 'dashboard';
   function refresh() {
@@ -83,6 +87,11 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
         if (alive) {
           setData(value);
           setFailure('');
+          if (seenAlertIdsRef.current === null) {
+            seenAlertIdsRef.current = new Set((value.alerts || []).map((a) => a.id));
+          } else {
+            (value.alerts || []).forEach((a) => seenAlertIdsRef.current.add(a.id));
+          }
         }
       })
       .catch((e) => {
@@ -93,6 +102,36 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     };
   }, [user, version]);
   useEffect(() => {
+    const role = user.role.toUpperCase();
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const latest = await notificationsApi.getAlerts(role);
+        if (!Array.isArray(latest)) return;
+        if (seenAlertIdsRef.current === null) {
+          seenAlertIdsRef.current = new Set(latest.map((a) => a.id));
+          return;
+        }
+        const incoming = latest.find(
+          (a) => !a.is_read && !seenAlertIdsRef.current.has(a.id)
+        );
+        latest.forEach((a) => seenAlertIdsRef.current.add(a.id));
+        if (incoming) {
+          setToast(incoming);
+          setVersion((v) => v + 1);
+        }
+      } catch {
+        // Ignore transient polling failures.
+      }
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [user.role]);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const hide = window.setTimeout(() => setToast(null), 8000);
+    return () => window.clearTimeout(hide);
+  }, [toast]);
+  useEffect(() => {
     const update = () => setVersion((v) => v + 1);
     window.addEventListener('focus', update);
     return () => window.removeEventListener('focus', update);
@@ -102,17 +141,21 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     window.addEventListener('hashchange', clear);
     return () => window.removeEventListener('hashchange', clear);
   }, []);
-  const unread = data?.alerts.some((a) => !a.is_read);
+  const unreadCount = (data?.alerts || []).filter((a) => !a.is_read).length;
+  const unread = unreadCount > 0;
   const bell = (
     <a
       href="#notifications"
       className="inbox-link"
       aria-current={page === 'notifications' ? 'page' : undefined}
-      aria-label={unread ? 'Inbox, unread messages' : 'Inbox'}
+      aria-label={unread ? `Inbox, ${unreadCount} unread messages` : 'Inbox'}
     >
       <span className={unread ? 'bell' : undefined}>
         <Bell size={20} />
       </span>
+      {unreadCount > 0 && (
+        <span className="inbox-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+      )}
       {!lecturer && 'Inbox'}
     </a>
   );
@@ -237,6 +280,28 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
           <Clock /> Malaysia time (MYT)
         </span>
       </footer>
+      {toast && (
+        <div className="inbox-toast" role="status" aria-live="polite">
+          <div className="inbox-toast-icon">
+            <Bell size={18} />
+          </div>
+          <div className="inbox-toast-body">
+            <strong>{toast.title}</strong>
+            <p>{toast.message}</p>
+            <a href="#notifications" onClick={() => setToast(null)}>
+              Open inbox
+            </a>
+          </div>
+          <button
+            type="button"
+            className="inbox-toast-close"
+            aria-label="Dismiss notification"
+            onClick={() => setToast(null)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

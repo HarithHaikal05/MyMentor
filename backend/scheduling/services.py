@@ -95,6 +95,7 @@ def create_availability(
     meeting_format=AvailabilitySlot.MeetingFormat.ONLINE,
     venue="",
     private=False,
+    notify=True,
 ):
 
     get_user_model().objects.select_for_update().get(
@@ -133,7 +134,7 @@ def create_availability(
         is_active=True
     )
 
-    if not slot.private:
+    if notify and not slot.private:
         from notifications.services import notify_students_slot_available
         notify_students_slot_available(slot)
 
@@ -251,7 +252,7 @@ def remove_availability(slot, lecturer):
 # ==========================================
 
 @transaction.atomic
-def book_appointment(student, slot_id, purpose, *, negotiated=False):
+def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True):
     student = get_user_model().objects.select_for_update().get(pk=student.pk)
     if student.assigned_advisor_id:
         get_user_model().objects.select_for_update().get(pk=student.assigned_advisor_id)
@@ -315,8 +316,9 @@ def book_appointment(student, slot_id, purpose, *, negotiated=False):
             "The appointment could not be booked."
         )
 
-    from notifications.services import notify_advisor_appointment_booked
-    notify_advisor_appointment_booked(appointment)
+    if notify:
+        from notifications.services import notify_advisor_appointment_booked
+        notify_advisor_appointment_booked(appointment)
 
     return appointment
 

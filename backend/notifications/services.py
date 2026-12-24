@@ -449,3 +449,139 @@ def notify_student_attendance_marked(appointment):
         )
 
     return None
+
+
+# ==========================================
+# CONSULTATION HOURS (BATCH), SUMMARY & PROPOSALS
+# ==========================================
+
+def notify_students_hours_opened(lecturer, slot_count, first_date, last_date):
+    """Send one summary notification per mentee when a lecturer opens multiple slots via Consultation Hours."""
+    if slot_count <= 0:
+        return []
+    User = get_user_model()
+    lecturer_name = _display_name(lecturer)
+    start_str = first_date.strftime('%d %b %Y')
+    end_str = last_date.strftime('%d %b %Y')
+    range_str = start_str if first_date == last_date else f"{start_str} - {end_str}"
+
+    mentees = User.objects.filter(
+        role=User.Role.STUDENT,
+        assigned_advisor=lecturer,
+        is_active=True,
+    )
+    created = []
+    for student in mentees:
+        created.append(
+            notify_user(
+                student,
+                notification_type='SLOT_AVAILABLE',
+                title=f"{slot_count} new consultation slots from {lecturer_name}",
+                message=(
+                    f"{lecturer_name} has opened {slot_count} new consultation "
+                    f"{'slot' if slot_count == 1 else 'slots'} ({range_str}). "
+                    f"Book early to reserve your session."
+                ),
+            )
+        )
+    return created
+
+
+def notify_student_summary_submitted(record):
+    """Notify the student when their advisor submits a post-consultation summary & follow-up questions."""
+    lecturer_name = _display_name(record.lecturer)
+    from scheduling.models import Appointment
+    appointment = Appointment.objects.filter(id=record.appointment_id).first()
+    q_count = record.follow_up_questions.count()
+    extra = (
+        f" There {'is' if q_count == 1 else 'are'} {q_count} follow-up "
+        f"{'question' if q_count == 1 else 'questions'} waiting for your reply."
+        if q_count
+        else " Please submit your reflection and feedback to complete this session."
+    )
+    return notify_user(
+        record.student,
+        notification_type='SUMMARY_PENDING',
+        title=f"Consultation summary posted by {lecturer_name}",
+        message=(
+            f"{lecturer_name} has submitted the summary for Appointment #{record.appointment_id}.{extra}"
+        ),
+        appointment=appointment,
+    )
+
+
+def notify_proposal_submitted(proposal):
+    """Notify the other participant when a consultation request or counter-proposal is sent."""
+    is_counter = proposal.previous_id is not None
+    author = proposal.author
+    author_name = _display_name(author)
+    recipient = proposal.lecturer if author.id == proposal.student_id else proposal.student
+    opt_count = len(proposal.options or [])
+
+    if is_counter:
+        title = f"New time suggestion from {author_name}"
+        message = (
+            f"{author_name} suggested an alternative time for \"{proposal.purpose}\". "
+            f"Review and respond under Appointments → Requests."
+        )
+    elif proposal.original_id:
+        title = f"Reschedule request from {author_name}"
+        message = (
+            f"{author_name} requested to reschedule \"{proposal.purpose}\" "
+            f"with {opt_count} proposed {'time' if opt_count == 1 else 'times'}."
+        )
+    else:
+        title = f"New consultation request from {author_name}"
+        message = (
+            f"{author_name} requested a consultation for \"{proposal.purpose}\" "
+            f"with {opt_count} proposed {'time' if opt_count == 1 else 'times'}."
+        )
+
+    return notify_user(
+        recipient,
+        notification_type='APPOINTMENT_STATUS',
+        title=title,
+        message=message,
+    )
+
+
+def notify_proposal_closed(proposal, closed_by):
+    """Notify the other participant when a consultation request is declined or withdrawn."""
+    actor_name = _display_name(closed_by)
+    recipient = proposal.lecturer if closed_by.id == proposal.student_id else proposal.student
+
+    if proposal.state == 'declined':
+        reason = proposal.reason or 'No reason provided.'
+        title = f"Consultation request declined by {actor_name}"
+        message = (
+            f"{actor_name} declined your request for \"{proposal.purpose}\". "
+            f"Reason: {reason}"
+        )
+    else:
+        title = f"Consultation request withdrawn by {actor_name}"
+        message = f"{actor_name} withdrew the request for \"{proposal.purpose}\"."
+
+    return notify_user(
+        recipient,
+        notification_type='APPOINTMENT_STATUS',
+        title=title,
+        message=message,
+    )
+
+
+def notify_proposal_accepted(proposal, accepted_by, booking):
+    """Notify the requester when their consultation request is accepted and booked."""
+    actor_name = _display_name(accepted_by)
+    recipient = proposal.lecturer if accepted_by.id == proposal.student_id else proposal.student
+    when = _format_slot_when(booking.slot)
+
+    return notify_user(
+        recipient,
+        notification_type='APPOINTMENT_BOOKED',
+        title=f"Consultation confirmed by {actor_name}",
+        message=(
+            f"{actor_name} accepted your request for \"{proposal.purpose}\". "
+            f"Your consultation is scheduled for {when}."
+        ),
+        appointment=booking,
+    )

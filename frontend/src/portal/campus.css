@@ -1261,3 +1261,83 @@
 .campus .inbox-group-items {
   padding-left: 12px;
 }
+
+/* Unread count badge on Bell + live notification toast pop-up */
+.campus .inbox-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.campus .inbox-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 60;
+  max-width: 370px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #dfd3ef;
+  border-left: 4px solid #672891;
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(46, 16, 73, 0.18);
+  color: #1f1630;
+}
+.campus .inbox-toast-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f2ebfb;
+  color: #672891;
+  display: grid;
+  place-items: center;
+}
+.campus .inbox-toast-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.campus .inbox-toast-body strong {
+  display: block;
+  font-size: 14px;
+  color: #2e1049;
+  margin-bottom: 3px;
+}
+.campus .inbox-toast-body p {
+  margin: 0 0 6px;
+  color: #5c536d;
+  line-height: 1.4;
+}
+.campus .inbox-toast-body a {
+  font-weight: 700;
+  color: #672891;
+  text-decoration: none;
+}
+.campus .inbox-toast-body a:hover {
+  text-decoration: underline;
+}
+.campus .inbox-toast-close {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: #7c7191;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 6px;
+}
+.campus .inbox-toast-close:hover {
+  background: #f2ebfb;
+  color: #2e1049;
+}

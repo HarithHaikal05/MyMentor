@@ -44,7 +44,7 @@ export async function loadPortal(user) {
   );
   const completed = sessions.filter(
     (a) =>
-      a.verified_at &&
+      (a.verified_at || a.status === 'completed') &&
       a.status !== 'cancelled' &&
       (!semester || (a.when.date >= semester.start_date && a.when.date <= semester.end_date)),
   );

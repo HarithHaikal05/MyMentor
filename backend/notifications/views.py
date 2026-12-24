@@ -272,7 +272,7 @@ class EscalationViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def confirm_and_escalate(self, request, pk=None):
-        """Step 1: Advisor confirms non-compliance and sends the escalation request to Admin."""
+        """Advisor confirms non-compliance and escalates directly to the Dean, notifying both Dean/Admin and the student."""
         escalation = self.get_object()
         if escalation.status in ('SENT_TO_DEAN', 'RESOLVED'):
             return Response(
@@ -280,11 +280,13 @@ class EscalationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        escalation.status = 'PENDING_ADMIN'
+        escalation.status = 'SENT_TO_DEAN'
         escalation.advisor_notes = request.data.get('advisor_notes', escalation.advisor_notes)
-        escalation.save(update_fields=['status', 'advisor_notes', 'updated_at'])
+        escalation.escalated_to_dean_at = timezone.now()
+        escalation.save(update_fields=['status', 'advisor_notes', 'escalated_to_dean_at', 'updated_at'])
 
-        notify_admin_escalation_requested(escalation)
+        dean_email = request.data.get('dean_email', DEFAULT_DEAN_EMAIL)
+        notify_escalation_confirmed_to_dean(escalation, dean_email=dean_email)
         return Response(self.get_serializer(escalation).data)
 
     @action(detail=True, methods=['post'])

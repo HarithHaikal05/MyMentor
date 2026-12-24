@@ -129,6 +129,8 @@ def submit_options(request, student, lecturer, previous=None):
         options[0]['venue'] = venue
     p = Proposal.objects.create(student=student, lecturer=lecturer, author=request.user,
                                 original_id=original, previous=previous, purpose=purpose, options=options)
+    from notifications.services import notify_proposal_submitted
+    notify_proposal_submitted(p)
     return Response({'id': p.id}, status=201)
 
 
@@ -150,10 +152,12 @@ def accept(p, request):
     else:
         slot.venue = venue
         slot.save(update_fields=['venue'])
-    booking = book_appointment(p.student, slot.pk, p.purpose, negotiated=True)
+    booking = book_appointment(p.student, slot.pk, p.purpose, negotiated=True, notify=False)
     p.booking = booking
     p.state = 'accepted'
     p.save(update_fields=['state', 'booking'])
+    from notifications.services import notify_proposal_accepted
+    notify_proposal_accepted(p, request.user, booking)
     return Response({'appointment': booking.pk})
 
 
@@ -202,6 +206,8 @@ def proposals(request, pk=None):
                 p.reason = fields.CharField(max_length=500).run_validation(request.data.get('reason'))
             p.state = 'declined' if action == 'decline' else 'withdrawn'
             p.save(update_fields=['state', 'reason'])
+            from notifications.services import notify_proposal_closed
+            notify_proposal_closed(p, user)
             return Response({'state': p.state})
     if student.assigned_advisor_id != lecturer.id or not student.is_active or not lecturer.is_active:
         raise ValidationError("The advisor assignment is no longer active.")
@@ -240,18 +246,31 @@ def hours(request):
     length = timedelta(minutes=data['duration'])
     step = length + timedelta(minutes=data['gap'])
     count = 0
+    first_opened = None
+    last_opened = None
     while day <= data['until']:
         start = datetime.combine(day, data['start_time'])
         stop = datetime.combine(day, data['end_time'])
         if not BlockedDay.objects.filter(lecturer=lecturer, date=day).exists():
             while start + length <= stop:
-                create_availability(lecturer, day, start.time(), (start+length).time(),
-                                    data['meeting_format'], venue)
+                create_availability(
+                    lecturer,
+                    day,
+                    start.time(),
+                    (start + length).time(),
+                    data['meeting_format'],
+                    venue,
+                    notify=False,
+                )
+                first_opened = first_opened or day
+                last_opened = day
                 count += 1
                 start += step
         day += timedelta(days=7)
     if not count:
         raise ValidationError("No sessions fit these hours and unblocked dates.")
+    from notifications.services import notify_students_hours_opened
+    notify_students_hours_opened(lecturer, count, first_opened, last_opened)
     return Response({'count': count}, status=201)
 
 

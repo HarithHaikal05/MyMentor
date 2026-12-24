@@ -133,41 +133,19 @@ class Module4NotificationsAPITests(APITestCase):
         self.assertEqual(case.student, student)
         self.assertEqual(case.advisor, lecturer)
 
-        # Step 1: Advisor confirms non-compliance -> PENDING_ADMIN + Admin notified
+        # Advisor confirms non-compliance -> SENT_TO_DEAN directly + Dean & Student notified
         step1 = self.client.post(
             f"/api/notifications/escalations/{case.id}/confirm_and_escalate/",
-            {"advisor_notes": "Student missed both scheduled follow-ups."},
+            {
+                "advisor_notes": "Student missed both scheduled follow-ups.",
+                "dean_email": "dean@usm.my",
+            },
             format="json",
         )
         self.assertEqual(step1.status_code, status.HTTP_200_OK)
         case.refresh_from_db()
-        self.assertEqual(case.status, "PENDING_ADMIN")
-        self.assertIn("missed both", case.advisor_notes)
-        self.assertTrue(
-            Notification.objects.filter(
-                recipient=admin_user,
-                recipient_role="ADMIN",
-                notification_type="NON_COMPLIANCE",
-            ).exists()
-        )
-        # Student is NOT notified until admin escalates to Dean
-        self.assertFalse(
-            Notification.objects.filter(
-                recipient=student,
-                notification_type="ESCALATION_NOTICE",
-            ).exists()
-        )
-
-        # Step 2: Admin finalizes escalation to Dean -> SENT_TO_DEAN + Dean & Student notified
-        step2 = self.client.post(
-            f"/api/notifications/escalations/{case.id}/admin_escalate/",
-            {"admin_notes": "Forwarded to Dean's office.", "dean_email": "dean@usm.my"},
-            format="json",
-        )
-        self.assertEqual(step2.status_code, status.HTTP_200_OK)
-        case.refresh_from_db()
         self.assertEqual(case.status, "SENT_TO_DEAN")
-        self.assertEqual(case.admin_notes, "Forwarded to Dean's office.")
+        self.assertIn("missed both", case.advisor_notes)
         self.assertIsNotNone(case.escalated_to_dean_at)
 
         self.assertTrue(
@@ -837,3 +815,141 @@ class ParallelBackendAPITests(APITestCase):
         )
         self.assertEqual(lec_still_ok.status_code, status.HTTP_200_OK)
         self.assertEqual(lec_still_ok.json()["role"], "lecturer")
+
+    def test_proposal_workflow_notifications_and_no_self_notify_on_accept(self):
+        future_day = (timezone.localdate() + timedelta(days=3)).isoformat()
+        # Student submits consultation request -> lecturer notified
+        self.client.force_authenticate(user=self.student)
+        req_res = self.client.post(
+            "/api/scheduling/requests/",
+            {
+                "purpose": "Discuss FYP chapter 3 structure",
+                "options": [
+                    {
+                        "date": future_day,
+                        "start_time": "10:00",
+                        "end_time": "10:30",
+                        "meeting_format": "in_person",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(req_res.status_code, status.HTTP_201_CREATED)
+        proposal_id = req_res.data["id"]
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                notification_type="APPOINTMENT_STATUS",
+                title__icontains="request",
+            ).exists()
+        )
+
+        # Lecturer accepts request -> student notified, lecturer NOT self-notified
+        self.client.force_authenticate(user=self.lecturer)
+        acc_res = self.client.post(
+            f"/api/scheduling/requests/{proposal_id}/",
+            {"action": "accept", "choice": 0, "venue": "Room 304"},
+            format="json",
+        )
+        self.assertEqual(acc_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                notification_type="APPOINTMENT_BOOKED",
+                title__icontains="confirmed",
+            ).exists()
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                notification_type="APPOINTMENT_BOOKED",
+            ).exists()
+        )
+
+    def test_consultation_hours_sends_single_summary_notification_per_mentee(self):
+        future_day = (timezone.localdate() + timedelta(days=5)).isoformat()
+        self.client.force_authenticate(user=self.lecturer)
+        res = self.client.post(
+            "/api/scheduling/hours/",
+            {
+                "date": future_day,
+                "until": future_day,
+                "start_time": "09:00",
+                "end_time": "11:00",
+                "duration": 30,
+                "gap": 0,
+                "meeting_format": "in_person",
+                "venue": "Lab 2",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data["count"], 4)
+        # Student gets ONE summary alert instead of 4 spam alerts
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.student,
+                notification_type="SLOT_AVAILABLE",
+            ).count(),
+            1,
+        )
+
+    def test_lecturer_summary_submission_notifies_student(self):
+        slot = self._slot(days_offset=-1)
+        apt = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Semester check-in",
+            status=Appointment.Status.INCOMPLETE,
+            verified_at=timezone.now(),
+        )
+        PostConsultationRecord.objects.create(
+            appointment_id=apt.id,
+            lecturer=self.lecturer,
+            student=self.student,
+        )
+        self.client.force_authenticate(user=self.lecturer)
+        res = self.client.post(
+            f"/api/consultation/{apt.id}/lecturer/",
+            {
+                "lecturer_summary": "Discussed study plan and next milestones.",
+                "follow_up_questions": ["Which elective will you pick?"],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt,
+                notification_type="SUMMARY_PENDING",
+                title__icontains="summary posted",
+            ).exists()
+        )
+
+    def test_backfill_appointment_notifications_is_idempotent(self):
+        slot = self._slot(days_offset=-10)
+        apt = Appointment.objects.create(
+            student=self.student,
+            slot=slot,
+            purpose="Historical review",
+            status=Appointment.Status.COMPLETED,
+            verified_at=timezone.now() - timedelta(days=10),
+        )
+        PostConsultationRecord.objects.create(
+            appointment_id=apt.id,
+            lecturer=self.lecturer,
+            student=self.student,
+            lecturer_summary="Summary text",
+            lecturer_submitted_at=timezone.now() - timedelta(days=10),
+            student_reflection="Reflection text",
+            student_feedback="Great session",
+            student_submitted_at=timezone.now() - timedelta(days=10),
+            status="COMPLETED",
+        )
+        call_command("backfill_appointment_notifications", stdout=StringIO())
+        first_count = Notification.objects.count()
+        self.assertGreaterEqual(first_count, 5)
+        call_command("backfill_appointment_notifications", stdout=StringIO())
+        self.assertEqual(Notification.objects.count(), first_count)

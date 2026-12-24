@@ -527,7 +527,7 @@ export default function Pages(props) {
       return (
         <div className="mm-scheduling">
           <Link to="students">My students</Link>
-          <LecturerMenteeTracking user={user} />
+          <LecturerMenteeTracking user={user} people={people} />
         </div>
       );
     if (page === 'profile') {

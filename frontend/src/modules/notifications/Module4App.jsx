@@ -300,7 +300,7 @@ export function NotificationsScreen({ role, portalLabel, subtitle, onReviewAlert
 }
 
 /* 2. Lecturer Portal — Mentee Tracking Screen */
-export function LecturerMenteeTracking({ user } = {}) {
+export function LecturerMenteeTracking({ user, people = [] } = {}) {
   const [semester, setSemester] = useState(null);
   const [escalations, setEscalations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -308,6 +308,9 @@ export function LecturerMenteeTracking({ user } = {}) {
   const [selectedCase, setSelectedCase] = useState(null);
   const [advisorNotes, setAdvisorNotes] = useState('');
   const [showCheckForm, setShowCheckForm] = useState(false);
+  const [selectedStudentId, setSelectedStudentId] = useState(
+    () => (people[0]?.id ? String(people[0].id) : '')
+  );
   const [checkForm, setCheckForm] = useState({
     student_name: '',
     student_email: '',
@@ -343,10 +346,14 @@ export function LecturerMenteeTracking({ user } = {}) {
     e.preventDefault();
     setStatusMsg(null);
     try {
-      const res = await notificationsApi.checkCompliance({
-        ...checkForm,
-        completed_sessions: Number(checkForm.completed_sessions),
-      });
+      const payload =
+        people.length > 0 && selectedStudentId
+          ? { student_id: Number(selectedStudentId) }
+          : {
+              ...checkForm,
+              completed_sessions: Number(checkForm.completed_sessions),
+            };
+      const res = await notificationsApi.checkCompliance(payload);
       setStatusMsg({ type: 'success', text: res.message });
       setShowCheckForm(false);
       await loadData();
@@ -452,41 +459,58 @@ export function LecturerMenteeTracking({ user } = {}) {
             <h2 className="m4-card-title">Check Student Compliance</h2>
           </div>
           <form className="m4-form" onSubmit={handleRunCheck}>
-            <div className="m4-form-grid">
+            {people.length > 0 ? (
               <div className="m4-field">
-                <label>Student name</label>
-                <input
-                  value={checkForm.student_name}
-                  onChange={(e) =>
-                    setCheckForm({ ...checkForm, student_name: e.target.value })
-                  }
+                <label>Assigned student</label>
+                <select
+                  value={selectedStudentId}
+                  onChange={(e) => setSelectedStudentId(e.target.value)}
                   required
-                />
+                >
+                  {people.map((student) => (
+                    <option key={student.id} value={student.id}>
+                      {student.name} ({student.email}) — {student.count} completed
+                    </option>
+                  ))}
+                </select>
               </div>
-              <div className="m4-field">
-                <label>Student email</label>
-                <input
-                  type="email"
-                  value={checkForm.student_email}
-                  onChange={(e) =>
-                    setCheckForm({ ...checkForm, student_email: e.target.value })
-                  }
-                  required
-                />
+            ) : (
+              <div className="m4-form-grid">
+                <div className="m4-field">
+                  <label>Student name</label>
+                  <input
+                    value={checkForm.student_name}
+                    onChange={(e) =>
+                      setCheckForm({ ...checkForm, student_name: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="m4-field">
+                  <label>Student email</label>
+                  <input
+                    type="email"
+                    value={checkForm.student_email}
+                    onChange={(e) =>
+                      setCheckForm({ ...checkForm, student_email: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="m4-field">
+                  <label>Completed sessions</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={checkForm.completed_sessions}
+                    onChange={(e) =>
+                      setCheckForm({ ...checkForm, completed_sessions: e.target.value })
+                    }
+                    required
+                  />
+                </div>
               </div>
-              <div className="m4-field">
-                <label>Completed sessions</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={checkForm.completed_sessions}
-                  onChange={(e) =>
-                    setCheckForm({ ...checkForm, completed_sessions: e.target.value })
-                  }
-                  required
-                />
-              </div>
-            </div>
+            )}
             <div>
               <button type="submit" className="m4-btn">
                 Check against active semester

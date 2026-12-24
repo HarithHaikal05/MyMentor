@@ -152,6 +152,10 @@ def submit_lecturer_summary(request, appointment_id):
         )
 
     record.run_completion_check()
+
+    from notifications.services import notify_student_summary_submitted
+    notify_student_summary_submitted(record)
+
     return Response(PostConsultationRecordSerializer(record).data, status=status.HTTP_200_OK)
 
 
