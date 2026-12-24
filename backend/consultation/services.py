@@ -56,6 +56,11 @@ def ensure_ended_consultation_record(appointment):
         update_expired_appointments()
         appointment.refresh_from_db()
 
+    if appointment.attendance_status == Appointment.AttendanceStatus.NOT_ATTENDED:
+        raise ValidationError(
+            'Post-consultation records are not available for unattended appointments.'
+        )
+
     record = PostConsultationRecord.objects.filter(
         appointment_id=appointment.id
     ).first()

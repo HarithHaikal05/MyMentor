@@ -529,3 +529,72 @@ class ConsultationApiTests(APITestCase):
             ).status_code,
             403,
         )
+
+    def test_student_feedback_auto_runs_sentiment_analysis(self):
+        from sentiment.models import SentimentAnalysisResult
+
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE)
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            f'/api/consultation/{apt.id}/student/',
+            {
+                'student_reflection': 'I am struggling with deadlines.',
+                'student_feedback': 'I feel very stressed, anxious, and overwhelmed about failing.',
+                'answers': [],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        result = SentimentAnalysisResult.objects.get(consultation__appointment_id=apt.id)
+        self.assertEqual(result.label, 'Concerning')
+        self.assertTrue(result.is_at_risk)
+        self.assertIsNone(result.analyzed_by)
+
+    def test_not_attended_appointment_excluded_from_history_and_blocked_from_submission(self):
+        apt = self._create_appointment(status=Appointment.Status.INCOMPLETE, days_offset=-4)
+        apt.attendance_status = Appointment.AttendanceStatus.NOT_ATTENDED
+        apt.save(update_fields=['attendance_status'])
+
+        self.client.force_authenticate(user=self.lecturer)
+        history = self.client.get('/api/consultation/history/')
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.data, [])
+        self.assertFalse(PostConsultationRecord.objects.filter(appointment_id=apt.id).exists())
+
+        self.assertEqual(self.client.get(f'/api/consultation/{apt.id}/').status_code, 400)
+        self.assertEqual(
+            self.client.post(
+                f'/api/consultation/{apt.id}/lecturer/',
+                {'lecturer_summary': 'Should fail', 'follow_up_questions': []},
+                format='json',
+            ).status_code,
+            400,
+        )
+
+        self.client.force_authenticate(user=self.student)
+        self.assertEqual(
+            self.client.post(
+                f'/api/consultation/{apt.id}/student/',
+                {'student_reflection': 'Should fail', 'student_feedback': 'Bad', 'answers': []},
+                format='json',
+            ).status_code,
+            400,
+        )
+
+    def test_admin_can_list_all_consultation_history(self):
+        admin_user = User.objects.create_user(
+            username='api_cons_history_admin',
+            password='TestPassword123!',
+            role='admin',
+        )
+        attended = self._create_appointment(status=Appointment.Status.INCOMPLETE, days_offset=-2)
+        missed = self._create_appointment(status=Appointment.Status.INCOMPLETE, days_offset=-3)
+        missed.attendance_status = Appointment.AttendanceStatus.NOT_ATTENDED
+        missed.save(update_fields=['attendance_status'])
+
+        self.client.force_authenticate(user=admin_user)
+        res = self.client.get('/api/consultation/history/')
+        self.assertEqual(res.status_code, 200)
+        returned_ids = [row['appointment_id'] for row in res.data]
+        self.assertIn(attended.id, returned_ids)
+        self.assertNotIn(missed.id, returned_ids)

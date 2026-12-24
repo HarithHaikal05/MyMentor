@@ -4,10 +4,8 @@ import { useMemo, useState } from 'react';
 import { ChevronRight, Mail } from 'lucide-react';
 import { formatDateTime, formatWeekdayDate, initials } from '../lib/format';
 import { notificationsApi } from '../modules/notifications/api';
-import {
-  LecturerMenteeTracking,
-  groupAlertsByPeriod,
-} from '../modules/notifications/Module4App';
+import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
+import { groupAlertsByPeriod } from '../modules/notifications/alertGroups';
 import NotificationDetailModal from './NotificationModal';
 import LecturerSummaryForm from '../consultation/LecturerSummaryForm';
 import StudentReflectionForm from '../consultation/StudentReflectionForm';
@@ -363,7 +361,7 @@ function Detail({ a, lecturer, people, user, finish, requests }) {
             ) : (
               <Link to="advisor">My advisor</Link>
             )}
-            {a.status === 'incomplete' && (
+            {a.status === 'incomplete' && a.attendance_status !== 'not_attended' && (
               <a
                 className="btn"
                 href={'#' + (lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + a.id}
@@ -537,7 +535,7 @@ export default function Pages(props) {
     return a?.status === 'scheduled' ? <Cancel session={a} finish={finish} /> : missing;
   if (page === (lecturer ? 'lecturer-summary' : 'student-reflection')) {
     const Form = lecturer ? LecturerSummaryForm : StudentReflectionForm;
-    return params.id && a?.status !== 'incomplete' ? (
+    return params.id && (a?.status !== 'incomplete' || a?.attendance_status === 'not_attended') ? (
       missing
     ) : (
       <div className="mm-scheduling">

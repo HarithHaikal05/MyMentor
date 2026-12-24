@@ -260,6 +260,30 @@ function sentimentBadgeClass(label) {
 
 export function AdminAnalytics() {
   const { data, loading, error } = useAdminOverview();
+  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [recordLoading, setRecordLoading] = useState(false);
+  const [recordError, setRecordError] = useState('');
+
+  async function handleViewRecord(appointmentId) {
+    setRecordLoading(true);
+    setRecordError('');
+    try {
+      const res = await fetch(`/api/consultation/${appointmentId}/`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.detail || body.error || 'Unable to load consultation record.');
+      }
+      setSelectedRecord(body);
+    } catch (err) {
+      setSelectedRecord(null);
+      setRecordError(err.message || 'Unable to load consultation record.');
+    } finally {
+      setRecordLoading(false);
+    }
+  }
 
   if (loading) return <div className="mm-card mm-empty">Loading analytics...</div>;
   if (error) return <p className="mm-error" role="alert">{error}</p>;
@@ -332,6 +356,7 @@ export function AdminAnalytics() {
                   <th>Feedback</th>
                   <th>Sentiment</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -360,6 +385,16 @@ export function AdminAnalytics() {
                         {item.status}
                       </span>
                     </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="mm-text-button"
+                        disabled={recordLoading}
+                        onClick={() => handleViewRecord(item.appointment_id)}
+                      >
+                        View record
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -367,6 +402,75 @@ export function AdminAnalytics() {
           </div>
         )}
       </section>
+
+      {(recordLoading || recordError || selectedRecord) && (
+        <section className="mm-card mm-stack" aria-labelledby="admin-record-heading">
+          <div className="mm-detail-heading">
+            <h2 id="admin-record-heading">
+              {selectedRecord
+                ? `Consultation record #${selectedRecord.appointment_id}`
+                : 'Consultation record'}
+            </h2>
+            <button
+              type="button"
+              className="mm-button mm-button-secondary mm-button-small"
+              onClick={() => {
+                setSelectedRecord(null);
+                setRecordError('');
+              }}
+            >
+              Close
+            </button>
+          </div>
+
+          {recordLoading && <p className="mm-section-description">Loading consultation record...</p>}
+          {recordError && <p className="mm-error" role="alert">{recordError}</p>}
+
+          {selectedRecord && !recordLoading && (
+            <dl className="mm-detail-list">
+              <div>
+                <dt>Student / Advisor</dt>
+                <dd>
+                  {selectedRecord.student_name} · {selectedRecord.lecturer_name}
+                </dd>
+              </div>
+              <div>
+                <dt>Advisor summary</dt>
+                <dd style={{ whiteSpace: 'pre-line' }}>
+                  {selectedRecord.lecturer_summary || 'Not submitted yet.'}
+                </dd>
+              </div>
+              <div>
+                <dt>Student reflection</dt>
+                <dd style={{ whiteSpace: 'pre-line' }}>
+                  {selectedRecord.student_reflection || 'Not submitted yet.'}
+                </dd>
+              </div>
+              <div>
+                <dt>Student feedback</dt>
+                <dd style={{ whiteSpace: 'pre-line' }}>
+                  {selectedRecord.student_feedback || 'Not submitted yet.'}
+                </dd>
+              </div>
+              {selectedRecord.follow_up_questions?.length > 0 && (
+                <div>
+                  <dt>Follow-up questions</dt>
+                  <dd className="mm-stack" style={{ gap: 8 }}>
+                    {selectedRecord.follow_up_questions.map((q) => (
+                      <div key={q.id}>
+                        <strong>{q.question_text}</strong>
+                        <p className="mm-table-secondary">
+                          {q.student_answer || 'Awaiting response'}
+                        </p>
+                      </div>
+                    ))}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </section>
+      )}
     </div>
   );
 }

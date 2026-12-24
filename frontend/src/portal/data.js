@@ -38,6 +38,7 @@ export async function loadPortal(user) {
   const due = past.filter(
     (a) =>
       a.status === 'incomplete' &&
+      a.attendance_status !== 'not_attended' &&
       a.record &&
       (a.record.status === 'PENDING_BOTH' ||
         a.record.status === (lecturer ? 'PENDING_LECTURER' : 'PENDING_STUDENT')),

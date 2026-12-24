@@ -34,7 +34,7 @@ from .emails import (
     send_password_reset_email,
     send_verification_email,
 )
-from .models import User
+from .models import StudentProfile, User
 from .serializers import (
     ChangePasswordSerializer,
     EmailOnlySerializer,
@@ -930,6 +930,37 @@ def advisees(request):
     ], safe=False)
 
 
+def _serialize_profile(profile):
+    return {
+        field: getattr(profile, field, None)
+        for field in ('matric_number', 'programme', 'year_of_study', 'current_semester', 'cgpa')
+    }
+
+
+def _update_student_profile(student, data):
+    profile, _ = StudentProfile.objects.get_or_create(student=student)
+    allowed_fields = ('matric_number', 'programme', 'year_of_study', 'current_semester', 'cgpa')
+    nullable_fields = {'matric_number', 'year_of_study', 'cgpa'}
+    for field in allowed_fields:
+        if field in data:
+            value = data[field]
+            if value == '' and field in nullable_fields:
+                value = None
+            elif value is None and field not in nullable_fields:
+                value = ''
+            setattr(profile, field, value)
+    try:
+        profile.full_clean()
+    except DjangoValidationError as exc:
+        return None, JsonResponse({
+            'detail': 'Please check your academic profile details and try again.',
+            'code': 'validation_error',
+            'fields': exc.message_dict if hasattr(exc, 'message_dict') else {'profile': list(exc.messages)},
+        }, status=400)
+    profile.save()
+    return profile, None
+
+
 @require_GET
 def advisee_profile(request, student_id):
     if not request.user.is_authenticated or request.user.role != User.Role.LECTURER:
@@ -939,9 +970,58 @@ def advisee_profile(request, student_id):
         pk=student_id, assigned_advisor=request.user, role=User.Role.STUDENT, is_active=True,
     )
     profile = getattr(student, 'academic_profile', None)
-    response = JsonResponse({
-        field: getattr(profile, field, None)
-        for field in ('matric_number', 'programme', 'year_of_study', 'current_semester', 'cgpa')
-    })
+    response = JsonResponse(_serialize_profile(profile))
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@require_http_methods(['GET', 'PATCH'])
+@csrf_protect
+def my_academic_profile(request):
+    auth_error = _require_role(request, User.Role.STUDENT, 'Student access required.')
+    if auth_error:
+        return auth_error
+
+    if request.method == 'GET':
+        profile = StudentProfile.objects.filter(student=request.user).first()
+        response = JsonResponse(_serialize_profile(profile))
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+    data = _parse_json(request)
+    if data is None:
+        return JsonResponse({'detail': 'Invalid request data.', 'code': 'invalid_request'}, status=400)
+
+    profile, error_response = _update_student_profile(request.user, data)
+    if error_response:
+        return error_response
+    response = JsonResponse(_serialize_profile(profile))
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@require_http_methods(['GET', 'PATCH'])
+@csrf_protect
+def admin_student_profile(request, student_id):
+    auth_error = _require_admin(request)
+    if auth_error:
+        return auth_error
+
+    student = get_object_or_404(User, pk=student_id, role=User.Role.STUDENT)
+
+    if request.method == 'GET':
+        profile = StudentProfile.objects.filter(student=student).first()
+        response = JsonResponse(_serialize_profile(profile))
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+    data = _parse_json(request)
+    if data is None:
+        return JsonResponse({'detail': 'Invalid request data.', 'code': 'invalid_request'}, status=400)
+
+    profile, error_response = _update_student_profile(student, data)
+    if error_response:
+        return error_response
+    response = JsonResponse(_serialize_profile(profile))
     response['Cache-Control'] = 'private, no-store'
     return response

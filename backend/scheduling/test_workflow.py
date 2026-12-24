@@ -147,3 +147,20 @@ class WorkflowTests(APITestCase):
         response = self.client.get(f'/api/scheduling/appointments/{a.pk}/')
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('Private room', str(response.data))
+
+    def test_late_attendance_transitions_ended_to_incomplete_for_consultation(self):
+        a = self.book()
+        with patch('django.utils.timezone.now', return_value=self.now + timedelta(hours=1)):
+            update_expired_appointments()
+            a.refresh_from_db()
+            self.assertEqual(a.status, 'ended')
+            res = self.post(self.l, f'appointments/{a.pk}/attendance', attendance_status='attended')
+            self.assertEqual(res['status'], 'incomplete')
+            a.refresh_from_db()
+            self.assertIsNotNone(a.verified_at)
+            submit = self.client.post(
+                f'/api/consultation/{a.pk}/lecturer/',
+                {'lecturer_summary': 'Discussed study plan.', 'follow_up_questions': []},
+                format='json',
+            )
+            self.assertEqual(submit.status_code, 200)

@@ -255,3 +255,31 @@ def analyze_sentiment(text):
         },
         'preprocessing': preprocessing,
     }
+
+
+def analyze_consultation_record(record, analyzed_by=None):
+    """Run VADER sentiment analysis on a consultation record's feedback and persist it."""
+    feedback_text = (record.student_feedback or '').strip()
+    if not feedback_text:
+        return None, None
+
+    from .models import SentimentAnalysisResult
+
+    result = analyze_sentiment(feedback_text)
+    preprocessing = result['preprocessing']
+    sentiment_obj, _ = SentimentAnalysisResult.objects.update_or_create(
+        consultation=record,
+        defaults={
+            'analyzed_text': feedback_text,
+            'processed_text': preprocessing['processed_text'],
+            'lemmatized_tokens': preprocessing['lemmatized_tokens'],
+            'compound_score': result['score'],
+            'positive_score': result['scores']['positive'],
+            'neutral_score': result['scores']['neutral'],
+            'negative_score': result['scores']['negative'],
+            'label': result['label'],
+            'is_at_risk': result['is_at_risk'],
+            'analyzed_by': analyzed_by,
+        },
+    )
+    return sentiment_obj, result

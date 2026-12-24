@@ -499,9 +499,15 @@ def mark_appointment_attendance(appointment, lecturer, attendance_status):
         if appointment.booking_status == Appointment.BookingStatus.PENDING:
             appointment.booking_status = Appointment.BookingStatus.ACCEPTED
             update_fields.append('booking_status')
-        if appointment.status == Appointment.Status.SCHEDULED:
+        if appointment.status in (
+            Appointment.Status.SCHEDULED,
+            Appointment.Status.ENDED,
+        ):
             appointment.status = Appointment.Status.INCOMPLETE
             update_fields.append('status')
+        if not appointment.verified_at:
+            appointment.verified_at = appointment.attendance_marked_at
+            update_fields.append('verified_at')
         appointment.save(update_fields=update_fields)
 
         from consultation.services import ensure_consultation_record

@@ -3,6 +3,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from .models import SemesterRequirement, Notification, Escalation
@@ -19,16 +20,39 @@ from .services import (
 )
 
 
+class IsAdminRole(BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and getattr(request.user, 'role', None) == 'admin')
+
+
+class IsLecturerOrAdminRole(BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and getattr(request.user, 'role', None) in ('lecturer', 'admin'))
+
+
 class SemesterRequirementViewSet(viewsets.ModelViewSet):
     """Manage semester dates and minimum compulsory sessions (default: 2)."""
     queryset = SemesterRequirement.objects.all().order_by('-start_date')
     serializer_class = SemesterRequirementSerializer
+
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy'):
+            return [IsAuthenticated(), IsAdminRole()]
+        return [IsAuthenticated()]
 
 
 class NotificationViewSet(viewsets.ModelViewSet):
     """View, filter, send, and mark notifications as read."""
     queryset = Notification.objects.all().order_by('-created_at')
     serializer_class = NotificationSerializer
+
+    def get_permissions(self):
+        # Preserve unauthenticated list returning [] via get_queryset (test_portal.py).
+        if self.action == 'list':
+            return []
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'send_reminder'):
+            return [IsAuthenticated(), IsLecturerOrAdminRole()]
+        return [IsAuthenticated()]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -115,6 +139,21 @@ class EscalationViewSet(viewsets.ModelViewSet):
     """Tracks non-compliance and handles 2-step escalation: Advisor -> Admin -> Dean (+ student notice)."""
     queryset = Escalation.objects.all().order_by('-created_at')
     serializer_class = EscalationSerializer
+
+    def get_permissions(self):
+        if self.action == 'admin_escalate':
+            return [IsAuthenticated(), IsAdminRole()]
+        if self.action in (
+            'create',
+            'update',
+            'partial_update',
+            'destroy',
+            'check_compliance',
+            'confirm_and_escalate',
+            'resolve',
+        ):
+            return [IsAuthenticated(), IsLecturerOrAdminRole()]
+        return [IsAuthenticated()]
 
     def get_queryset(self):
         queryset = super().get_queryset()

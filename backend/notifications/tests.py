@@ -953,3 +953,59 @@ class ParallelBackendAPITests(APITestCase):
         self.assertGreaterEqual(first_count, 5)
         call_command("backfill_appointment_notifications", stdout=StringIO())
         self.assertEqual(Notification.objects.count(), first_count)
+
+    def test_notifications_permissions_enforced_by_role(self):
+        esc = Escalation.objects.create(
+            semester=self.semester,
+            student=self.student,
+            advisor=self.lecturer,
+            student_name="Ali Hassan",
+            student_email=self.student.email,
+            advisor_name="Dr. Azman",
+            advisor_email=self.lecturer.email,
+            completed_sessions=0,
+        )
+        sem_payload = {
+            "semester_name": "Unauthorized Sem",
+            "start_date": "2027-07-01",
+            "end_date": "2027-10-01",
+            "min_sessions": 2,
+            "is_active": False,
+        }
+        alert_payload = {
+            "recipient_name": "Ali Hassan",
+            "recipient_email": self.student.email,
+            "title": "Test",
+            "message": "Body",
+        }
+
+        # Unauthenticated cannot mutate semesters, send alerts, or touch escalations
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.post("/api/notifications/semesters/", sem_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/notifications/alerts/send_reminder/", alert_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/notifications/alerts/", alert_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/notifications/escalations/check_compliance/", {"student_id": self.student.id}, format="json").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/confirm_and_escalate/").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/admin_escalate/").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/resolve/").status_code, 403)
+
+        # Student cannot mutate semesters, send reminders, or act on escalations
+        self.client.force_authenticate(user=self.student)
+        self.assertEqual(self.client.post("/api/notifications/semesters/", sem_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/notifications/alerts/send_reminder/", alert_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/notifications/alerts/", alert_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/notifications/escalations/check_compliance/", {"student_id": self.student.id}, format="json").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/confirm_and_escalate/").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/admin_escalate/").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/resolve/").status_code, 403)
+
+        # Lecturer cannot mutate semesters or finalize admin_escalate, but can confirm/resolve
+        self.client.force_authenticate(user=self.lecturer)
+        self.assertEqual(self.client.post("/api/notifications/semesters/", sem_payload, format="json").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/admin_escalate/").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/confirm_and_escalate/").status_code, 200)
+        self.assertEqual(self.client.post(f"/api/notifications/escalations/{esc.id}/resolve/").status_code, 200)
+
+        # Admin can create semesters
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(self.client.post("/api/notifications/semesters/", sem_payload, format="json").status_code, 201)

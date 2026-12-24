@@ -45,7 +45,9 @@ export default function LecturerSummaryForm({
   }, []);
 
   const eligibleAppointments = useMemo(() => {
-    const incomplete = appointments.filter((apt) => apt.status === 'incomplete');
+    const incomplete = appointments.filter(
+      (apt) => apt.status === 'incomplete' && apt.attendance_status !== 'not_attended'
+    );
     return [...incomplete].sort((a, b) => {
       const aSubmitted = statusByAppointmentId[a.id] === 'PENDING_STUDENT' ? 1 : 0;
       const bSubmitted = statusByAppointmentId[b.id] === 'PENDING_STUDENT' ? 1 : 0;

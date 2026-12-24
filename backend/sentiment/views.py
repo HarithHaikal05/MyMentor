@@ -15,7 +15,7 @@ from .serializers import (
     SentimentAnalysisResultSerializer,
     SentimentRequestSerializer,
 )
-from .services import analyze_sentiment
+from .services import analyze_consultation_record, analyze_sentiment
 
 
 def _require_lecturer_or_admin(user):
@@ -86,33 +86,16 @@ class ConsultationSentimentAnalyzeView(APIView):
             )
 
         record = ensure_ended_consultation_record(appointment)
-        feedback_text = (record.student_feedback or '').strip()
-        if not feedback_text:
+        sentiment_obj, result = analyze_consultation_record(
+            record, analyzed_by=request.user
+        )
+        if sentiment_obj is None:
             raise ValidationError(
                 'Student feedback has not been submitted for this consultation yet.'
             )
 
-        result = analyze_sentiment(feedback_text)
-        preprocessing = result['preprocessing']
-
-        sentiment_obj, _ = SentimentAnalysisResult.objects.update_or_create(
-            consultation=record,
-            defaults={
-                'analyzed_text': feedback_text,
-                'processed_text': preprocessing['processed_text'],
-                'lemmatized_tokens': preprocessing['lemmatized_tokens'],
-                'compound_score': result['score'],
-                'positive_score': result['scores']['positive'],
-                'neutral_score': result['scores']['neutral'],
-                'negative_score': result['scores']['negative'],
-                'label': result['label'],
-                'is_at_risk': result['is_at_risk'],
-                'analyzed_by': request.user,
-            },
-        )
-
         payload = SentimentAnalysisResultSerializer(sentiment_obj).data
-        payload['preprocessing'] = preprocessing
+        payload['preprocessing'] = result['preprocessing']
         return Response(payload, status=status.HTTP_200_OK)
 
 

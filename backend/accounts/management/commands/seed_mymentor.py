@@ -1,4 +1,5 @@
 from datetime import time, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
@@ -6,10 +7,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import StudentProfile, User
 from consultation.models import FollowUpQuestion, PostConsultationRecord
 from notifications.models import Escalation, Notification, SemesterRequirement
-from scheduling.models import Appointment, AvailabilitySlot
+from scheduling.models import Appointment, AvailabilitySlot, BlockedDay, Proposal
 from sentiment.models import SentimentAnalysisResult
 from sentiment.services import analyze_sentiment
 
@@ -84,9 +85,13 @@ class Command(BaseCommand):
             PostConsultationRecord.objects.all().delete()
             Notification.objects.all().delete()
             Escalation.objects.all().delete()
+            Proposal.objects.update(previous=None)
+            Proposal.objects.all().delete()
+            BlockedDay.objects.all().delete()
             Appointment.objects.all().delete()
             AvailabilitySlot.objects.all().delete()
             SemesterRequirement.objects.all().delete()
+            StudentProfile.objects.all().delete()
             User.objects.all().delete()
 
         dev_password = make_password('123456')
@@ -154,6 +159,17 @@ class Command(BaseCommand):
                 },
             )
             stu.full_clean()
+            year = (idx % 4) + 1
+            StudentProfile.objects.update_or_create(
+                student=stu,
+                defaults={
+                    'matric_number': f'160{idx + 1:03d}',
+                    'programme': 'Bachelor of Computer Science (Hons)',
+                    'year_of_study': year,
+                    'current_semester': f'Semester {year * 2 - 1}',
+                    'cgpa': Decimal(f'{2.85 + (idx % 10) * 0.11:.2f}'),
+                },
+            )
             students.append(stu)
 
         semester, _ = SemesterRequirement.objects.update_or_create(

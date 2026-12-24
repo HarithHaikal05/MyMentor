@@ -45,7 +45,9 @@ export default function StudentReflectionForm({
   }, []);
 
   const eligibleAppointments = useMemo(() => {
-    const incomplete = appointments.filter((apt) => apt.status === 'incomplete');
+    const incomplete = appointments.filter(
+      (apt) => apt.status === 'incomplete' && apt.attendance_status !== 'not_attended'
+    );
     return [...incomplete].sort((a, b) => {
       const aWaiting = statusByAppointmentId[a.id] === 'PENDING_LECTURER' ? 1 : 0;
       const bWaiting = statusByAppointmentId[b.id] === 'PENDING_LECTURER' ? 1 : 0;

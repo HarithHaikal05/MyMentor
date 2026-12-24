@@ -245,6 +245,10 @@ def submit_student_reflection(request, appointment_id):
 
     record.run_completion_check()
 
+    if (record.student_feedback or '').strip():
+        from sentiment.services import analyze_consultation_record
+        analyze_consultation_record(record, analyzed_by=None)
+
     from notifications.services import notify_advisor_reflection_submitted
     notify_advisor_reflection_submitted(record)
 
@@ -254,24 +258,35 @@ def submit_student_reflection(request, appointment_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def consultation_history(request):
-    """FR-32: View consultation history for the logged-in student or lecturer."""
+    """FR-32: View consultation history for the logged-in student, lecturer, or admin."""
     update_expired_appointments()
 
-    incomplete_appointments = Appointment.objects.select_related(
-        'slot__lecturer', 'student'
-    ).filter(
-        Q(student=request.user) | Q(slot__lecturer=request.user),
-        status=Appointment.Status.INCOMPLETE,
+    is_admin = getattr(request.user, 'role', None) == 'admin'
+    not_attended_ids = Appointment.objects.filter(
+        attendance_status=Appointment.AttendanceStatus.NOT_ATTENDED
+    ).values_list('id', flat=True)
+
+    incomplete_appointments = (
+        Appointment.objects.select_related('slot__lecturer', 'student')
+        .filter(status=Appointment.Status.INCOMPLETE)
+        .exclude(attendance_status=Appointment.AttendanceStatus.NOT_ATTENDED)
     )
+    if not is_admin:
+        incomplete_appointments = incomplete_appointments.filter(
+            Q(student=request.user) | Q(slot__lecturer=request.user)
+        )
     ensure_consultation_records(incomplete_appointments)
 
     records = (
-        PostConsultationRecord.objects.filter(
-            Q(student=request.user) | Q(lecturer=request.user)
-        )
+        PostConsultationRecord.objects.exclude(appointment_id__in=not_attended_ids)
+        .select_related('student', 'lecturer')
         .prefetch_related('follow_up_questions')
         .order_by('-updated_at')
     )
+    if not is_admin:
+        records = records.filter(
+            Q(student=request.user) | Q(lecturer=request.user)
+        )
     return Response(PostConsultationRecordSerializer(records, many=True).data)
 
 

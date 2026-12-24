@@ -41,6 +41,7 @@ export default function SentimentOverview() {
   const [filter, setFilter] = useState('ALL');
   const [analyzingId, setAnalyzingId] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
+  const [expandedStudents, setExpandedStudents] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -103,7 +104,18 @@ export default function SentimentOverview() {
     neutral_count: 0,
     positive_count: 0,
   };
-  const atRisk = overview?.at_risk || [];
+  const atRiskStudents = useMemo(() => {
+    const byStudent = new Map();
+    for (const item of overview?.at_risk || []) {
+      const key = item.student_id ?? item.student_email ?? item.student_name;
+      if (!byStudent.has(key)) {
+        byStudent.set(key, { ...item, studentKey: key, otherSessions: [] });
+      } else {
+        byStudent.get(key).otherSessions.push(item);
+      }
+    }
+    return Array.from(byStudent.values());
+  }, [overview]);
   const records = useMemo(() => overview?.records || [], [overview]);
 
   const filteredRecords = useMemo(() => {
@@ -258,7 +270,7 @@ export default function SentimentOverview() {
           </section>
           {/* At-Risk Sentiment Overview */}
           <section
-            className={`mm-card mm-table-card ${atRisk.length > 0 ? 'mm-at-risk-card' : ''}`}
+            className={`mm-card mm-table-card ${atRiskStudents.length > 0 ? 'mm-at-risk-card' : ''}`}
             aria-labelledby="at-risk-heading"
           >
             <div className="mm-table-heading">
@@ -269,52 +281,112 @@ export default function SentimentOverview() {
                   urgent score first.
                 </p>
               </div>
-              {atRisk.length > 0 && (
+              {atRiskStudents.length > 0 && (
                 <span className="mm-status mm-status-cancelled">
-                  {atRisk.length}{' '}
-                  {atRisk.length === 1 ? 'student needs attention' : 'students need attention'}
+                  {atRiskStudents.length}{' '}
+                  {atRiskStudents.length === 1 ? 'student needs attention' : 'students need attention'}
                 </span>
               )}
             </div>
 
-            {atRisk.length === 0 ? (
+            {atRiskStudents.length === 0 ? (
               <div className="mm-empty">
                 No at-risk student feedback flagged yet. Click &ldquo;Run Sentiment Analysis&rdquo;
                 on any submitted feedback below to evaluate student sentiment.
               </div>
             ) : (
               <div className="mm-at-risk-list">
-                {atRisk.map((item) => (
-                  <article key={item.appointment_id} className="mm-at-risk-item">
-                    <div className="mm-at-risk-item-top">
-                      <div>
-                        <div className="mm-table-primary">{item.student_name}</div>
-                        <p className="mm-table-secondary">
-                          {item.purpose}
-                          {item.appointment_date ? ` · ${formatDate(item.appointment_date)}` : ''}
-                        </p>
+                {atRiskStudents.map((item) => {
+                  const isExpanded = Boolean(expandedStudents[item.studentKey]);
+                  const extraCount = item.otherSessions.length;
+
+                  return (
+                    <article key={item.studentKey} className="mm-at-risk-item">
+                      <div className="mm-at-risk-item-top">
+                        <div>
+                          <div className="mm-table-primary">{item.student_name}</div>
+                          <p className="mm-table-secondary">
+                            {item.purpose}
+                            {item.appointment_date ? ` · ${formatDate(item.appointment_date)}` : ''}
+                            {extraCount > 0 ? ` · ${extraCount + 1} concerning sessions` : ''}
+                          </p>
+                        </div>
+                        <div className="mm-actions">
+                          <span className="mm-sentiment-score mm-sentiment-score-concerning">
+                            Score: {formatScore(item.sentiment.compound_score)}
+                          </span>
+                          <span className="mm-status mm-status-cancelled">Concerning</span>
+                        </div>
                       </div>
+
+                      <p className="mm-at-risk-quote">&ldquo;{item.student_feedback}&rdquo;</p>
+
                       <div className="mm-actions">
-                        <span className="mm-sentiment-score mm-sentiment-score-concerning">
-                          Score: {formatScore(item.sentiment.compound_score)}
-                        </span>
-                        <span className="mm-status mm-status-cancelled">Concerning</span>
+                        <button
+                          type="button"
+                          className="mm-text-button"
+                          onClick={() => setSelectedItem(item)}
+                        >
+                          Inspect NLP breakdown
+                        </button>
+                        {extraCount > 0 && (
+                          <button
+                            type="button"
+                            className="mm-text-button"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedStudents((prev) => ({
+                                ...prev,
+                                [item.studentKey]: !prev[item.studentKey],
+                              }))
+                            }
+                          >
+                            {isExpanded
+                              ? 'Hide other sessions'
+                              : `Show ${extraCount} more ${extraCount === 1 ? 'session' : 'sessions'}`}
+                          </button>
+                        )}
                       </div>
-                    </div>
 
-                    <p className="mm-at-risk-quote">&ldquo;{item.student_feedback}&rdquo;</p>
-
-                    <div className="mm-actions">
-                      <button
-                        type="button"
-                        className="mm-text-button"
-                        onClick={() => setSelectedItem(item)}
-                      >
-                        Inspect NLP breakdown
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                      {isExpanded && extraCount > 0 && (
+                        <div
+                          className="mm-stack"
+                          style={{
+                            borderTop: '1px solid #ece8f3',
+                            paddingTop: 12,
+                            marginTop: 12,
+                          }}
+                        >
+                          {item.otherSessions.map((extra) => (
+                            <div key={extra.appointment_id} className="mm-stack" style={{ gap: 6 }}>
+                              <div className="mm-at-risk-item-top">
+                                <p className="mm-table-secondary">
+                                  {extra.purpose}
+                                  {extra.appointment_date
+                                    ? ` · ${formatDate(extra.appointment_date)}`
+                                    : ''}
+                                </p>
+                                <span className="mm-sentiment-score mm-sentiment-score-concerning">
+                                  Score: {formatScore(extra.sentiment.compound_score)}
+                                </span>
+                              </div>
+                              <p className="mm-at-risk-quote">&ldquo;{extra.student_feedback}&rdquo;</p>
+                              <div className="mm-actions">
+                                <button
+                                  type="button"
+                                  className="mm-text-button"
+                                  onClick={() => setSelectedItem(extra)}
+                                >
+                                  Inspect NLP breakdown
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>

@@ -517,6 +517,8 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertEqual(User.objects.filter(role=User.Role.LECTURER).count(), 4)
         self.assertEqual(User.objects.filter(role=User.Role.STUDENT).count(), 20)
         self.assertEqual(User.objects.filter(email_verified=True).count(), 25)
+        from accounts.models import StudentProfile
+        self.assertEqual(StudentProfile.objects.count(), 20)
 
         for lecturer in User.objects.filter(role=User.Role.LECTURER):
             self.assertEqual(lecturer.advisees.count(), 5)

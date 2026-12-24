@@ -1,9 +1,10 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 
 from .models import Notification
 
-DEFAULT_FROM_EMAIL = 'noreply@mymentor.usm.my'
+DEFAULT_FROM_EMAIL = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@mymentor.usm.my')
 DEFAULT_DEAN_EMAIL = 'dean@usm.my'
 
 
@@ -55,7 +56,7 @@ def create_notification(
         send_mail(
             subject=f"[MyMentor] {notification.title}",
             message=notification.message,
-            from_email=DEFAULT_FROM_EMAIL,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', DEFAULT_FROM_EMAIL),
             recipient_list=[notification.recipient_email],
             fail_silently=True,
         )
