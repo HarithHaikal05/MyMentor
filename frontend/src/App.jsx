@@ -129,7 +129,13 @@ export default function App() {
         </AuthShell>
       );
     } else {
-      screen = <SchedulingLogin lecturer={path === 'lecturer-login'} onLogin={handleLogin} />;
+      screen = (
+        <SchedulingLogin
+          key={path === 'lecturer-login' ? 'lecturer-login' : 'student-login'}
+          lecturer={path === 'lecturer-login'}
+          onLogin={handleLogin}
+        />
+      );
     }
 
     return (

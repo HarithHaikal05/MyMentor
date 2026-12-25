@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import AuthShell from '../../components/ui/AuthShell';
 import FormField from '../../components/ui/FormField';
 import PasswordField from '../../components/ui/PasswordField';
@@ -11,11 +11,6 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    setError(null);
-    setFieldErrors({});
-  }, [lecturer]);
 
   function focusField(id) {
     const target = document.getElementById(id);
