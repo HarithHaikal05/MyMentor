@@ -5,7 +5,6 @@ import {
   BookOpen,
   UserRound,
   Bell,
-  LogOut,
   Users,
   Clock,
   ChartColumn,
@@ -19,6 +18,7 @@ import { loadPortal } from './data';
 import Pages from './Pages';
 import NotificationDetailModal from './NotificationModal';
 import NotificationBell from './NotificationBell';
+import SignOutMenu from './SignOutMenu';
 import MobileNavMenu from './MobileNavMenu';
 import './campus.css';
 import './portal-theme.css';
@@ -72,6 +72,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const [notice, setNotice] = useState(null);
   const [toast, setToast] = useState(null);
   const [bellOpen, setBellOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [headerHidden, setHeaderHidden] = useState(false);
@@ -90,8 +91,8 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const lecturer = user.role === 'lecturer';
   const page = aliases[path] || path || 'dashboard';
   useEffect(() => {
-    bellOpenRef.current = bellOpen;
-  }, [bellOpen]);
+    bellOpenRef.current = bellOpen || signOutOpen;
+  }, [bellOpen, signOutOpen]);
   function refresh() {
     setVersion((v) => v + 1);
   }
@@ -161,6 +162,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     const clear = () => {
       setNotice((n) => (n?.route === location.hash.slice(1) ? n : null));
       setBellOpen(false);
+      setSignOutOpen(false);
       setHeaderHidden(false);
     };
     window.addEventListener('hashchange', clear);
@@ -241,12 +243,26 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   }
 
   function handleBellOpenChange(nextOpen) {
-    if (nextOpen) setMobileMenuOpen(false);
+    if (nextOpen) {
+      setMobileMenuOpen(false);
+      setSignOutOpen(false);
+    }
     setBellOpen(nextOpen);
   }
 
+  function handleSignOutOpenChange(nextOpen) {
+    if (nextOpen) {
+      setMobileMenuOpen(false);
+      setBellOpen(false);
+    }
+    setSignOutOpen(nextOpen);
+  }
+
   function handleMobileMenuChange(nextOpen) {
-    if (nextOpen) setBellOpen(false);
+    if (nextOpen) {
+      setBellOpen(false);
+      setSignOutOpen(false);
+    }
     setMobileMenuOpen(nextOpen);
   }
 
@@ -278,9 +294,12 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     </a>
   );
   const signOutLink = (
-    <a className="exit-btn" href="#sign-out" aria-label="Sign out" title="Sign out">
-      <LogOut size={19} />
-    </a>
+    <SignOutMenu
+      open={signOutOpen}
+      onOpenChange={handleSignOutOpenChange}
+      onConfirm={handleLogout}
+      loggingOut={loggingOut}
+    />
   );
   const links = (
     <nav className="nav">
@@ -328,7 +347,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     }
   }
 
-  const isHeaderHidden = allowAutoHide && headerHidden && !bellOpen;
+  const isHeaderHidden = allowAutoHide && headerHidden && !bellOpen && !signOutOpen;
 
   return (
     <div

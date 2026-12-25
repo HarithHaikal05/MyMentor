@@ -288,6 +288,7 @@
   background: transparent;
   border: 1px solid transparent;
   color: #463a5b;
+  cursor: pointer;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
 }
 
@@ -311,7 +312,8 @@
   border-color: #ffffff;
 }
 
-.campus.unified-topbar .exit-btn:hover {
+.campus.unified-topbar .exit-btn:hover,
+.campus.unified-topbar .exit-btn.open {
   background: rgba(164, 45, 67, 0.10);
   border-color: rgba(164, 45, 67, 0.20);
   color: #a42d43;

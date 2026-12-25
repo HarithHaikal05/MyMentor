@@ -159,7 +159,8 @@
   color: #c5bad9;
 }
 
-:root[data-theme='dark'] .campus.unified-topbar .exit-btn:hover {
+:root[data-theme='dark'] .campus.unified-topbar .exit-btn:hover,
+:root[data-theme='dark'] .campus.unified-topbar .exit-btn.open {
   background: rgba(244, 63, 94, 0.18);
   border-color: rgba(244, 63, 94, 0.30);
   color: #fda4af;
@@ -420,6 +421,25 @@
   background: rgba(196, 155, 255, 0.16);
   color: #ffffff;
   text-decoration: none;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .signout-dropdown-arrow {
+  background: rgba(34, 24, 56, 0.96);
+  border-top-color: rgba(255, 255, 255, 0.22);
+  border-left-color: rgba(255, 255, 255, 0.22);
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .signout-dropdown-body strong {
+  color: #f3eefb;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .signout-dropdown-body p {
+  color: #b8aed0;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .signout-dropdown-actions {
+  background: rgba(255, 255, 255, 0.05);
+  border-top-color: rgba(255, 255, 255, 0.12);
 }
 
 /* Dark mode mobile hamburger trigger & frosted drawer */

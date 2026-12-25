@@ -418,6 +418,25 @@
   text-decoration: none;
 }
 
+.campus.unified-topbar .signout-dropdown-arrow {
+  background: rgba(255, 255, 255, 0.92);
+  border-top-color: rgba(255, 255, 255, 0.9);
+  border-left-color: rgba(255, 255, 255, 0.9);
+}
+
+.campus.unified-topbar .signout-dropdown-body strong {
+  color: #200936;
+}
+
+.campus.unified-topbar .signout-dropdown-body p {
+  color: #463a5b;
+}
+
+.campus.unified-topbar .signout-dropdown-actions {
+  background: rgba(255, 255, 255, 0.24);
+  border-top-color: rgba(76, 29, 115, 0.12);
+}
+
 /* Unified high-contrast notification unread badges & dots (identical for Student & Lecturer) */
 .campus.unified-topbar .bell-item-dot {
   background: #7c3aed;
