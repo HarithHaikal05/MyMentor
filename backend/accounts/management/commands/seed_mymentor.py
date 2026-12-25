@@ -55,31 +55,36 @@ FEEDBACK_SAMPLES = [
     'I feel very stressed, anxious, and overwhelmed with failing coursework deadlines.',
 ]
 
-COURSE_CATALOG_BY_YEAR = {
-    1: [
-        ('CPT111', 'Principles of Programming', 3),
-        ('CPT112', 'Discrete Structures', 4),
-        ('CPT113', 'Programming Methodology & Data Structures', 3),
-        ('CST131', 'Computer Organisation', 4),
-    ],
-    2: [
-        ('CPT212', 'Design & Analysis of Algorithms', 4),
-        ('CMT221', 'Database Organisation & Design', 4),
-        ('CST232', 'Operating Systems', 4),
-        ('CAT201', 'Integrated Software Development Workshop', 2),
-    ],
-    3: [
-        ('CMT322', 'Web Engineering & Technologies', 4),
-        ('CST335', 'Information Security & Assurance', 4),
-        ('CPC351', 'Principles of Artificial Intelligence', 4),
-        ('CAT304', 'Group Innovation Project & Study for Sustainability', 4),
-    ],
-    4: [
-        ('CAT404', 'Final Year Project', 8),
-        ('CST435', 'Parallel & Cloud Computing', 4),
-        ('CPC354', 'Natural Language Processing', 4),
-        ('CMT425', 'Software Project Management', 3),
-    ],
+# Latest completed semester courses for students with completed semesters.
+# Year 1 Semester 1 students have no completed examination results yet.
+COMPLETED_COURSES_BY_YEAR = {
+    2: (
+        'Semester 2',
+        [
+            ('CPT113', 'Programming Methodology & Data Structures', 3),
+            ('CST131', 'Computer Organisation', 4),
+            ('CPM114', 'Discrete Mathematics', 4),
+            ('CMT121', 'Principles of Information Systems', 3),
+        ],
+    ),
+    3: (
+        'Semester 4',
+        [
+            ('CPT212', 'Design & Analysis of Algorithms', 4),
+            ('CMT221', 'Database Organisation & Design', 4),
+            ('CST232', 'Operating Systems', 4),
+            ('CAT201', 'Integrated Software Development Workshop', 2),
+        ],
+    ),
+    4: (
+        'Semester 6',
+        [
+            ('CMT322', 'Web Engineering & Technologies', 4),
+            ('CST335', 'Information Security & Assurance', 4),
+            ('CPC351', 'Principles of Artificial Intelligence', 4),
+            ('CAT304', 'Group Innovation Project & Study for Sustainability', 4),
+        ],
+    ),
 }
 
 GRADE_BANDS = [
@@ -88,6 +93,14 @@ GRADE_BANDS = [
     ('B+', 'B', 'A-', 'B+'),
     ('B', 'B-', 'B+', 'B'),
     ('B-', 'C+', 'B', 'C+'),
+]
+
+CGPA_OFFSETS = [
+    Decimal('-0.05'),
+    Decimal('0.04'),
+    Decimal('-0.06'),
+    Decimal('0.07'),
+    Decimal('0.05'),
 ]
 
 
@@ -197,10 +210,36 @@ class Command(BaseCommand):
             )
             stu.full_clean()
             year = (idx % 4) + 1
-            cgpa_val = Decimal(f'{2.85 + (idx % 10) * 0.11:.2f}')
-            gpa_delta = Decimal('0.08') if idx % 2 == 0 else Decimal('-0.06')
-            gpa_val = max(Decimal('2.00'), min(Decimal('4.00'), cgpa_val + gpa_delta))
             sem_label = f'Semester {year * 2 - 1}'
+
+            if year == 1:
+                # Year 1, Semester 1: first semester in progress, no official exam results yet
+                CourseGrade.objects.filter(student=stu).delete()
+                gpa_val = None
+                cgpa_val = None
+            else:
+                completed_sem, course_list = COMPLETED_COURSES_BY_YEAR[year]
+                band = GRADE_BANDS[idx % len(GRADE_BANDS)]
+                created_grades = []
+                CourseGrade.objects.filter(student=stu).exclude(semester=completed_sem).delete()
+                for c_idx, (code, cname, credits) in enumerate(course_list):
+                    grade_obj, _ = CourseGrade.objects.update_or_create(
+                        student=stu,
+                        course_code=code,
+                        semester=completed_sem,
+                        defaults={
+                            'course_name': cname,
+                            'credit_hours': credits,
+                            'grade': band[c_idx],
+                        },
+                    )
+                    created_grades.append(grade_obj)
+                # Compute exact USM GPA from the latest completed semester's grades
+                gpa_val = CourseGrade.compute_gpa(created_grades)
+                # Cumulative CGPA reflects multi-semester history (slightly different from latest GPA)
+                offset = CGPA_OFFSETS[idx % len(CGPA_OFFSETS)]
+                cgpa_val = max(Decimal('2.00'), min(Decimal('4.00'), gpa_val + offset))
+
             StudentProfile.objects.update_or_create(
                 student=stu,
                 defaults={
@@ -212,18 +251,6 @@ class Command(BaseCommand):
                     'cgpa': cgpa_val,
                 },
             )
-            band = GRADE_BANDS[idx % len(GRADE_BANDS)]
-            for c_idx, (code, cname, credits) in enumerate(COURSE_CATALOG_BY_YEAR[year]):
-                CourseGrade.objects.update_or_create(
-                    student=stu,
-                    course_code=code,
-                    semester=sem_label,
-                    defaults={
-                        'course_name': cname,
-                        'credit_hours': credits,
-                        'grade': band[c_idx],
-                    },
-                )
             students.append(stu)
 
         semester, _ = SemesterRequirement.objects.update_or_create(

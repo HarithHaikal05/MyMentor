@@ -519,8 +519,14 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertEqual(User.objects.filter(email_verified=True).count(), 25)
         from accounts.models import CourseGrade, StudentProfile
         self.assertEqual(StudentProfile.objects.count(), 20)
-        self.assertEqual(StudentProfile.objects.filter(gpa__isnull=False).count(), 20)
-        self.assertEqual(CourseGrade.objects.count(), 80)
+        # 5 Year 1 Sem 1 students have no official results yet; 15 senior students have GPA/CGPA & 4 grades each
+        self.assertEqual(StudentProfile.objects.filter(year_of_study=1, gpa__isnull=True, cgpa__isnull=True).count(), 5)
+        self.assertEqual(StudentProfile.objects.filter(gpa__isnull=False, cgpa__isnull=False).count(), 15)
+        self.assertEqual(CourseGrade.objects.count(), 60)
+        # Verify every senior student's GPA exactly matches their latest completed semester grades
+        for profile in StudentProfile.objects.filter(gpa__isnull=False).select_related('student'):
+            grades = list(CourseGrade.objects.filter(student=profile.student))
+            self.assertEqual(profile.gpa, CourseGrade.compute_gpa(grades))
 
         for lecturer in User.objects.filter(role=User.Role.LECTURER):
             self.assertEqual(lecturer.advisees.count(), 5)

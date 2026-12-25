@@ -226,3 +226,15 @@ class ProfileTests(TestCase):
         )
         self.assertEqual(ok_lec.status_code, 200)
         self.assertEqual(ok_lec.json()['role'], 'lecturer')
+
+    def test_usm_compute_gpa_weighted_by_credit_hours(self):
+        from decimal import Decimal
+        entries = [
+            CourseGrade(student=self.student, course_code='CPT111', course_name='Prog', semester='Semester 1', grade='A', credit_hours=3),
+            CourseGrade(student=self.student, course_code='CPT112', course_name='Discrete', semester='Semester 1', grade='A-', credit_hours=4),
+            CourseGrade(student=self.student, course_code='CPT113', course_name='DS', semester='Semester 1', grade='A', credit_hours=3),
+            CourseGrade(student=self.student, course_code='CST131', course_name='Org', semester='Semester 1', grade='B+', credit_hours=4),
+        ]
+        # (4.00*3 + 3.67*4 + 4.00*3 + 3.33*4) / 14 = 52.00 / 14 = 3.714... -> 3.71
+        self.assertEqual(CourseGrade.compute_gpa(entries), Decimal('3.71'))
+        self.assertIsNone(CourseGrade.compute_gpa([]))

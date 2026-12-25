@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { GraduationCap } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { Panel } from './shared';
 import { Progress } from './Dashboard';
@@ -10,6 +11,18 @@ function gradeTone(grade) {
   if (g === 'B+' || g === 'B' || g === 'B-') return 'grade-good';
   if (g === 'C+' || g === 'C' || g === 'C-') return 'grade-mid';
   return 'grade-low';
+}
+
+function getLatestGradedSemester(grades) {
+  if (!grades || grades.length === 0) return null;
+  const semesters = [...new Set(grades.map((g) => g.semester).filter(Boolean))];
+  if (semesters.length === 0) return null;
+  semesters.sort((a, b) => {
+    const numA = parseInt((a.match(/\d+/) || ['0'])[0], 10);
+    const numB = parseInt((b.match(/\d+/) || ['0'])[0], 10);
+    return numA - numB || a.localeCompare(b);
+  });
+  return semesters[semesters.length - 1];
 }
 
 export default function AcademicProfile({ person, self = false, semester, count }) {
@@ -37,6 +50,15 @@ export default function AcademicProfile({ person, self = false, semester, count 
   }, [endpoint, attempt]);
 
   const grades = record?.grades || [];
+  const latestGradedSemester = getLatestGradedSemester(grades);
+  const isFirstSemester = Boolean(
+    record &&
+      Number(record.year_of_study) === 1 &&
+      /^semester\s*1\b/i.test((record.current_semester || '').trim()) &&
+      record.gpa == null &&
+      record.cgpa == null &&
+      grades.length === 0,
+  );
 
   return (
     <div className="academic-stack">
@@ -47,11 +69,11 @@ export default function AcademicProfile({ person, self = false, semester, count 
               <dl className="academic-fields">
                 <div className="academic-field-wide">
                   <dt>Programme</dt>
-                  <dd>{record.programme || <span>Not recorded</span>}</dd>
+                  <dd>{record.programme || <span>Not provided</span>}</dd>
                 </div>
                 <div>
                   <dt>Matric number</dt>
-                  <dd>{record.matric_number || <span>Not recorded</span>}</dd>
+                  <dd>{record.matric_number || <span>Not provided</span>}</dd>
                 </div>
                 <div>
                   <dt>Year of study</dt>
@@ -59,23 +81,34 @@ export default function AcademicProfile({ person, self = false, semester, count 
                     {record.year_of_study ? (
                       'Year ' + record.year_of_study
                     ) : (
-                      <span>Not recorded</span>
+                      <span>Not provided</span>
                     )}
                   </dd>
                 </div>
                 <div>
                   <dt>Current semester</dt>
-                  <dd>{record.current_semester || <span>Not recorded</span>}</dd>
+                  <dd>{record.current_semester || <span>Not provided</span>}</dd>
                 </div>
                 <div className="academic-metric">
-                  <dt>Current GPA</dt>
+                  <dt>
+                    {latestGradedSemester
+                      ? `Latest GPA (${latestGradedSemester})`
+                      : 'Latest GPA'}
+                  </dt>
                   <dd>
                     {record.gpa != null ? (
                       <>
                         {record.gpa} <small>/ 4.00</small>
                       </>
+                    ) : isFirstSemester ? (
+                      <div className="academic-pending-metric">
+                        <span className="academic-status-pill">In progress</span>
+                        <span className="academic-metric-sub">
+                          Available after Semester 1 results
+                        </span>
+                      </div>
                     ) : (
-                      <span>Not recorded</span>
+                      <span>Pending release</span>
                     )}
                   </dd>
                 </div>
@@ -86,13 +119,20 @@ export default function AcademicProfile({ person, self = false, semester, count 
                       <>
                         {record.cgpa} <small>/ 4.00</small>
                       </>
+                    ) : isFirstSemester ? (
+                      <div className="academic-pending-metric">
+                        <span className="academic-status-pill">In progress</span>
+                        <span className="academic-metric-sub">
+                          Available after Semester 1 results
+                        </span>
+                      </div>
                     ) : (
-                      <span>Not recorded</span>
+                      <span>Pending release</span>
                     )}
                   </dd>
                 </div>
               </dl>
-              {self && (
+              {self && !isFirstSemester && (
                 <p className="academic-readonly-note">
                   Official GPA, CGPA, and course grades are maintained by your programme
                   administrator.
@@ -133,7 +173,17 @@ export default function AcademicProfile({ person, self = false, semester, count 
       </div>
 
       {record && (
-        <Panel title={self ? 'My course grades' : 'Course grades'}>
+        <Panel
+          title={
+            self
+              ? latestGradedSemester
+                ? `My course grades · ${latestGradedSemester}`
+                : 'My course grades'
+              : latestGradedSemester
+                ? `Course grades · ${latestGradedSemester}`
+                : 'Course grades'
+          }
+        >
           {grades.length > 0 ? (
             <div className="academic-table-wrap">
               <table className="academic-grades-table">
@@ -166,8 +216,26 @@ export default function AcademicProfile({ person, self = false, semester, count 
                 </tbody>
               </table>
             </div>
+          ) : isFirstSemester ? (
+            <div className="academic-first-sem-banner">
+              <span className="academic-first-sem-icon" aria-hidden="true">
+                <GraduationCap size={22} />
+              </span>
+              <div className="academic-first-sem-copy">
+                <h4>
+                  {self ? 'First semester in progress' : 'First-semester student'}
+                </h4>
+                <p>
+                  {self
+                    ? 'Your official GPA, CGPA, and course grades will appear here once Semester 1 examinations are finalized by the university.'
+                    : 'This student is currently in Year 1, Semester 1 and has no official examination results yet. Grades, GPA, and CGPA will appear once Semester 1 results are released.'}
+                </p>
+              </div>
+            </div>
           ) : (
-            <p className="academic-empty">No course grades recorded yet.</p>
+            <p className="academic-empty">
+              Official course grades have not been published yet.
+            </p>
           )}
         </Panel>
       )}

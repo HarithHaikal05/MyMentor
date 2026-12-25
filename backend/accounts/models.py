@@ -1,4 +1,6 @@
 
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -106,6 +108,36 @@ class CourseGrade(models.Model):
         D = 'D', 'D'
         D_MINUS = 'D-', 'D-'
         F = 'F', 'F'
+
+    GRADE_POINTS = {
+        Grade.A: Decimal('4.00'),
+        Grade.A_MINUS: Decimal('3.67'),
+        Grade.B_PLUS: Decimal('3.33'),
+        Grade.B: Decimal('3.00'),
+        Grade.B_MINUS: Decimal('2.67'),
+        Grade.C_PLUS: Decimal('2.33'),
+        Grade.C: Decimal('2.00'),
+        Grade.C_MINUS: Decimal('1.67'),
+        Grade.D_PLUS: Decimal('1.33'),
+        Grade.D: Decimal('1.00'),
+        Grade.D_MINUS: Decimal('0.67'),
+        Grade.F: Decimal('0.00'),
+    }
+
+    @classmethod
+    def compute_gpa(cls, entries):
+        total_credits = sum(entry.credit_hours for entry in entries)
+        if not total_credits:
+            return None
+        total_points = sum(
+            cls.GRADE_POINTS[entry.grade] * entry.credit_hours
+            for entry in entries
+            if entry.grade in cls.GRADE_POINTS
+        )
+        return (total_points / Decimal(total_credits)).quantize(
+            Decimal('0.01'),
+            rounding=ROUND_HALF_UP,
+        )
 
     student = models.ForeignKey(
         User,
