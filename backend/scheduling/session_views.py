@@ -140,6 +140,25 @@ def login_with_roles(request, allowed_roles, portal_label='portal'):
             'code': 'role_not_allowed',
         }, status=403)
 
+    expected_role = data.get('expected_role')
+    if (
+        isinstance(expected_role, str)
+        and expected_role in ('student', 'lecturer')
+        and user.role != expected_role
+        and user.role != 'admin'
+    ):
+        target_label = (
+            'Lecturer sign in' if user.role == 'lecturer' else 'Student sign in'
+        )
+        return JsonResponse({
+            'detail': (
+                f'This is a {user.role} account. '
+                f'Please switch to {target_label} to continue.'
+            ),
+            'code': 'wrong_portal',
+            'actual_role': user.role,
+        }, status=403)
+
     if not user.email_verified:
         return JsonResponse({
             'detail': (

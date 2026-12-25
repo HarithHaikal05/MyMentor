@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 
 
 class User(AbstractUser):
@@ -77,6 +79,10 @@ class StudentProfile(models.Model):
     current_semester = models.CharField(
         max_length=80, blank=True, help_text='Student semester, for example Semester 5.'
     )
+    gpa = models.DecimalField(
+        'GPA', max_digits=3, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(4)],
+    )
     cgpa = models.DecimalField(
         'CGPA', max_digits=3, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(0), MaxValueValidator(4)],
@@ -84,3 +90,54 @@ class StudentProfile(models.Model):
 
     def __str__(self):
         return str(self.student)
+
+
+class CourseGrade(models.Model):
+    class Grade(models.TextChoices):
+        A = 'A', 'A'
+        A_MINUS = 'A-', 'A-'
+        B_PLUS = 'B+', 'B+'
+        B = 'B', 'B'
+        B_MINUS = 'B-', 'B-'
+        C_PLUS = 'C+', 'C+'
+        C = 'C', 'C'
+        C_MINUS = 'C-', 'C-'
+        D_PLUS = 'D+', 'D+'
+        D = 'D', 'D'
+        D_MINUS = 'D-', 'D-'
+        F = 'F', 'F'
+
+    student = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='course_grades',
+        limit_choices_to={'role': User.Role.STUDENT},
+    )
+    course_code = models.CharField(max_length=20)
+    course_name = models.CharField(max_length=150)
+    semester = models.CharField(max_length=80)
+    grade = models.CharField(max_length=4, choices=Grade.choices)
+    credit_hours = models.PositiveSmallIntegerField(
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+
+    class Meta:
+        ordering = ['semester', 'course_code']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student', 'course_code', 'semester'],
+                name='unique_student_course_semester_grade',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.student} — {self.course_code} ({self.grade})'
+
+
+@receiver(post_save, sender=User)
+def ensure_student_profile(sender, instance, raw=False, **kwargs):
+    if raw:
+        return
+    if instance.role == User.Role.STUDENT:
+        StudentProfile.objects.get_or_create(student=instance)

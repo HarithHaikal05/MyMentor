@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from .models import StudentProfile, User
+from .models import CourseGrade, StudentProfile, User
 
 
 class ProfileTests(TestCase):
@@ -11,44 +11,107 @@ class ProfileTests(TestCase):
         self.url = f'/api/accounts/advisees/{self.student.pk}/'
         self.client.force_login(self.advisor)
 
-    def test_optional_details_and_privacy(self):
-        self.assertIsNone(self.client.get(self.url).json()['cgpa'])
-        StudentProfile.objects.create(student=self.student, matric_number='00124',
-                                      programme='Computing', current_semester='Semester 3',
-                                      year_of_study=2, cgpa='3.50')
+    def test_student_profile_auto_created_on_user_creation(self):
+        self.assertTrue(StudentProfile.objects.filter(student=self.student).exists())
+        self.assertFalse(StudentProfile.objects.filter(student=self.advisor).exists())
+
+    def test_optional_details_grades_and_privacy(self):
+        initial = self.client.get(self.url).json()
+        self.assertIsNone(initial['cgpa'])
+        self.assertIsNone(initial['gpa'])
+        self.assertEqual(initial['grades'], [])
+
+        StudentProfile.objects.update_or_create(
+            student=self.student,
+            defaults=dict(
+                matric_number='00124',
+                programme='Computing',
+                current_semester='Semester 3',
+                year_of_study=2,
+                gpa='3.65',
+                cgpa='3.50',
+            ),
+        )
+        grade = CourseGrade.objects.create(
+            student=self.student,
+            course_code='CPT212',
+            course_name='Design & Analysis of Algorithms',
+            semester='Semester 3',
+            grade='A-',
+            credit_hours=4,
+        )
+
         response = self.client.get(self.url)
-        self.assertEqual(response.json(), dict(matric_number='00124', programme='Computing',
-                         current_semester='Semester 3', year_of_study=2, cgpa='3.50'))
+        self.assertEqual(
+            response.json(),
+            dict(
+                matric_number='00124',
+                programme='Computing',
+                current_semester='Semester 3',
+                year_of_study=2,
+                gpa='3.65',
+                cgpa='3.50',
+                grades=[
+                    dict(
+                        id=grade.pk,
+                        course_code='CPT212',
+                        course_name='Design & Analysis of Algorithms',
+                        semester='Semester 3',
+                        grade='A-',
+                        credit_hours=4,
+                    )
+                ],
+            ),
+        )
         self.assertIn('no-store', response['Cache-Control'])
         self.assertNotIn('cgpa', self.client.get('/api/accounts/advisees/').json()[0])
+
+        # Unassigned advisor loses access
         self.student.assigned_advisor = None
         self.student.save()
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+        # Student and anonymous cannot access advisee endpoint
         self.client.force_login(self.student)
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_validation(self):
-        for field, value in [('year_of_study', 0), ('cgpa', '4.01'), ('cgpa', '-0.01')]:
+        for field, value in [
+            ('year_of_study', 0),
+            ('gpa', '4.01'),
+            ('gpa', '-0.01'),
+            ('cgpa', '4.01'),
+            ('cgpa', '-0.01'),
+        ]:
+            profile = StudentProfile.objects.get(student=self.student)
+            setattr(profile, field, value)
             with self.assertRaises(ValidationError):
-                StudentProfile(student=self.student, **{field: value}).full_clean()
+                profile.full_clean()
 
-    def test_student_and_admin_profile_api(self):
+    def test_option1_student_and_admin_profile_permissions(self):
         admin = User.objects.create(username='prof_admin', role='admin')
 
         # Lecturer cannot use student self-profile endpoint
         self.assertEqual(self.client.get('/api/accounts/profile/').status_code, 403)
 
-        # Student updates and reads own academic profile
+        # Student CANNOT update official GPA, CGPA, or grades (Option 1)
         self.client.force_login(self.student)
-        bad = self.client.patch(
-            '/api/accounts/profile/',
-            {'cgpa': '4.50'},
-            content_type='application/json',
-        )
-        self.assertEqual(bad.status_code, 400)
+        for forbidden_payload in (
+            {'gpa': '3.90'},
+            {'cgpa': '3.75'},
+            {'grades': [{'course_code': 'CPT111', 'course_name': 'Prog', 'semester': 'Semester 1', 'grade': 'A'}]},
+        ):
+            res = self.client.patch(
+                '/api/accounts/profile/',
+                forbidden_payload,
+                content_type='application/json',
+            )
+            self.assertEqual(res.status_code, 403)
+            self.assertEqual(res.json()['code'], 'academic_results_admin_only')
 
+        # Student CAN update basic academic details
         ok = self.client.patch(
             '/api/accounts/profile/',
             {
@@ -56,7 +119,6 @@ class ProfileTests(TestCase):
                 'programme': 'Computer Science',
                 'year_of_study': 3,
                 'current_semester': 'Semester 5',
-                'cgpa': '3.75',
             },
             content_type='application/json',
         )
@@ -64,20 +126,103 @@ class ProfileTests(TestCase):
         self.assertEqual(ok.json()['matric_number'], '160999')
         self.assertIn('no-store', ok['Cache-Control'])
 
-        fetched = self.client.get('/api/accounts/profile/')
-        self.assertEqual(fetched.status_code, 200)
-        self.assertEqual(fetched.json()['cgpa'], '3.75')
-
         # Non-admin cannot use admin profile endpoint
         admin_url = f'/api/accounts/admin/students/{self.student.pk}/profile/'
         self.assertEqual(self.client.get(admin_url).status_code, 403)
 
-        # Admin can update student profile
+        # Admin CAN update GPA, CGPA, and course grades
         self.client.force_login(admin)
         admin_patch = self.client.patch(
             admin_url,
-            {'cgpa': '3.88'},
+            {
+                'gpa': '3.92',
+                'cgpa': '3.88',
+                'grades': [
+                    {
+                        'course_code': 'CMT322',
+                        'course_name': 'Web Engineering & Technologies',
+                        'semester': 'Semester 5',
+                        'grade': 'A',
+                        'credit_hours': 4,
+                    },
+                ],
+            },
             content_type='application/json',
         )
         self.assertEqual(admin_patch.status_code, 200)
+        self.assertEqual(admin_patch.json()['gpa'], '3.92')
         self.assertEqual(admin_patch.json()['cgpa'], '3.88')
+        self.assertEqual(len(admin_patch.json()['grades']), 1)
+        self.assertEqual(admin_patch.json()['grades'][0]['course_code'], 'CMT322')
+
+        # Student sees their own updated GPA, CGPA, and grades read-only
+        self.client.force_login(self.student)
+        fetched = self.client.get('/api/accounts/profile/')
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()['gpa'], '3.92')
+        self.assertEqual(fetched.json()['cgpa'], '3.88')
+        self.assertEqual(len(fetched.json()['grades']), 1)
+
+    def test_signup_saves_academic_profile_details(self):
+        self.client.logout()
+        res = self.client.post(
+            '/api/accounts/auth/signup/',
+            {
+                'full_name': 'Nurul Aisyah',
+                'email': 'nurul.aisyah@student.usm.my',
+                'username': 'nurul_aisyah',
+                'matric_number': '165432',
+                'programme': 'Bachelor of Computer Science (Hons)',
+                'year_of_study': 2,
+                'current_semester': 'Semester 3',
+                'password': 'StrongPassword123!',
+                'password_confirm': 'StrongPassword123!',
+                'agree_terms': True,
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 201)
+        created_user = User.objects.get(username='nurul_aisyah')
+        profile = StudentProfile.objects.get(student=created_user)
+        self.assertEqual(profile.matric_number, '165432')
+        self.assertEqual(profile.programme, 'Bachelor of Computer Science (Hons)')
+        self.assertEqual(profile.year_of_study, 2)
+        self.assertEqual(profile.current_semester, 'Semester 3')
+
+    def test_login_expected_role_guard(self):
+        self.client.logout()
+        self.advisor.set_password('Pass12345!')
+        self.advisor.email_verified = True
+        self.advisor.save()
+        self.student.set_password('Pass12345!')
+        self.student.email_verified = True
+        self.student.save()
+
+        # Lecturer trying to sign in on Student sign-in screen -> 403 wrong_portal
+        wrong_lec = self.client.post(
+            '/api/accounts/auth/login/',
+            {'username': 'advisor', 'password': 'Pass12345!', 'expected_role': 'student'},
+            content_type='application/json',
+        )
+        self.assertEqual(wrong_lec.status_code, 403)
+        self.assertEqual(wrong_lec.json()['code'], 'wrong_portal')
+        self.assertEqual(wrong_lec.json()['actual_role'], 'lecturer')
+
+        # Student trying to sign in on Lecturer sign-in screen -> 403 wrong_portal
+        wrong_stu = self.client.post(
+            '/api/accounts/auth/login/',
+            {'username': 'learner', 'password': 'Pass12345!', 'expected_role': 'lecturer'},
+            content_type='application/json',
+        )
+        self.assertEqual(wrong_stu.status_code, 403)
+        self.assertEqual(wrong_stu.json()['code'], 'wrong_portal')
+        self.assertEqual(wrong_stu.json()['actual_role'], 'student')
+
+        # Matching role succeeds
+        ok_lec = self.client.post(
+            '/api/accounts/auth/login/',
+            {'username': 'advisor', 'password': 'Pass12345!', 'expected_role': 'lecturer'},
+            content_type='application/json',
+        )
+        self.assertEqual(ok_lec.status_code, 200)
+        self.assertEqual(ok_lec.json()['role'], 'lecturer')

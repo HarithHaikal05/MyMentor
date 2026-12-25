@@ -3,6 +3,7 @@ import json
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -34,7 +35,7 @@ from .emails import (
     send_password_reset_email,
     send_verification_email,
 )
-from .models import StudentProfile, User
+from .models import CourseGrade, StudentProfile, User
 from .serializers import (
     ChangePasswordSerializer,
     EmailOnlySerializer,
@@ -930,17 +931,54 @@ def advisees(request):
     ], safe=False)
 
 
-def _serialize_profile(profile):
+def _serialize_grade(entry):
     return {
-        field: getattr(profile, field, None)
-        for field in ('matric_number', 'programme', 'year_of_study', 'current_semester', 'cgpa')
+        'id': entry.pk,
+        'course_code': entry.course_code,
+        'course_name': entry.course_name,
+        'semester': entry.semester,
+        'grade': entry.grade,
+        'credit_hours': entry.credit_hours,
     }
 
 
-def _update_student_profile(student, data):
+def _serialize_profile(profile, student=None):
+    owner = student or (profile.student if profile is not None else None)
+    grades = (
+        [_serialize_grade(item) for item in owner.course_grades.all()]
+        if owner is not None
+        else []
+    )
+    payload = {
+        field: getattr(profile, field, None)
+        for field in (
+            'matric_number',
+            'programme',
+            'year_of_study',
+            'current_semester',
+            'gpa',
+            'cgpa',
+        )
+    }
+    payload['grades'] = grades
+    return payload
+
+
+def _update_student_profile(student, data, *, allow_academic_results=False):
+    restricted_fields = ('gpa', 'cgpa', 'grades')
+    if not allow_academic_results and any(field in data for field in restricted_fields):
+        return None, JsonResponse({
+            'detail': 'Only administrators can update GPA, CGPA, or course grades.',
+            'code': 'academic_results_admin_only',
+        }, status=403)
+
     profile, _ = StudentProfile.objects.get_or_create(student=student)
-    allowed_fields = ('matric_number', 'programme', 'year_of_study', 'current_semester', 'cgpa')
-    nullable_fields = {'matric_number', 'year_of_study', 'cgpa'}
+    allowed_fields = (
+        ('matric_number', 'programme', 'year_of_study', 'current_semester', 'gpa', 'cgpa')
+        if allow_academic_results
+        else ('matric_number', 'programme', 'year_of_study', 'current_semester')
+    )
+    nullable_fields = {'matric_number', 'year_of_study', 'gpa', 'cgpa'}
     for field in allowed_fields:
         if field in data:
             value = data[field]
@@ -949,15 +987,57 @@ def _update_student_profile(student, data):
             elif value is None and field not in nullable_fields:
                 value = ''
             setattr(profile, field, value)
+
+    grades_payload = data.get('grades') if allow_academic_results and 'grades' in data else None
+    if grades_payload is not None and not isinstance(grades_payload, list):
+        return None, JsonResponse({
+            'detail': 'Grades must be provided as a list of course grade objects.',
+            'code': 'validation_error',
+            'fields': {'grades': ['Expected a list of course grades.']},
+        }, status=400)
+
     try:
-        profile.full_clean()
+        with transaction.atomic():
+            profile.full_clean()
+            profile.save()
+
+            if grades_payload is not None:
+                seen_keys = set()
+                grade_objects = []
+                for idx, item in enumerate(grades_payload):
+                    if not isinstance(item, dict):
+                        raise DjangoValidationError({
+                            f'grades[{idx}]': ['Each grade entry must be an object.']
+                        })
+                    entry = CourseGrade(
+                        student=student,
+                        course_code=(item.get('course_code') or '').strip().upper(),
+                        course_name=(item.get('course_name') or '').strip(),
+                        semester=(item.get('semester') or '').strip(),
+                        grade=(item.get('grade') or '').strip().upper(),
+                        credit_hours=item.get('credit_hours', 3),
+                    )
+                    key = (entry.course_code, entry.semester)
+                    if key in seen_keys:
+                        raise DjangoValidationError({
+                            'grades': [
+                                f'Duplicate course "{entry.course_code}" in {entry.semester}.'
+                            ]
+                        })
+                    seen_keys.add(key)
+                    grade_objects.append(entry)
+
+                student.course_grades.all().delete()
+                for entry in grade_objects:
+                    entry.full_clean()
+                    entry.save()
     except DjangoValidationError as exc:
         return None, JsonResponse({
             'detail': 'Please check your academic profile details and try again.',
             'code': 'validation_error',
             'fields': exc.message_dict if hasattr(exc, 'message_dict') else {'profile': list(exc.messages)},
         }, status=400)
-    profile.save()
+
     return profile, None
 
 
@@ -966,11 +1046,11 @@ def advisee_profile(request, student_id):
     if not request.user.is_authenticated or request.user.role != User.Role.LECTURER:
         return JsonResponse({'detail': 'Lecturer access required.'}, status=403)
     student = get_object_or_404(
-        User.objects.select_related('academic_profile'),
+        User.objects.select_related('academic_profile').prefetch_related('course_grades'),
         pk=student_id, assigned_advisor=request.user, role=User.Role.STUDENT, is_active=True,
     )
     profile = getattr(student, 'academic_profile', None)
-    response = JsonResponse(_serialize_profile(profile))
+    response = JsonResponse(_serialize_profile(profile, student=student))
     response['Cache-Control'] = 'private, no-store'
     return response
 
@@ -983,8 +1063,13 @@ def my_academic_profile(request):
         return auth_error
 
     if request.method == 'GET':
-        profile = StudentProfile.objects.filter(student=request.user).first()
-        response = JsonResponse(_serialize_profile(profile))
+        student = (
+            User.objects.select_related('academic_profile')
+            .prefetch_related('course_grades')
+            .get(pk=request.user.pk)
+        )
+        profile = getattr(student, 'academic_profile', None)
+        response = JsonResponse(_serialize_profile(profile, student=student))
         response['Cache-Control'] = 'private, no-store'
         return response
 
@@ -992,10 +1077,12 @@ def my_academic_profile(request):
     if data is None:
         return JsonResponse({'detail': 'Invalid request data.', 'code': 'invalid_request'}, status=400)
 
-    profile, error_response = _update_student_profile(request.user, data)
+    profile, error_response = _update_student_profile(
+        request.user, data, allow_academic_results=False
+    )
     if error_response:
         return error_response
-    response = JsonResponse(_serialize_profile(profile))
+    response = JsonResponse(_serialize_profile(profile, student=request.user))
     response['Cache-Control'] = 'private, no-store'
     return response
 
@@ -1007,11 +1094,14 @@ def admin_student_profile(request, student_id):
     if auth_error:
         return auth_error
 
-    student = get_object_or_404(User, pk=student_id, role=User.Role.STUDENT)
+    student = get_object_or_404(
+        User.objects.select_related('academic_profile').prefetch_related('course_grades'),
+        pk=student_id, role=User.Role.STUDENT,
+    )
 
     if request.method == 'GET':
-        profile = StudentProfile.objects.filter(student=student).first()
-        response = JsonResponse(_serialize_profile(profile))
+        profile = getattr(student, 'academic_profile', None)
+        response = JsonResponse(_serialize_profile(profile, student=student))
         response['Cache-Control'] = 'private, no-store'
         return response
 
@@ -1019,9 +1109,11 @@ def admin_student_profile(request, student_id):
     if data is None:
         return JsonResponse({'detail': 'Invalid request data.', 'code': 'invalid_request'}, status=400)
 
-    profile, error_response = _update_student_profile(student, data)
+    profile, error_response = _update_student_profile(
+        student, data, allow_academic_results=True
+    )
     if error_response:
         return error_response
-    response = JsonResponse(_serialize_profile(profile))
+    response = JsonResponse(_serialize_profile(profile, student=student))
     response['Cache-Control'] = 'private, no-store'
     return response

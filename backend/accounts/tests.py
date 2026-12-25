@@ -517,8 +517,10 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertEqual(User.objects.filter(role=User.Role.LECTURER).count(), 4)
         self.assertEqual(User.objects.filter(role=User.Role.STUDENT).count(), 20)
         self.assertEqual(User.objects.filter(email_verified=True).count(), 25)
-        from accounts.models import StudentProfile
+        from accounts.models import CourseGrade, StudentProfile
         self.assertEqual(StudentProfile.objects.count(), 20)
+        self.assertEqual(StudentProfile.objects.filter(gpa__isnull=False).count(), 20)
+        self.assertEqual(CourseGrade.objects.count(), 80)
 
         for lecturer in User.objects.filter(role=User.Role.LECTURER):
             self.assertEqual(lecturer.advisees.count(), 5)
@@ -531,10 +533,11 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertTrue(SentimentAnalysisResult.objects.filter(label='Neutral').exists())
         self.assertTrue(SentimentAnalysisResult.objects.filter(label='Concerning', is_at_risk=True).exists())
 
-        for esc_status in ('PENDING_ADVISOR', 'PENDING_ADMIN', 'SENT_TO_DEAN', 'RESOLVED'):
+        for esc_status in ('PENDING_ADVISOR', 'SENT_TO_DEAN', 'RESOLVED'):
             qs = Escalation.objects.filter(status=esc_status)
             self.assertTrue(qs.exists(), f'Missing escalation status {esc_status}')
             self.assertTrue(qs.filter(student__isnull=False, advisor__isnull=False).exists())
+        self.assertFalse(Escalation.objects.filter(status='PENDING_ADMIN').exists())
 
         for ntype in (
             'SLOT_AVAILABLE',

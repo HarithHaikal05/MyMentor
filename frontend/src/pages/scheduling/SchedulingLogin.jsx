@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AuthShell from '../../components/ui/AuthShell';
 import FormField from '../../components/ui/FormField';
 import PasswordField from '../../components/ui/PasswordField';
@@ -11,6 +11,11 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setError(null);
+    setFieldErrors({});
+  }, [lecturer]);
 
   function focusField(id) {
     const target = document.getElementById(id);
@@ -38,7 +43,8 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
     setError(null);
 
     try {
-      const user = await loginUser(identifier.trim(), password);
+      const expectedRole = lecturer ? 'lecturer' : 'student';
+      const user = await loginUser(identifier.trim(), password, expectedRole);
       setPassword('');
       onLogin(user);
     } catch (err) {
@@ -46,6 +52,7 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
         message: err.message || 'Unable to sign in.',
         code: err.code,
         email: err.data?.email || '',
+        actualRole: err.data?.actual_role || '',
       });
       if (err.fields) setFieldErrors(err.fields);
     } finally {
@@ -132,6 +139,17 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
         {error && (
           <Callout tone="error" title="We could not sign you in">
             <p>{error.message}</p>
+
+            {error.code === 'wrong_portal' && (
+              <p className="mm-auth-note">
+                <a
+                  className="mm-inline-link"
+                  href={error.actualRole === 'lecturer' ? '#lecturer-login' : '#login'}
+                >
+                  Switch to {error.actualRole === 'lecturer' ? 'Lecturer' : 'Student'} sign in →
+                </a>
+              </p>
+            )}
 
             {error.code === 'email_not_verified' && (
               <p className="mm-auth-note">

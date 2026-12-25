@@ -9,6 +9,8 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from .models import StudentProfile
+
 
 User = get_user_model()
 USERNAME_VALIDATOR = UnicodeUsernameValidator()
@@ -82,10 +84,44 @@ class SignupSerializer(serializers.Serializer):
         trim_whitespace=False,
         style={'input_type': 'password'},
     )
+    matric_number = serializers.CharField(
+        max_length=32,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
+    programme = serializers.CharField(
+        max_length=180,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
+    year_of_study = serializers.IntegerField(
+        min_value=1,
+        max_value=6,
+        required=False,
+        allow_null=True,
+    )
+    current_semester = serializers.CharField(
+        max_length=80,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
     agree_terms = serializers.BooleanField()
 
     def validate_full_name(self, value):
         return _validate_name(value)
+
+    def validate_matric_number(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            return ''
+        if StudentProfile.objects.filter(matric_number__iexact=cleaned).exists():
+            raise serializers.ValidationError(
+                'This matric number is already registered to another student.'
+            )
+        return cleaned
 
     def validate_email(self, value):
         email = value.strip().lower()
@@ -154,7 +190,7 @@ class SignupSerializer(serializers.Serializer):
     def create(self, validated_data):
         first_name, _, last_name = validated_data['full_name'].partition(' ')
 
-        return User.objects.create_user(
+        user = User.objects.create_user(
             username=validated_data['username'],
             email=validated_data['email'],
             password=validated_data['password'],
@@ -164,6 +200,26 @@ class SignupSerializer(serializers.Serializer):
             email_verified=False,
             email_verified_at=None,
         )
+
+        profile_defaults = {}
+        matric = (validated_data.get('matric_number') or '').strip()
+        if matric:
+            profile_defaults['matric_number'] = matric
+        programme = (validated_data.get('programme') or '').strip()
+        if programme:
+            profile_defaults['programme'] = programme
+        year_of_study = validated_data.get('year_of_study')
+        if year_of_study is not None:
+            profile_defaults['year_of_study'] = year_of_study
+        current_semester = (validated_data.get('current_semester') or '').strip()
+        if current_semester:
+            profile_defaults['current_semester'] = current_semester
+
+        StudentProfile.objects.update_or_create(
+            student=user,
+            defaults=profile_defaults,
+        )
+        return user
 
 
 class EmailOnlySerializer(serializers.Serializer):

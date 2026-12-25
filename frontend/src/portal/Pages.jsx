@@ -473,6 +473,11 @@ export default function Pages(props) {
           title={lecturer ? 'Session records' : 'My learning'}
           subtitle={semester?.semester_name || 'Consultation history'}
         />
+        {!lecturer && (
+          <div style={{ marginBottom: 20 }}>
+            <AcademicProfile self semester={semester} count={completed.length} />
+          </div>
+        )}
         <div className="grid">
           <div>
             {!lecturer && due.length > 0 && (

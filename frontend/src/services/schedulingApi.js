@@ -44,10 +44,15 @@ async function safeJsonCall(endpoint, options = {}) {
 }
 
 
-export async function loginUser(username, password) {
+export async function loginUser(username, password, expectedRole = null) {
+  const body = { username, password };
+  if (expectedRole) {
+    body.expected_role = expectedRole;
+  }
+
   const data = await safeJsonCall('/auth/login/', {
     method: 'POST',
-    body: { username, password },
+    body,
   });
 
   if (data && data.auth_token) {

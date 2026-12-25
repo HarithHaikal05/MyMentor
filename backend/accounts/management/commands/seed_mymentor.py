@@ -3,11 +3,12 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import StudentProfile, User
+from accounts.models import CourseGrade, StudentProfile, User
 from consultation.models import FollowUpQuestion, PostConsultationRecord
 from notifications.models import Escalation, Notification, SemesterRequirement
 from scheduling.models import Appointment, AvailabilitySlot, BlockedDay, Proposal
@@ -54,6 +55,41 @@ FEEDBACK_SAMPLES = [
     'I feel very stressed, anxious, and overwhelmed with failing coursework deadlines.',
 ]
 
+COURSE_CATALOG_BY_YEAR = {
+    1: [
+        ('CPT111', 'Principles of Programming', 3),
+        ('CPT112', 'Discrete Structures', 4),
+        ('CPT113', 'Programming Methodology & Data Structures', 3),
+        ('CST131', 'Computer Organisation', 4),
+    ],
+    2: [
+        ('CPT212', 'Design & Analysis of Algorithms', 4),
+        ('CMT221', 'Database Organisation & Design', 4),
+        ('CST232', 'Operating Systems', 4),
+        ('CAT201', 'Integrated Software Development Workshop', 2),
+    ],
+    3: [
+        ('CMT322', 'Web Engineering & Technologies', 4),
+        ('CST335', 'Information Security & Assurance', 4),
+        ('CPC351', 'Principles of Artificial Intelligence', 4),
+        ('CAT304', 'Group Innovation Project & Study for Sustainability', 4),
+    ],
+    4: [
+        ('CAT404', 'Final Year Project', 8),
+        ('CST435', 'Parallel & Cloud Computing', 4),
+        ('CPC354', 'Natural Language Processing', 4),
+        ('CMT425', 'Software Project Management', 3),
+    ],
+}
+
+GRADE_BANDS = [
+    ('A', 'A-', 'A', 'B+'),
+    ('A-', 'B+', 'B+', 'A'),
+    ('B+', 'B', 'A-', 'B+'),
+    ('B', 'B-', 'B+', 'B'),
+    ('B-', 'C+', 'B', 'C+'),
+]
+
 
 class Command(BaseCommand):
     help = 'Populate PostgreSQL with 25 realistic MyMentor users and cross-module sample data.'
@@ -91,6 +127,7 @@ class Command(BaseCommand):
             Appointment.objects.all().delete()
             AvailabilitySlot.objects.all().delete()
             SemesterRequirement.objects.all().delete()
+            CourseGrade.objects.all().delete()
             StudentProfile.objects.all().delete()
             User.objects.all().delete()
 
@@ -160,16 +197,33 @@ class Command(BaseCommand):
             )
             stu.full_clean()
             year = (idx % 4) + 1
+            cgpa_val = Decimal(f'{2.85 + (idx % 10) * 0.11:.2f}')
+            gpa_delta = Decimal('0.08') if idx % 2 == 0 else Decimal('-0.06')
+            gpa_val = max(Decimal('2.00'), min(Decimal('4.00'), cgpa_val + gpa_delta))
+            sem_label = f'Semester {year * 2 - 1}'
             StudentProfile.objects.update_or_create(
                 student=stu,
                 defaults={
                     'matric_number': f'160{idx + 1:03d}',
                     'programme': 'Bachelor of Computer Science (Hons)',
                     'year_of_study': year,
-                    'current_semester': f'Semester {year * 2 - 1}',
-                    'cgpa': Decimal(f'{2.85 + (idx % 10) * 0.11:.2f}'),
+                    'current_semester': sem_label,
+                    'gpa': gpa_val,
+                    'cgpa': cgpa_val,
                 },
             )
+            band = GRADE_BANDS[idx % len(GRADE_BANDS)]
+            for c_idx, (code, cname, credits) in enumerate(COURSE_CATALOG_BY_YEAR[year]):
+                CourseGrade.objects.update_or_create(
+                    student=stu,
+                    course_code=code,
+                    semester=sem_label,
+                    defaults={
+                        'course_name': cname,
+                        'credit_hours': credits,
+                        'grade': band[c_idx],
+                    },
+                )
             students.append(stu)
 
         semester, _ = SemesterRequirement.objects.update_or_create(
@@ -331,6 +385,23 @@ class Command(BaseCommand):
                     record=rec,
                     question_text='Which coursework deadline needs priority this week?',
                 )
+            if rec.student_feedback:
+                analysis = analyze_sentiment(rec.student_feedback)
+                SentimentAnalysisResult.objects.update_or_create(
+                    consultation=rec,
+                    defaults={
+                        'analyzed_text': rec.student_feedback,
+                        'processed_text': analysis['preprocessing']['processed_text'],
+                        'lemmatized_tokens': analysis['preprocessing']['lemmatized_tokens'],
+                        'compound_score': analysis['score'],
+                        'positive_score': analysis['scores']['positive'],
+                        'neutral_score': analysis['scores']['neutral'],
+                        'negative_score': analysis['scores']['negative'],
+                        'label': analysis['label'],
+                        'is_at_risk': analysis['is_at_risk'],
+                        'analyzed_by': lecturer,
+                    },
+                )
             sample_appointments.setdefault('incomplete', inc_apt)
 
             sched_slot = get_or_create_slot(lecturer, 1, 10 + lec_idx, 'online')
@@ -374,14 +445,32 @@ class Command(BaseCommand):
             get_or_create_slot(lecturer, 4, 10, 'online')
             get_or_create_slot(lecturer, 6, 15, 'in_person')
 
-        # Escalations across all 4 statuses (linked to student & advisor FKs)
+        # Escalations across current 1-step Advisor -> Dean lifecycle statuses
         escalation_specs = [
-            (students[4], 0, 'PENDING_ADVISOR', ''),
-            (students[9], 0, 'PENDING_ADMIN', 'Advisor confirmed student missed two reminders.'),
-            (students[14], 0, 'SENT_TO_DEAN', 'Escalated to Dean Office for formal follow-up.'),
-            (students[18], 1, 'RESOLVED', 'Student provided verified medical leave documentation.'),
+            (students[4], 0, 'PENDING_ADVISOR', '', None),
+            (
+                students[9],
+                0,
+                'SENT_TO_DEAN',
+                'Advisor confirmed student missed two reminders and escalated directly to the Dean Office.',
+                now - timedelta(days=2),
+            ),
+            (
+                students[14],
+                0,
+                'SENT_TO_DEAN',
+                'Escalated to Dean Office for formal follow-up.',
+                now - timedelta(days=1),
+            ),
+            (
+                students[18],
+                1,
+                'RESOLVED',
+                'Student provided verified medical leave documentation.',
+                None,
+            ),
         ]
-        for stu, count, esc_status, notes in escalation_specs:
+        for stu, count, esc_status, notes, dean_sent_at in escalation_specs:
             adv = stu.assigned_advisor
             Escalation.objects.update_or_create(
                 semester=semester,
@@ -395,85 +484,57 @@ class Command(BaseCommand):
                     'completed_sessions': count,
                     'status': esc_status,
                     'advisor_notes': notes,
+                    'escalated_to_dean_at': dean_sent_at,
                 },
             )
+            if esc_status == 'SENT_TO_DEAN':
+                Notification.objects.get_or_create(
+                    recipient_email=stu.email,
+                    notification_type='ESCALATION_NOTICE',
+                    title='Academic mentoring case escalated to Dean Office',
+                    defaults={
+                        'recipient': stu,
+                        'recipient_name': stu.get_full_name() or stu.username,
+                        'recipient_role': 'STUDENT',
+                        'message': (
+                            f'Your academic advisor ({adv.get_full_name() or adv.username}) '
+                            f'has escalated your mentoring compliance case for '
+                            f'{semester.semester_name} to the Dean Office. '
+                            'Please contact your advisor or school office as soon as possible.'
+                        ),
+                    },
+                )
 
-        # Notifications covering all 7 domain types with recipient & appointment FKs
-        sched_apt = sample_appointments['scheduled']
-        inc_apt = sample_appointments['incomplete']
-        comp_apt = sample_appointments['completed']
+        # Backfill consistent notifications for all seeded appointments & slots
+        call_command('backfill_appointment_notifications', stdout=self.stdout)
 
-        notification_specs = [
-            (
-                students[0],
-                'STUDENT',
-                'SLOT_AVAILABLE',
-                'New consultation slots available',
-                f'{lecturers[0].get_full_name()} published new advising slots for this week.',
-                None,
-            ),
-            (
-                lecturers[0],
-                'LECTURER',
-                'APPOINTMENT_BOOKED',
-                'New appointment booked',
-                f'{sched_apt.student.get_full_name()} booked a consultation for tomorrow.',
-                sched_apt,
-            ),
-            (
-                sched_apt.student,
-                'STUDENT',
-                'MEETING_24H',
-                'Upcoming consultation in 24 hours',
-                f'Reminder: consultation with {sched_apt.slot.lecturer.get_full_name()} tomorrow.',
-                sched_apt,
-            ),
-            (
-                inc_apt.student,
-                'STUDENT',
-                'SUMMARY_PENDING',
-                'Pending consultation reflection',
-                'Please submit your post-consultation reflection and feedback.',
-                inc_apt,
-            ),
-            (
-                comp_apt.slot.lecturer,
-                'LECTURER',
-                'REFLECTION_SUBMITTED',
-                'Student reflection submitted',
-                f'{comp_apt.student.get_full_name()} submitted their reflection and feedback.',
-                comp_apt,
-            ),
-            (
-                lecturers[0],
-                'LECTURER',
-                'NON_COMPLIANCE',
-                f'Non-compliance alert: {students[4].get_full_name()}',
-                f'{students[4].get_full_name()} has 0 of 2 compulsory sessions completed.',
-                None,
-            ),
-            (
-                admin_user,
-                'ADMIN',
-                'ESCALATION_NOTICE',
-                f'Escalation review required: {students[9].get_full_name()}',
-                f'{lecturers[1].get_full_name()} forwarded an escalation case for review.',
-                None,
-            ),
-        ]
-        for recip, r_role, ntype, title, msg, apt in notification_specs:
-            Notification.objects.get_or_create(
-                recipient_email=recip.email,
-                notification_type=ntype,
-                title=title,
-                defaults={
-                    'recipient': recip,
-                    'appointment': apt,
-                    'recipient_name': recip.get_full_name() or recip.username,
-                    'recipient_role': r_role,
-                    'message': msg,
-                },
-            )
+        # Ensure baseline slot-available & non-compliance alerts for demo visibility
+        Notification.objects.get_or_create(
+            recipient_email=students[0].email,
+            notification_type='SLOT_AVAILABLE',
+            title='New consultation slots available',
+            defaults={
+                'recipient': students[0],
+                'recipient_name': students[0].get_full_name() or students[0].username,
+                'recipient_role': 'STUDENT',
+                'message': (
+                    f'{lecturers[0].get_full_name()} published new advising slots for this week.'
+                ),
+            },
+        )
+        Notification.objects.get_or_create(
+            recipient_email=lecturers[0].email,
+            notification_type='NON_COMPLIANCE',
+            title=f'Non-compliance alert: {students[4].get_full_name()}',
+            defaults={
+                'recipient': lecturers[0],
+                'recipient_name': lecturers[0].get_full_name() or lecturers[0].username,
+                'recipient_role': 'LECTURER',
+                'message': (
+                    f'{students[4].get_full_name()} has 0 of 2 compulsory sessions completed.'
+                ),
+            },
+        )
 
         self.stdout.write(
             self.style.SUCCESS(

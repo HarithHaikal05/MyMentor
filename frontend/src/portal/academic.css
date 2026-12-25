@@ -1,35 +1,197 @@
+.academic-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 .academic-row {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(310px, 1fr);
   gap: 20px;
 }
+
+.academic-row.academic-row-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .academic-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
-  gap: 20px 16px;
+  gap: 18px 16px;
   overflow-wrap: anywhere;
 }
-.academic-fields > div:nth-child(2) { grid-column: span 2; }
-.academic-fields dt, .academic-fields dd span {
+
+.academic-field-wide {
+  grid-column: 1 / -1;
+}
+
+.academic-fields dt,
+.academic-fields dd span {
   color: var(--mid, #675c70);
-  font-size: .875rem;
+  font-size: 0.875rem;
   font-weight: 500;
 }
+
 .academic-fields dd {
   margin: 5px 0 0;
   font-weight: 700;
   color: var(--ink, #321642);
   font-variant-numeric: tabular-nums;
 }
-.academic-row .progress { margin-top: 16px; }
+
+.academic-metric {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--lilac, rgba(103, 40, 145, 0.08));
+  border: 1px solid var(--line, rgba(76, 29, 115, 0.14));
+}
+
+.academic-metric dd {
+  font-size: 1.2rem;
+}
+
+.academic-metric dd small {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--mid, #675c70);
+}
+
+.academic-readonly-note {
+  margin: 16px 0 0;
+  font-size: 0.84rem;
+  color: var(--mid, #675c70);
+}
+
+.academic-row .progress {
+  margin-top: 16px;
+}
+
+.academic-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.academic-grades-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.academic-grades-table th {
+  text-align: left;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mid, #675c70);
+  font-weight: 700;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line, rgba(76, 29, 115, 0.15));
+}
+
+.academic-grades-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line, rgba(76, 29, 115, 0.1));
+  color: var(--ink, #1a1026);
+  vertical-align: middle;
+}
+
+.academic-grades-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.academic-course-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.academic-course-cell strong {
+  font-weight: 700;
+  color: var(--ink, #1a1026);
+}
+
+.academic-course-cell span {
+  font-size: 0.84rem;
+  color: var(--mid, #675c70);
+}
+
+.academic-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.academic-grade-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+}
+
+.academic-grade-badge.grade-high {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+
+.academic-grade-badge.grade-good {
+  background: rgba(103, 40, 145, 0.14);
+  color: #5b2185;
+}
+
+.academic-grade-badge.grade-mid {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+.academic-grade-badge.grade-low {
+  background: rgba(239, 68, 68, 0.16);
+  color: #b91c1c;
+}
+
+:root[data-theme='dark'] .academic-grade-badge.grade-high {
+  background: rgba(52, 211, 153, 0.2);
+  color: #6ee7b7;
+}
+
+:root[data-theme='dark'] .academic-grade-badge.grade-good {
+  background: rgba(196, 155, 255, 0.22);
+  color: #e2ccff;
+}
+
+:root[data-theme='dark'] .academic-grade-badge.grade-mid {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fcd34d;
+}
+
+:root[data-theme='dark'] .academic-grade-badge.grade-low {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+
+.academic-empty {
+  margin: 0;
+  color: var(--mid, #675c70);
+}
+
 @media (max-width: 1100px) {
-  .academic-row { grid-template-columns: minmax(0, 1fr); }
+  .academic-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
+
 @media (max-width: 600px) {
-  .academic-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .academic-fields > div:nth-child(2) { grid-column: span 1; }
+  .academic-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
+
 @media (max-width: 480px) {
-  .academic-fields { grid-template-columns: minmax(0, 1fr); }
+  .academic-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

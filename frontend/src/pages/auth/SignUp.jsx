@@ -36,6 +36,10 @@ export default function SignUp({ notice = '' }) {
       full_name: '',
       email: '',
       username: '',
+      matric_number: '',
+      programme: 'Bachelor of Computer Science (Hons)',
+      year_of_study: '1',
+      current_semester: 'Semester 1',
       password: '',
       password_confirm: '',
       agree_terms: false,
@@ -45,6 +49,19 @@ export default function SignUp({ notice = '' }) {
         full_name: validateName(values.full_name),
         email: validateUsmEmail(values.email, SIGNUP_EMAIL_DOMAINS),
         username: validateUsername(values.username),
+        matric_number: values.matric_number.trim()
+          ? null
+          : 'Enter your USM matric number.',
+        programme: values.programme.trim()
+          ? null
+          : 'Enter your programme of study.',
+        year_of_study:
+          values.year_of_study && Number(values.year_of_study) >= 1
+            ? null
+            : 'Select your year of study.',
+        current_semester: values.current_semester.trim()
+          ? null
+          : 'Enter your current semester (e.g. Semester 1).',
         password: validatePassword(values.password),
         password_confirm: validatePasswordConfirm(values.password, values.password_confirm),
         agree_terms: values.agree_terms
@@ -57,6 +74,10 @@ export default function SignUp({ notice = '' }) {
         full_name: values.full_name.trim(),
         email: values.email.trim(),
         username: values.username.trim(),
+        matric_number: values.matric_number.trim(),
+        programme: values.programme.trim(),
+        year_of_study: Number(values.year_of_study),
+        current_semester: values.current_semester.trim(),
         password: values.password,
         password_confirm: values.password_confirm,
         agree_terms: values.agree_terms,
@@ -174,6 +195,95 @@ export default function SignUp({ notice = '' }) {
               type="text"
               autoComplete="username"
               value={form.values.username}
+              onChange={form.handleChange}
+              onBlur={form.handleBlur}
+              disabled={form.submitting}
+            />
+          )}
+        </FormField>
+
+        <FormField
+          id="matric_number"
+          label="Matric number"
+          hint="Your USM student matric number, e.g. 160123."
+          error={form.fieldError('matric_number')}
+          required
+        >
+          {({ inputProps }) => (
+            <input
+              {...inputProps}
+              className="mm-input"
+              name="matric_number"
+              type="text"
+              placeholder="e.g. 160123"
+              value={form.values.matric_number}
+              onChange={form.handleChange}
+              onBlur={form.handleBlur}
+              disabled={form.submitting}
+            />
+          )}
+        </FormField>
+
+        <FormField
+          id="programme"
+          label="Programme"
+          hint="Your degree programme at USM."
+          error={form.fieldError('programme')}
+          required
+        >
+          {({ inputProps }) => (
+            <input
+              {...inputProps}
+              className="mm-input"
+              name="programme"
+              type="text"
+              value={form.values.programme}
+              onChange={form.handleChange}
+              onBlur={form.handleBlur}
+              disabled={form.submitting}
+            />
+          )}
+        </FormField>
+
+        <FormField
+          id="year_of_study"
+          label="Year of study"
+          error={form.fieldError('year_of_study')}
+          required
+        >
+          {({ inputProps }) => (
+            <select
+              {...inputProps}
+              className="mm-input"
+              name="year_of_study"
+              value={form.values.year_of_study}
+              onChange={form.handleChange}
+              onBlur={form.handleBlur}
+              disabled={form.submitting}
+            >
+              <option value="1">Year 1</option>
+              <option value="2">Year 2</option>
+              <option value="3">Year 3</option>
+              <option value="4">Year 4</option>
+            </select>
+          )}
+        </FormField>
+
+        <FormField
+          id="current_semester"
+          label="Current semester"
+          hint="For example Semester 1, Semester 3, or Semester 5."
+          error={form.fieldError('current_semester')}
+          required
+        >
+          {({ inputProps }) => (
+            <input
+              {...inputProps}
+              className="mm-input"
+              name="current_semester"
+              type="text"
+              placeholder="e.g. Semester 1"
+              value={form.values.current_semester}
               onChange={form.handleChange}
               onBlur={form.handleBlur}
               disabled={form.submitting}
