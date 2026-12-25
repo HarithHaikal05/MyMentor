@@ -102,6 +102,12 @@ class SignupSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
     )
+    intake_batch = serializers.CharField(
+        max_length=16,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
     current_semester = serializers.CharField(
         max_length=80,
         required=False,
@@ -211,6 +217,9 @@ class SignupSerializer(serializers.Serializer):
         year_of_study = validated_data.get('year_of_study')
         if year_of_study is not None:
             profile_defaults['year_of_study'] = year_of_study
+        intake_batch = (validated_data.get('intake_batch') or '').strip()
+        if intake_batch:
+            profile_defaults['intake_batch'] = intake_batch
         current_semester = (validated_data.get('current_semester') or '').strip()
         if current_semester:
             profile_defaults['current_semester'] = current_semester

@@ -38,6 +38,12 @@ export const notificationsApi = {
   sendReminder: (payload) =>
     request('/alerts/send_reminder/', { method: 'POST', body: payload }),
 
+  remindIncomplete: (payload = {}) =>
+    request('/alerts/remind_incomplete/', { method: 'POST', body: payload }),
+
+  sendBroadcast: (payload) =>
+    request('/alerts/broadcast/', { method: 'POST', body: payload }),
+
   getEscalations: () => request('/escalations/'),
 
   checkCompliance: (payload) =>

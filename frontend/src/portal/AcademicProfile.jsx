@@ -147,6 +147,12 @@ export default function AcademicProfile({ person, self = false, semester, count 
                   <dt>Current semester</dt>
                   <dd>{record.current_semester || <span>Not provided</span>}</dd>
                 </div>
+                {record.intake_batch && (
+                  <div>
+                    <dt>Intake batch</dt>
+                    <dd>Batch {record.intake_batch}</dd>
+                  </div>
+                )}
                 <div className="academic-metric">
                   <dt>
                     {latestGradedSemester

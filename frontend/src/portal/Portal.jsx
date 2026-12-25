@@ -233,6 +233,16 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     setBellOpen(false);
     setSelectedAlert(item.is_read ? item : { ...item, is_read: true });
     if (!item.is_read) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              alerts: (prev.alerts || []).map((a) =>
+                a.id === item.id ? { ...a, is_read: true } : a
+              ),
+            }
+          : prev
+      );
       try {
         await notificationsApi.markAlertRead(item.id);
         refresh();

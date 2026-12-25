@@ -26,6 +26,7 @@ class Notification(models.Model):
         ('SUMMARY_PENDING', 'Pending Post-Session Summary Reminder'),
         ('REFLECTION_SUBMITTED', 'Student Reflection Submitted'),
         ('NON_COMPLIANCE', 'Non-Compliance Alert'),
+        ('ANNOUNCEMENT', 'Advisor Announcement'),
         ('ESCALATION_NOTICE', 'Escalation Notice'),
         ('GENERAL', 'General Notification'),
     ]

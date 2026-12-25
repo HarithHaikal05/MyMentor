@@ -334,6 +334,11 @@
   scroll-margin-top: 74px;
 }
 
+.pub-hero.pub-hero-clean {
+  min-height: clamp(540px, 78vh, 720px);
+  padding: clamp(64px, 7vw, 96px) 0 clamp(44px, 5vw, 64px);
+}
+
 .pub-hero-media {
   position: absolute;
   inset: 0;
@@ -1415,10 +1420,10 @@
   .pub-header-inner {
     height: 66px;
   }
-  .pub-hero {
-    min-height: 520px;
-    padding-top: 40px;
-    padding-bottom: 120px;
+  .pub-hero.pub-hero-clean {
+    min-height: 480px;
+    padding-top: 44px;
+    padding-bottom: 40px;
   }
   .pub-hero-actions .pub-btn,
   .pub-portal-actions .pub-btn,

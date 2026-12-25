@@ -50,7 +50,15 @@ class NotificationViewSet(viewsets.ModelViewSet):
         # Preserve unauthenticated list returning [] via get_queryset (test_portal.py).
         if self.action == 'list':
             return []
-        if self.action in ('create', 'update', 'partial_update', 'destroy', 'send_reminder'):
+        if self.action in (
+            'create',
+            'update',
+            'partial_update',
+            'destroy',
+            'send_reminder',
+            'remind_incomplete',
+            'broadcast',
+        ):
             return [IsAuthenticated(), IsLecturerOrAdminRole()]
         return [IsAuthenticated()]
 
@@ -131,6 +139,213 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
         return Response(
             self.get_serializer(notification).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=['post'])
+    def remind_incomplete(self, request):
+        """Send a consultation reminder to every assigned mentee below the semester target."""
+        from scheduling.models import Appointment
+
+        semester = SemesterRequirement.objects.filter(is_active=True).order_by('-start_date').first()
+        min_sessions = semester.min_sessions if semester else 2
+        semester_name = semester.semester_name if semester else 'the current semester'
+        custom_message = (request.data.get('message') or '').strip()
+
+        User = get_user_model()
+        advisor = request.user
+        advisor_name = advisor.get_full_name() or advisor.username
+
+        mentees = (
+            User.objects.filter(
+                assigned_advisor=advisor,
+                role=User.Role.STUDENT,
+                is_active=True,
+            )
+            .select_related('academic_profile')
+            .order_by('first_name', 'last_name', 'username')
+        )
+
+        recipients = []
+        for student in mentees:
+            appt_qs = (
+                Appointment.objects.filter(student=student)
+                .exclude(status=Appointment.Status.CANCELLED)
+                .filter(Q(verified_at__isnull=False) | Q(status=Appointment.Status.COMPLETED))
+            )
+            if semester:
+                appt_qs = appt_qs.filter(
+                    slot__date__gte=semester.start_date,
+                    slot__date__lte=semester.end_date,
+                )
+            completed_count = appt_qs.count()
+            if completed_count >= min_sessions:
+                continue
+
+            student_name = student.get_full_name() or student.username
+            remaining = min_sessions - completed_count
+            profile = getattr(student, 'academic_profile', None)
+            deadline_text = (
+                f" before {semester.end_date.strftime('%d %b %Y')}"
+                if semester and semester.end_date
+                else ''
+            )
+            body = (
+                f"Hi {student_name}, you have completed {completed_count} of {min_sessions} "
+                f"required mentoring consultations for {semester_name}. "
+                f"Please book {remaining} more {'session' if remaining == 1 else 'sessions'}"
+                f"{deadline_text} with {advisor_name}."
+            )
+            if custom_message:
+                body = f"{body}\n\nNote from {advisor_name}: {custom_message}"
+
+            create_notification(
+                recipient=student,
+                recipient_name=student_name,
+                recipient_email=student.email,
+                recipient_role='STUDENT',
+                notification_type='NON_COMPLIANCE',
+                title=f"Consultation Reminder ({completed_count}/{min_sessions} completed)",
+                message=body,
+            )
+            recipients.append({
+                'id': student.id,
+                'name': student_name,
+                'email': student.email,
+                'year_of_study': getattr(profile, 'year_of_study', None),
+                'intake_batch': getattr(profile, 'intake_batch', '') or '',
+                'completed_sessions': completed_count,
+            })
+
+        if not recipients:
+            return Response({
+                'sent_count': 0,
+                'min_sessions': min_sessions,
+                'semester_name': semester_name if semester else '',
+                'recipients': [],
+                'message': 'All assigned mentees have already met the semester consultation target.',
+            })
+
+        return Response({
+            'sent_count': len(recipients),
+            'min_sessions': min_sessions,
+            'semester_name': semester_name if semester else '',
+            'recipients': recipients,
+            'message': (
+                f"Reminder sent to {len(recipients)} "
+                f"{'mentee' if len(recipients) == 1 else 'mentees'} below target."
+            ),
+        })
+
+    @action(detail=False, methods=['post'])
+    def broadcast(self, request):
+        """Send an announcement to all assigned mentees, or filter by year or intake batch."""
+        target_scope = (request.data.get('target_scope') or 'all').strip().lower()
+        title = (request.data.get('title') or '').strip()
+        message = (request.data.get('message') or '').strip()
+
+        if target_scope not in ('all', 'year', 'batch'):
+            return Response(
+                {'error': 'target_scope must be one of: all, year, batch.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not title:
+            return Response(
+                {'error': 'Please enter a subject for your announcement.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(title) > 200:
+            return Response(
+                {'error': 'Subject must be 200 characters or fewer.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not message:
+            return Response(
+                {'error': 'Please enter a message for your announcement.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        User = get_user_model()
+        advisor = request.user
+        advisor_name = advisor.get_full_name() or advisor.username
+
+        qs = (
+            User.objects.filter(
+                assigned_advisor=advisor,
+                role=User.Role.STUDENT,
+                is_active=True,
+            )
+            .select_related('academic_profile')
+            .order_by('first_name', 'last_name', 'username')
+        )
+
+        target_label = 'All assigned mentees'
+        if target_scope == 'year':
+            raw_year = request.data.get('year_of_study')
+            try:
+                year_val = int(raw_year)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Please select a valid year of study (1 to 6).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if year_val < 1 or year_val > 6:
+                return Response(
+                    {'error': 'Year of study must be between 1 and 6.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            qs = qs.filter(academic_profile__year_of_study=year_val)
+            target_label = f'Year {year_val} mentees'
+        elif target_scope == 'batch':
+            batch_val = (request.data.get('intake_batch') or '').strip()
+            if not batch_val:
+                return Response(
+                    {'error': 'Please select or enter an intake batch code.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            qs = qs.filter(academic_profile__intake_batch__iexact=batch_val)
+            target_label = f'Intake Batch {batch_val}'
+
+        matched = list(qs)
+        if not matched:
+            return Response(
+                {'error': f'No assigned mentees found for {target_label}.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        full_message = f"{message}\n\n— {advisor_name}"
+        recipients = []
+        for student in matched:
+            student_name = student.get_full_name() or student.username
+            profile = getattr(student, 'academic_profile', None)
+            create_notification(
+                recipient=student,
+                recipient_name=student_name,
+                recipient_email=student.email,
+                recipient_role='STUDENT',
+                notification_type='ANNOUNCEMENT',
+                title=title,
+                message=full_message,
+            )
+            recipients.append({
+                'id': student.id,
+                'name': student_name,
+                'email': student.email,
+                'year_of_study': getattr(profile, 'year_of_study', None),
+                'intake_batch': getattr(profile, 'intake_batch', '') or '',
+            })
+
+        return Response(
+            {
+                'sent_count': len(recipients),
+                'target_scope': target_scope,
+                'target_label': target_label,
+                'recipients': recipients,
+                'message': (
+                    f"Announcement sent to {len(recipients)} "
+                    f"{'mentee' if len(recipients) == 1 else 'mentees'} ({target_label})."
+                ),
+            },
             status=status.HTTP_201_CREATED,
         )
 

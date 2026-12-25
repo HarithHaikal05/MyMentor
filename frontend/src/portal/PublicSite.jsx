@@ -2,20 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUp,
-  Award,
-  BellRing,
   BookOpenCheck,
   CalendarCheck2,
-  CalendarDays,
   CheckCircle2,
   ChevronRight,
-  FileText,
-  GraduationCap,
-  HeartHandshake,
   Menu,
-  MessageSquareHeart,
-  ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -59,10 +50,7 @@ const MARQUEE_ITEMS = [
 
 const NAV_SECTIONS = [
   { id: 'home', label: 'Home' },
-  { id: 'portals', label: 'Portals' },
   { id: 'about', label: 'How it works' },
-  { id: 'services', label: 'Services' },
-  { id: 'campus', label: 'USM Campus' },
 ];
 
 const APPROACH_PANELS = [
@@ -113,120 +101,15 @@ const APPROACH_PANELS = [
   },
 ];
 
-const SERVICES_BY_ROLE = {
-  student: {
-    heading: 'Everything a USM student needs across every semester',
-    subtitle:
-      'From your very first Year 1 advising session to Final Year Project check-ins, keep every consultation, reflection, and grade in one calm portal.',
-    ctaLabel: 'Open Student sign in',
-    ctaHref: '#login',
-    items: [
-      {
-        icon: HeartHandshake,
-        title: 'Academic advising',
-        body: 'See your assigned advisor’s profile and contact details, and track your semester consultation target.',
-      },
-      {
-        icon: CalendarDays,
-        title: 'Consultation booking',
-        body: 'Pick open advisor slots or propose an alternative time, with clear online or in-person venue info.',
-      },
-      {
-        icon: FileText,
-        title: 'Session records',
-        body: 'Revisit advisor summaries, agreed milestones, and follow-up questions anytime before your next meeting.',
-      },
-      {
-        icon: MessageSquareHeart,
-        title: 'Reflections & feedback',
-        body: 'Answer follow-up prompts and share honest feedback after each verified consultation.',
-      },
-      {
-        icon: BellRing,
-        title: 'Timely notifications',
-        body: 'Get alerted when new slots open, 24 hours before appointments, and when reflections are due.',
-      },
-      {
-        icon: Award,
-        title: 'Academic profile & grades',
-        body: 'View your official programme details, latest GPA, cumulative CGPA, and completed course grades.',
-      },
-    ],
-  },
-  lecturer: {
-    heading: 'Built for USM advisors managing mentees efficiently',
-    subtitle:
-      'Publish weekly consultation hours once, monitor every mentee’s compliance and grades, and spot student stress early with automated sentiment analysis.',
-    ctaLabel: 'Open Lecturer sign in',
-    ctaHref: '#lecturer-login',
-    items: [
-      {
-        icon: Users,
-        title: 'Mentee directory & profiles',
-        body: 'Filter mentees by consultation target and inspect each student’s academic profile, GPA, and course grades.',
-      },
-      {
-        icon: CalendarDays,
-        title: 'Consultation hours & requests',
-        body: 'Publish recurring availability slots, block busy days, and accept or counter student time requests.',
-      },
-      {
-        icon: FileText,
-        title: 'Post-session summaries',
-        body: 'Record structured meeting notes, mark verified attendance, and assign follow-up questions.',
-      },
-      {
-        icon: Sparkles,
-        title: 'Sentiment insights',
-        body: 'Automated VADER NLP analysis highlights positive, neutral, and concerning feedback trends.',
-      },
-      {
-        icon: BellRing,
-        title: 'Smart advisor inbox',
-        body: 'Stay on top of new bookings, cancellations, upcoming reminders, and newly submitted reflections.',
-      },
-      {
-        icon: ShieldCheck,
-        title: 'Compliance & escalation',
-        body: 'Run compliance checks and escalate non-compliance cases directly to the Dean Office in one step.',
-      },
-    ],
-  },
-};
-
-const CAMPUS_GALLERY = [
-  {
-    src: gateImg,
-    title: 'Universiti Sains Malaysia',
-    caption: 'APEX University · Gelugor, Penang',
-  },
-  {
-    src: libraryImg,
-    title: 'Main Campus Entrance',
-    caption: 'School of Computer Sciences community',
-  },
-  {
-    src: lakeImg,
-    title: 'Tasik Harapan',
-    caption: 'A calm space to reflect between lectures',
-  },
-  {
-    src: studyImg,
-    title: 'Convocation Milestones',
-    caption: 'Guiding students from Semester 1 to graduation',
-  },
-];
-
 export default function PublicSite({ path }) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [activePanel, setActivePanel] = useState(0);
   const [activeSection, setActiveSection] = useState('home');
   const [scrolled, setScrolled] = useState(false);
-  const [serviceTab, setServiceTab] = useState('student');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const rootRef = useRef(null);
 
-  // Subtle sticky shadow state on scroll (Novation-style docking polish)
+  // Subtle sticky shadow state on scroll
   useEffect(() => {
     function onScroll() {
       setScrolled(window.scrollY > 18);
@@ -262,11 +145,11 @@ export default function PublicSite({ path }) {
     return () => window.clearInterval(timer);
   }, [activePanel]);
 
-  // Smooth-scroll when arriving via #about or #services URL
+  // Smooth-scroll when arriving via #about URL
   useEffect(() => {
-    if (path === 'about' || path === 'services') {
+    if (path === 'about') {
       const frame = window.requestAnimationFrame(() => {
-        const el = document.getElementById(path);
+        const el = document.getElementById('about');
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       return () => window.cancelAnimationFrame(frame);
@@ -330,11 +213,9 @@ export default function PublicSite({ path }) {
     }
   }
 
-  const currentServices = SERVICES_BY_ROLE[serviceTab];
-
   return (
     <div className="public-site" ref={rootRef}>
-      {/* FULL-WIDTH EDGE-TO-EDGE HEADER */}
+      {/* SINGLE TOP-RIGHT SIGN IN HEADER */}
       <header className={'pub-header' + (scrolled ? ' is-scrolled' : '')}>
         <div className="pub-header-inner">
           <div className="pub-header-left">
@@ -417,8 +298,8 @@ export default function PublicSite({ path }) {
       </header>
 
       <main className="pub-main">
-        {/* FULL-BLEED HERO BAND (Novation full-bleed + Ken Burns 4-photo showcase) */}
-        <section id="home" className="pub-hero">
+        {/* FULL-BLEED HERO BAND (Ken Burns 4-photo USM campus showcase) */}
+        <section id="home" className="pub-hero pub-hero-clean">
           <div className="pub-hero-media" aria-hidden="true">
             {HERO_SLIDES.map((slide, idx) => (
               <div
@@ -450,22 +331,13 @@ export default function PublicSite({ path }) {
               </p>
 
               <div className="pub-hero-actions pub-hero-in" style={{ '--d': '0.4s' }}>
-                <a className="pub-btn pub-btn-light" href="#login">
-                  <GraduationCap size={18} />
-                  <span>Student sign in</span>
-                  <ArrowRight size={16} />
-                </a>
-                <a className="pub-btn pub-btn-gold" href="#lecturer-login">
-                  <Users size={18} />
-                  <span>Lecturer sign in</span>
-                  <ArrowRight size={16} />
-                </a>
                 <button
                   type="button"
                   className="pub-btn pub-btn-outline-light"
                   onClick={() => scrollToSection('about')}
                 >
-                  Explore how it works
+                  <span>How it works</span>
+                  <ArrowRight size={16} />
                 </button>
               </div>
 
@@ -501,67 +373,7 @@ export default function PublicSite({ path }) {
           </div>
         </section>
 
-        {/* OVERLAPPING PORTAL CARDS (Novation signature bridge into light body) */}
-        <section id="portals" className="pub-overlap-band">
-          <div className="pub-container">
-            <div className="pub-overlap-grid">
-              <article className="pub-portal-card is-student pub-reveal">
-                <div className="pub-portal-top">
-                  <span className="pub-portal-icon" aria-hidden="true">
-                    <GraduationCap size={24} />
-                  </span>
-                  <span className="pub-portal-pill">Student Portal</span>
-                </div>
-                <h2>For USM undergraduate students</h2>
-                <p>
-                  Book consultations with your assigned academic advisor, review session notes,
-                  submit reflections, and track your GPA, CGPA, and course grades.
-                </p>
-                <div className="pub-portal-actions">
-                  <a className="pub-btn pub-btn-primary" href="#login">
-                    <span>Student sign in</span>
-                    <ArrowRight size={16} />
-                  </a>
-                  <a className="pub-btn pub-btn-ghost" href="#signup">
-                    Create student account
-                  </a>
-                </div>
-              </article>
-
-              <article className="pub-portal-card is-lecturer pub-reveal pub-delay-1">
-                <div className="pub-portal-top">
-                  <span className="pub-portal-icon" aria-hidden="true">
-                    <Users size={24} />
-                  </span>
-                  <span className="pub-portal-pill">Lecturer Portal</span>
-                </div>
-                <h2>For USM academic advisors</h2>
-                <p>
-                  Set consultation hours, manage mentee bookings, write structured summaries,
-                  review student sentiment insights, and monitor semester compliance.
-                </p>
-                <div className="pub-portal-actions">
-                  <a className="pub-btn pub-btn-gold" href="#lecturer-login">
-                    <span>Lecturer sign in</span>
-                    <ArrowRight size={16} />
-                  </a>
-                  <button
-                    type="button"
-                    className="pub-btn pub-btn-ghost"
-                    onClick={() => {
-                      setServiceTab('lecturer');
-                      scrollToSection('services');
-                    }}
-                  >
-                    See lecturer tools
-                  </button>
-                </div>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* FULL-BLEED MASKED MARQUEE STRIP (Novation + Revive ticker rhythm) */}
+        {/* FULL-BLEED MASKED MARQUEE STRIP */}
         <div className="pub-marquee-band" aria-label="MyMentor platform highlights">
           <div className="pub-marquee-mask">
             <div className="pub-marquee-track">
@@ -575,7 +387,7 @@ export default function PublicSite({ path }) {
           </div>
         </div>
 
-        {/* ABOUT / HOW IT WORKS — Revive-style Expanding Horizontal Photo Accordion */}
+        {/* ABOUT / HOW IT WORKS — Interactive 3-Panel Expanding Photo Accordion */}
         <section id="about" className="pub-band pub-band-cream">
           <div className="pub-container">
             <div className="pub-band-head">
@@ -584,7 +396,7 @@ export default function PublicSite({ path }) {
                 <h2>Three calm steps across every USM semester</h2>
               </div>
               <p className="pub-band-sub pub-reveal">
-                Click any stage below to see how MyMentor keeps students and academic advisors
+                Select any stage below to see how MyMentor keeps students and academic advisors
                 aligned from the first consultation to convocation.
               </p>
             </div>
@@ -648,149 +460,9 @@ export default function PublicSite({ path }) {
             </div>
           </div>
         </section>
-
-        {/* SERVICES — Revive-style 50/50 Split Sticky Column + Interactive Role Switcher */}
-        <section id="services" className="pub-band pub-band-white">
-          <div className="pub-container">
-            <div className="pub-split-services">
-              <div className="pub-services-sticky">
-                <div className="pub-sticky-card pub-reveal">
-                  <span className="pub-section-label pub-label-gold">Platform services</span>
-
-                  <div className="pub-segment" role="tablist" aria-label="View services by role">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={serviceTab === 'student'}
-                      className={
-                        'pub-segment-btn' + (serviceTab === 'student' ? ' is-active is-student' : '')
-                      }
-                      onClick={() => setServiceTab('student')}
-                    >
-                      <GraduationCap size={16} />
-                      <span>For Students</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={serviceTab === 'lecturer'}
-                      className={
-                        'pub-segment-btn' +
-                        (serviceTab === 'lecturer' ? ' is-active is-lecturer' : '')
-                      }
-                      onClick={() => setServiceTab('lecturer')}
-                    >
-                      <Users size={16} />
-                      <span>For Lecturers</span>
-                    </button>
-                  </div>
-
-                  <div key={serviceTab} className="pub-sticky-copy pub-tab-animate">
-                    <h2>{currentServices.heading}</h2>
-                    <p>{currentServices.subtitle}</p>
-                    <a
-                      className={
-                        'pub-btn ' + (serviceTab === 'lecturer' ? 'pub-btn-gold' : 'pub-btn-light')
-                      }
-                      href={currentServices.ctaHref}
-                    >
-                      <span>{currentServices.ctaLabel}</span>
-                      <ArrowRight size={16} />
-                    </a>
-                  </div>
-
-                  <div className="pub-sticky-photo">
-                    <img src={gateImg} alt="Universiti Sains Malaysia main entrance sign" />
-                  </div>
-                </div>
-              </div>
-
-              <div key={serviceTab} className="pub-services-grid pub-tab-animate">
-                {currentServices.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <article
-                      key={item.title}
-                      className={
-                        'pub-service-card ' +
-                        (serviceTab === 'lecturer' ? 'is-lecturer' : 'is-student')
-                      }
-                    >
-                      <span className="pub-service-icon" aria-hidden="true">
-                        <Icon size={20} />
-                      </span>
-                      <h3>{item.title}</h3>
-                      <p>{item.body}</p>
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* CAMPUS GALLERY STRIP — Visual showcase of USM */}
-        <section id="campus" className="pub-band pub-band-soft">
-          <div className="pub-container">
-            <div className="pub-band-head">
-              <div className="pub-blur-reveal">
-                <span className="pub-section-label">Life at USM</span>
-                <h2>Designed around the USM campus experience</h2>
-              </div>
-              <p className="pub-band-sub pub-reveal">
-                Supporting meaningful academic conversations across the School of Computer
-                Sciences in Minden, Penang.
-              </p>
-            </div>
-
-            <div className="pub-gallery-grid">
-              {CAMPUS_GALLERY.map((photo, idx) => (
-                <figure
-                  key={photo.title}
-                  className={`pub-gallery-card pub-reveal pub-delay-${(idx % 3) + 1}`}
-                >
-                  <div className="pub-gallery-img-wrap">
-                    <img src={photo.src} alt={photo.title} loading="lazy" />
-                  </div>
-                  <figcaption>
-                    <strong>{photo.title}</strong>
-                    <span>{photo.caption}</span>
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* FULL-BLEED CLOSING CTA BAND */}
-        <section className="pub-cta-band">
-          <div className="pub-container pub-cta-inner pub-reveal">
-            <div>
-              <span className="pub-section-label pub-label-gold">Start your semester right</span>
-              <h2>Ready to enter MyMentor?</h2>
-              <p>
-                Sign in with your USM credentials, or create a new student account for
-                administrator approval.
-              </p>
-            </div>
-            <div className="pub-cta-actions">
-              <a className="pub-btn pub-btn-light" href="#login">
-                <span>Student sign in</span>
-                <ArrowRight size={16} />
-              </a>
-              <a className="pub-btn pub-btn-gold" href="#lecturer-login">
-                <span>Lecturer sign in</span>
-                <ArrowRight size={16} />
-              </a>
-              <a className="pub-btn pub-btn-outline-light" href="#signup">
-                Create student account
-              </a>
-            </div>
-          </div>
-        </section>
       </main>
 
-      {/* FULL-WIDTH FOOTER */}
+      {/* MINIMAL FOOTER */}
       <footer className="pub-footer">
         <div className="pub-container pub-footer-inner">
           <div className="pub-footer-brand">
@@ -798,9 +470,6 @@ export default function PublicSite({ path }) {
             <span>Universiti Sains Malaysia · School of Computer Sciences</span>
           </div>
           <div className="pub-footer-links">
-            <a href="#login">Student portal</a>
-            <a href="#lecturer-login">Lecturer portal</a>
-            <a href="#signup">Register</a>
             <a href="#forgot-password">Password help</a>
             <button
               type="button"

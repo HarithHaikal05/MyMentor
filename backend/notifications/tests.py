@@ -1009,3 +1009,144 @@ class ParallelBackendAPITests(APITestCase):
         # Admin can create semesters
         self.client.force_authenticate(user=self.admin)
         self.assertEqual(self.client.post("/api/notifications/semesters/", sem_payload, format="json").status_code, 201)
+
+    def test_remind_incomplete_targets_only_below_target_advisees(self):
+        from accounts.models import StudentProfile
+
+        other_lec = User.objects.create_user(
+            username="other_lec_bulk",
+            email="other.lec@usm.my",
+            password="password123",
+            role=User.Role.LECTURER,
+            first_name="Dr.",
+            last_name="Other",
+        )
+        compliant_student = User.objects.create_user(
+            username="compliant_stu",
+            email="compliant@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Compliant",
+            last_name="Student",
+            assigned_advisor=self.lecturer,
+        )
+        other_student = User.objects.create_user(
+            username="other_stu",
+            email="other.stu@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Other",
+            last_name="Student",
+            assigned_advisor=other_lec,
+        )
+        StudentProfile.objects.get_or_create(student=self.student, defaults={"year_of_study": 1, "intake_batch": "261"})
+        StudentProfile.objects.get_or_create(student=compliant_student, defaults={"year_of_study": 4, "intake_batch": "231"})
+
+        # Give compliant_student 2 completed consultations inside the active semester
+        for offset in (-5, -3):
+            slot = self._slot(days_offset=offset)
+            Appointment.objects.create(
+                student=compliant_student,
+                slot=slot,
+                purpose="Done session",
+                status=Appointment.Status.COMPLETED,
+                verified_at=timezone.now() + timedelta(days=offset),
+            )
+
+        # Student forbidden
+        self.client.force_authenticate(user=self.student)
+        self.assertEqual(self.client.post("/api/notifications/alerts/remind_incomplete/").status_code, 403)
+
+        # Lecturer triggers 1-click reminder -> notifies only self.student (0/2)
+        self.client.force_authenticate(user=self.lecturer)
+        res = self.client.post("/api/notifications/alerts/remind_incomplete/", {}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["sent_count"], 1)
+        self.assertEqual(res.data["recipients"][0]["id"], self.student.id)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                notification_type="NON_COMPLIANCE",
+                title__icontains="0/2",
+            ).exists()
+        )
+        self.assertFalse(Notification.objects.filter(recipient=compliant_student).exists())
+        self.assertFalse(Notification.objects.filter(recipient=other_student).exists())
+
+    def test_broadcast_by_all_year_and_batch(self):
+        from accounts.models import StudentProfile
+
+        stu_y1 = self.student
+        stu_y4 = User.objects.create_user(
+            username="y4_stu",
+            email="y4@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="YearFour",
+            last_name="Student",
+            assigned_advisor=self.lecturer,
+        )
+        StudentProfile.objects.update_or_create(student=stu_y1, defaults={"year_of_study": 1, "intake_batch": "261"})
+        StudentProfile.objects.update_or_create(student=stu_y4, defaults={"year_of_study": 4, "intake_batch": "231"})
+
+        # Student forbidden
+        self.client.force_authenticate(user=stu_y1)
+        self.assertEqual(
+            self.client.post(
+                "/api/notifications/alerts/broadcast/",
+                {"target_scope": "all", "title": "Hi", "message": "Test"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        self.client.force_authenticate(user=self.lecturer)
+
+        # Missing fields -> 400
+        self.assertEqual(
+            self.client.post("/api/notifications/alerts/broadcast/", {"target_scope": "all"}, format="json").status_code,
+            400,
+        )
+
+        # Target Year 4 only
+        res_year = self.client.post(
+            "/api/notifications/alerts/broadcast/",
+            {"target_scope": "year", "year_of_study": 4, "title": "FYP Meeting", "message": "Meet in 2 days."},
+            format="json",
+        )
+        self.assertEqual(res_year.status_code, 201)
+        self.assertEqual(res_year.data["sent_count"], 1)
+        self.assertEqual(res_year.data["recipients"][0]["id"], stu_y4.id)
+        self.assertTrue(
+            Notification.objects.filter(recipient=stu_y4, notification_type="ANNOUNCEMENT", title="FYP Meeting").exists()
+        )
+        self.assertFalse(
+            Notification.objects.filter(recipient=stu_y1, notification_type="ANNOUNCEMENT", title="FYP Meeting").exists()
+        )
+
+        # Target Batch 261 only
+        res_batch = self.client.post(
+            "/api/notifications/alerts/broadcast/",
+            {"target_scope": "batch", "intake_batch": "261", "title": "Welcome 261", "message": "Intro briefing."},
+            format="json",
+        )
+        self.assertEqual(res_batch.status_code, 201)
+        self.assertEqual(res_batch.data["sent_count"], 1)
+        self.assertEqual(res_batch.data["recipients"][0]["id"], stu_y1.id)
+
+        # Empty group -> 400
+        res_empty = self.client.post(
+            "/api/notifications/alerts/broadcast/",
+            {"target_scope": "batch", "intake_batch": "999", "title": "Empty", "message": "Nobody here."},
+            format="json",
+        )
+        self.assertEqual(res_empty.status_code, 400)
+
+        # Target all
+        res_all = self.client.post(
+            "/api/notifications/alerts/broadcast/",
+            {"target_scope": "all", "title": "Semester Update", "message": "All mentees please check inbox."},
+            format="json",
+        )
+        self.assertEqual(res_all.status_code, 201)
+        self.assertEqual(res_all.data["sent_count"], 2)

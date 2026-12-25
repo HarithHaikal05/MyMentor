@@ -41,6 +41,11 @@ export const ALERT_META = {
     tone: 'rose',
     hint: 'Take a moment to review this student’s progress and reach out or follow up.',
   },
+  ANNOUNCEMENT: {
+    label: 'Advisor Announcement',
+    tone: 'purple',
+    hint: 'A group update sent directly by your academic advisor.',
+  },
   ESCALATION_NOTICE: {
     label: 'Important Notice',
     tone: 'rose',

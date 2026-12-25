@@ -253,6 +253,7 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
   const [semester, setSemester] = useState(null);
   const [escalations, setEscalations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [remindingBulk, setRemindingBulk] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
   const [selectedCase, setSelectedCase] = useState(null);
   const [advisorNotes, setAdvisorNotes] = useState('');
@@ -349,6 +350,19 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
     }
   }
 
+  async function handleRemindBelowTarget() {
+    setRemindingBulk(true);
+    setStatusMsg(null);
+    try {
+      const res = await notificationsApi.remindIncomplete();
+      setStatusMsg({ type: 'success', text: res.message });
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: err.message });
+    } finally {
+      setRemindingBulk(false);
+    }
+  }
+
   const deadline = formatDayMonth(semester?.end_date);
   const pendingCount = escalations.filter((e) => e.status === 'PENDING_ADVISOR').length;
 
@@ -372,9 +386,19 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
             Track the semester&apos;s consultation requirement for each assigned student.
           </p>
         </div>
-        <button className="m4-btn" onClick={() => setShowCheckForm((v) => !v)}>
-          {showCheckForm ? 'Close compliance check' : 'Run compliance check'}
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <button
+            type="button"
+            className="m4-btn m4-btn-secondary"
+            disabled={remindingBulk}
+            onClick={handleRemindBelowTarget}
+          >
+            {remindingBulk ? 'Sending reminders...' : 'Remind below target'}
+          </button>
+          <button className="m4-btn" onClick={() => setShowCheckForm((v) => !v)}>
+            {showCheckForm ? 'Close compliance check' : 'Run compliance check'}
+          </button>
+        </div>
       </div>
 
       {statusMsg && (

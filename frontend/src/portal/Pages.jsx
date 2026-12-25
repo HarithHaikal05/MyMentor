@@ -7,6 +7,7 @@ import { notificationsApi } from '../modules/notifications/api';
 import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
 import { groupAlertsByPeriod } from '../modules/notifications/alertGroups';
 import NotificationDetailModal from './NotificationModal';
+import LecturerNotificationTools from './LecturerNotificationTools';
 import LecturerSummaryForm from '../consultation/LecturerSummaryForm';
 import StudentReflectionForm from '../consultation/StudentReflectionForm';
 import SentimentOverview from '../sentiment/SentimentOverview';
@@ -15,7 +16,7 @@ import Dashboard, { Progress, Advisor } from './Dashboard';
 import { Availability, Booking, Cancel } from './Schedule';
 import { Panel, Heading, Link, Event, Sessions } from './shared';
 
-function Alerts({ alerts, refresh, lecturer, sessions = [] }) {
+function Alerts({ alerts, refresh, lecturer, sessions = [], people = [], semester }) {
   const [error, setError] = useState('');
   const [markingAll, setMarkingAll] = useState(false);
   const [toggled, setToggled] = useState({});
@@ -83,6 +84,13 @@ function Alerts({ alerts, refresh, lecturer, sessions = [] }) {
           </button>
         )}
       </Heading>
+      {lecturer && (
+        <LecturerNotificationTools
+          people={people}
+          semester={semester}
+          onSent={refresh}
+        />
+      )}
       <Panel>
         {error && <p role="alert">{error}</p>}
         {!groups.length && <p>Your inbox is empty.</p>}

@@ -79,6 +79,12 @@ class StudentProfile(models.Model):
     year_of_study = models.PositiveSmallIntegerField(
         null=True, blank=True, validators=[MinValueValidator(1)]
     )
+    intake_batch = models.CharField(
+        max_length=16,
+        blank=True,
+        default='',
+        help_text='USM intake batch code, for example 231, 241, 251, or 261.',
+    )
     current_semester = models.CharField(
         max_length=80, blank=True, help_text='Student semester, for example Semester 5.'
     )

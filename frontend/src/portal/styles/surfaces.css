@@ -900,6 +900,182 @@
   gap: 7px;
 }
 
+/* Lecturer quick reminder & batch broadcast tools */
+.campus .lec-notif-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.campus .lec-remind-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.campus .lec-remind-copy,
+.campus .lec-broadcast-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.campus .lec-remind-copy strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.campus .lec-remind-copy p,
+.campus .lec-broadcast-intro p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--mid);
+}
+
+.campus .lec-tool-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.campus .lec-tool-icon.is-amber {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.campus .lec-tool-icon.is-purple {
+  background: rgba(124, 58, 237, 0.12);
+  color: #5b21b6;
+}
+
+.campus .lec-remind-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.campus .lec-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.campus .lec-all-met {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.campus .lec-broadcast-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.campus .lec-scope-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.campus .lec-scope-btn {
+  padding: 8px 14px;
+  font-size: 13.5px;
+}
+
+.campus .lec-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campus .lec-field > span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.campus .lec-textarea {
+  resize: vertical;
+  min-height: 82px;
+  font: inherit;
+}
+
+.campus .lec-recipient-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(76, 29, 115, 0.06);
+  border: 1px solid rgba(76, 29, 115, 0.12);
+  color: var(--mid);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.campus .lec-recipient-preview svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--p);
+}
+
+.campus .lec-broadcast-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.campus .lec-broadcast-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.campus .lec-tool-feedback {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.campus .lec-tool-feedback.is-success {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.30);
+  color: #065f46;
+}
+
+.campus .lec-tool-feedback.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #991b1b;
+}
+
+@media (max-width: 960px) {
+  .campus .lec-notif-tools {
+    grid-template-columns: 1fr;
+  }
+}
+
 .campus .sentiment-token {
   display: inline-flex;
   align-items: center;

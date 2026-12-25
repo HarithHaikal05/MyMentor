@@ -20,7 +20,10 @@ class PortalAccessTests(TestCase):
         self.client.force_login(self.mentor)
         data = self.client.get('/api/accounts/advisees/').json()
         self.assertEqual([row['id'] for row in data], [self.student.id])
-        self.assertEqual(set(data[0]), {'id', 'name', 'username', 'email'})
+        self.assertEqual(
+            set(data[0]),
+            {'id', 'name', 'username', 'email', 'year_of_study', 'intake_batch'},
+        )
 
     def test_student_and_guest_cannot_open_directory(self):
         self.assertEqual(self.client.get('/api/accounts/advisees/').status_code, 403)

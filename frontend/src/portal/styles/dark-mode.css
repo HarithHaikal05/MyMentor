@@ -868,3 +868,32 @@
   color: #efe5ff;
   border-color: rgba(196, 155, 255, 0.28);
 }
+
+:root[data-theme='dark'] .campus .lec-tool-icon.is-amber {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+:root[data-theme='dark'] .campus .lec-tool-icon.is-purple {
+  background: rgba(167, 139, 250, 0.22);
+  color: #e4d6ff;
+}
+
+:root[data-theme='dark'] .campus .lec-recipient-preview {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.13);
+  color: #c8bddc;
+}
+
+:root[data-theme='dark'] .campus .lec-all-met,
+:root[data-theme='dark'] .campus .lec-tool-feedback.is-success {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.34);
+  color: #6ee7b7;
+}
+
+:root[data-theme='dark'] .campus .lec-tool-feedback.is-error {
+  background: rgba(244, 63, 94, 0.20);
+  border-color: rgba(244, 63, 94, 0.36);
+  color: #fda4af;
+}

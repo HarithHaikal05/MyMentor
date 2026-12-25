@@ -14,6 +14,7 @@ class StudentProfileInline(admin.StackedInline):
         'matric_number',
         'programme',
         'year_of_study',
+        'intake_batch',
         'current_semester',
         'gpa',
         'cgpa',
@@ -94,12 +95,20 @@ class StudentProfileAdmin(admin.ModelAdmin):
         'matric_number',
         'programme',
         'year_of_study',
+        'intake_batch',
         'current_semester',
         'gpa',
         'cgpa',
     )
+    list_filter = ('year_of_study', 'intake_batch')
     readonly_fields = ('gpa', 'cgpa')
-    search_fields = ('matric_number', 'student__username', 'student__first_name', 'student__last_name')
+    search_fields = (
+        'matric_number',
+        'intake_batch',
+        'student__username',
+        'student__first_name',
+        'student__last_name',
+    )
     autocomplete_fields = ('student',)
 
 

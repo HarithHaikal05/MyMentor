@@ -76,35 +76,42 @@ export default function NotificationBell({
     onOpenChange(!open);
   }
 
-  const latestAlerts = alerts.slice(0, 5);
-  const hasUnread = alerts.some((a) => !a.is_read);
+  const unreadAlerts = alerts.filter((a) => !a.is_read);
+  const latestUnread = unreadAlerts.slice(0, 5);
+  const hasUnread = unreadAlerts.length > 0;
 
   const dropdown = open && (
     <div
       ref={dropdownRef}
       className="bell-dropdown"
       role="menu"
-      aria-label="Latest notifications"
+      aria-label="Unread notifications"
       style={pos}
     >
       <div className="bell-dropdown-head">
-        <strong>Recent notifications</strong>
-        <span>Latest {latestAlerts.length}</span>
+        <strong>Unread notifications</strong>
+        <span>
+          {unreadAlerts.length === 0
+            ? 'All caught up'
+            : unreadAlerts.length > 5
+              ? `Latest 5 of ${unreadAlerts.length}`
+              : `${unreadAlerts.length} unread`}
+        </span>
       </div>
-      {latestAlerts.length === 0 ? (
-        <div className="bell-dropdown-empty">No notifications yet.</div>
+      {latestUnread.length === 0 ? (
+        <div className="bell-dropdown-empty">No unread notifications.</div>
       ) : (
         <div className="bell-dropdown-list">
-          {latestAlerts.map((item) => (
+          {latestUnread.map((item) => (
             <button
               type="button"
               key={item.id}
               role="menuitem"
-              className={'bell-dropdown-item' + (item.is_read ? '' : ' is-unread')}
+              className="bell-dropdown-item is-unread"
               onClick={() => onSelectAlert(item)}
             >
               <span
-                className={'bell-item-dot' + (item.is_read ? ' read' : '')}
+                className="bell-item-dot"
                 aria-hidden="true"
               />
               <span className="bell-item-text">
