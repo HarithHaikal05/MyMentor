@@ -26,28 +26,29 @@ function getLatestGradedSemester(grades) {
 }
 
 export default function AcademicProfile({ person, self = false, semester, count }) {
-  const [record, setRecord] = useState(null);
-  const [error, setError] = useState(false);
+  const [fetchState, setFetchState] = useState({ key: null, record: null, error: false });
   const [attempt, retry] = useState(0);
 
   const endpoint = self ? '/profile/' : '/advisees/' + person.id + '/';
+  const requestKey = `${endpoint}#${attempt}`;
   const sessionCount = self ? count : person?.count;
 
   useEffect(() => {
     let active = true;
-    setRecord(null);
-    setError(false);
     apiRequest(endpoint, { base: '/api/accounts' })
       .then((data) => {
-        if (active) setRecord(data);
+        if (active) setFetchState({ key: requestKey, record: data, error: false });
       })
       .catch(() => {
-        if (active) setError(true);
+        if (active) setFetchState({ key: requestKey, record: null, error: true });
       });
     return () => {
       active = false;
     };
-  }, [endpoint, attempt]);
+  }, [endpoint, requestKey]);
+
+  const record = fetchState.key === requestKey ? fetchState.record : null;
+  const error = fetchState.key === requestKey ? fetchState.error : false;
 
   const grades = record?.grades || [];
   const latestGradedSemester = getLatestGradedSemester(grades);
@@ -145,10 +146,7 @@ export default function AcademicProfile({ person, self = false, semester, count 
               <button
                 type="button"
                 className="action"
-                onClick={() => {
-                  setError(false);
-                  retry(attempt + 1);
-                }}
+                onClick={() => retry((n) => n + 1)}
               >
                 Retry
               </button>
