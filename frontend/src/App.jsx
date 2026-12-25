@@ -131,7 +131,7 @@ export default function App() {
     } else {
       screen = (
         <SchedulingLogin
-          key={path === 'lecturer-login' ? 'lecturer-login' : 'student-login'}
+          key={path === 'lecturer-login' ? 'lecturer' : 'student'}
           lecturer={path === 'lecturer-login'}
           onLogin={handleLogin}
         />

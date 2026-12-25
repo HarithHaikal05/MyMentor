@@ -356,9 +356,6 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
     if (item.status === 'PENDING_ADVISOR') {
       return <span className="m4-badge m4-badge-red">Review needed</span>;
     }
-    if (item.status === 'PENDING_ADMIN') {
-      return <span className="m4-badge m4-badge-amber">Pending admin</span>;
-    }
     if (item.status === 'SENT_TO_DEAN') {
       return <span className="m4-badge m4-badge-purple">Escalated to Dean</span>;
     }

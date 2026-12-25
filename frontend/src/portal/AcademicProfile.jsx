@@ -26,7 +26,7 @@ function getLatestGradedSemester(grades) {
 }
 
 export default function AcademicProfile({ person, self = false, semester, count }) {
-  const [result, setResult] = useState({ key: '', data: null, error: false });
+  const [fetchState, setFetchState] = useState({ key: null, record: null, error: false });
   const [attempt, retry] = useState(0);
 
   const endpoint = self ? '/profile/' : '/advisees/' + person.id + '/';
@@ -37,18 +37,18 @@ export default function AcademicProfile({ person, self = false, semester, count 
     let active = true;
     apiRequest(endpoint, { base: '/api/accounts' })
       .then((data) => {
-        if (active) setResult({ key: requestKey, data, error: false });
+        if (active) setFetchState({ key: requestKey, record: data, error: false });
       })
       .catch(() => {
-        if (active) setResult({ key: requestKey, data: null, error: true });
+        if (active) setFetchState({ key: requestKey, record: null, error: true });
       });
     return () => {
       active = false;
     };
   }, [endpoint, requestKey]);
 
-  const record = result.key === requestKey ? result.data : null;
-  const error = result.key === requestKey && result.error;
+  const record = fetchState.key === requestKey ? fetchState.record : null;
+  const error = fetchState.key === requestKey ? fetchState.error : false;
 
   const grades = record?.grades || [];
   const latestGradedSemester = getLatestGradedSemester(grades);

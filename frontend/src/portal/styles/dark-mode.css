@@ -689,6 +689,25 @@
   color: #ffffff;
 }
 
+:root[data-theme='dark'] .campus .mm-scheduling {
+  --mm-primary: #c49bff;
+  --mm-heading: #f3eefb;
+  --mm-accent: rgba(167, 139, 250, 0.16);
+  --mm-background: rgba(15, 10, 26, 0.72);
+  --mm-surface: rgba(28, 21, 44, 0.80);
+  --mm-border: rgba(255, 255, 255, 0.13);
+  --mm-input-border: rgba(255, 255, 255, 0.16);
+  --mm-text: #f3eefb;
+  --mm-muted: #b7adc9;
+  background: transparent;
+}
+
+:root[data-theme='dark'] .campus .mm-info-message {
+  background: rgba(167, 139, 250, 0.14);
+  border-color: rgba(196, 155, 255, 0.28);
+  color: #e6dcf7;
+}
+
 :root[data-theme='dark'] .campus .mm-card,
 :root[data-theme='dark'] .campus .mm-modal,
 :root[data-theme='dark'] .campus .m4-card,
