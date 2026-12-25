@@ -120,7 +120,7 @@ export default function NotificationBell({
         className="bell-dropdown-footer"
         onClick={() => onOpenChange(false)}
       >
-        Read all notifications
+        View all notifications
       </a>
     </div>
   );
