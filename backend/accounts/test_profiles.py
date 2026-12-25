@@ -28,8 +28,8 @@ class ProfileTests(TestCase):
                 programme='Computing',
                 current_semester='Semester 3',
                 year_of_study=2,
-                gpa='3.65',
-                cgpa='3.50',
+                gpa='3.67',
+                cgpa='3.67',
             ),
         )
         grade = CourseGrade.objects.create(
@@ -49,8 +49,8 @@ class ProfileTests(TestCase):
                 programme='Computing',
                 current_semester='Semester 3',
                 year_of_study=2,
-                gpa='3.65',
-                cgpa='3.50',
+                gpa='3.67',
+                cgpa='3.67',
                 grades=[
                     dict(
                         id=grade.pk,
@@ -159,8 +159,8 @@ class ProfileTests(TestCase):
         self.client.force_login(self.student)
         fetched = self.client.get('/api/accounts/profile/')
         self.assertEqual(fetched.status_code, 200)
-        self.assertEqual(fetched.json()['gpa'], '3.92')
-        self.assertEqual(fetched.json()['cgpa'], '3.88')
+        self.assertEqual(fetched.json()['gpa'], '4.00')
+        self.assertEqual(fetched.json()['cgpa'], '4.00')
         self.assertEqual(len(fetched.json()['grades']), 1)
 
     def test_signup_saves_academic_profile_details(self):
@@ -238,3 +238,44 @@ class ProfileTests(TestCase):
         # (4.00*3 + 3.67*4 + 4.00*3 + 3.33*4) / 14 = 52.00 / 14 = 3.714... -> 3.71
         self.assertEqual(CourseGrade.compute_gpa(entries), Decimal('3.71'))
         self.assertIsNone(CourseGrade.compute_gpa([]))
+
+    def test_auto_recalculates_gpa_and_cgpa_on_grade_save_and_delete(self):
+        from decimal import Decimal
+        profile = StudentProfile.objects.get(student=self.student)
+        self.assertIsNone(profile.gpa)
+        self.assertIsNone(profile.cgpa)
+
+        # First semester grades: A (3cr) + B (3cr) -> GPA = CGPA = 3.50
+        g1 = CourseGrade.objects.create(
+            student=self.student, course_code='CPT111', course_name='Prog',
+            semester='Semester 1', grade='A', credit_hours=3,
+        )
+        g2 = CourseGrade.objects.create(
+            student=self.student, course_code='CPT112', course_name='Discrete',
+            semester='Semester 1', grade='B', credit_hours=3,
+        )
+        profile.refresh_from_db()
+        self.assertEqual(profile.gpa, Decimal('3.50'))
+        self.assertEqual(profile.cgpa, Decimal('3.50'))
+
+        # Second semester grade: A (3cr) -> GPA = 4.00, CGPA = (12 + 9 + 12) / 9 = 3.67
+        g3 = CourseGrade.objects.create(
+            student=self.student, course_code='CPT212', course_name='Algo',
+            semester='Semester 2', grade='A', credit_hours=3,
+        )
+        profile.refresh_from_db()
+        self.assertEqual(profile.gpa, Decimal('4.00'))
+        self.assertEqual(profile.cgpa, Decimal('3.67'))
+
+        # Delete Semester 2 grade -> reverts to Semester 1 (3.50 / 3.50)
+        g3.delete()
+        profile.refresh_from_db()
+        self.assertEqual(profile.gpa, Decimal('3.50'))
+        self.assertEqual(profile.cgpa, Decimal('3.50'))
+
+        # Delete all remaining grades -> back to None
+        g1.delete()
+        g2.delete()
+        profile.refresh_from_db()
+        self.assertIsNone(profile.gpa)
+        self.assertIsNone(profile.cgpa)

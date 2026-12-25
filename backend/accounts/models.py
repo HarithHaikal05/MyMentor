@@ -1,4 +1,5 @@
 
+import re
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.contrib.auth.models import AbstractUser
@@ -6,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
-from django.db.models.signals import post_save
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 
@@ -173,3 +174,37 @@ def ensure_student_profile(sender, instance, raw=False, **kwargs):
         return
     if instance.role == User.Role.STUDENT:
         StudentProfile.objects.get_or_create(student=instance)
+
+
+def _semester_sort_key(label):
+    match = re.search(r'\d+', label or '')
+    return (int(match.group(0)) if match else 0, label or '')
+
+
+def recalculate_student_gpa_cgpa(student):
+    grades = list(CourseGrade.objects.filter(student=student))
+    profile, _ = StudentProfile.objects.get_or_create(student=student)
+    if not grades:
+        profile.gpa = None
+        profile.cgpa = None
+    else:
+        semesters = sorted({g.semester for g in grades}, key=_semester_sort_key)
+        latest_sem = semesters[-1]
+        latest_grades = [g for g in grades if g.semester == latest_sem]
+        profile.gpa = CourseGrade.compute_gpa(latest_grades)
+        profile.cgpa = CourseGrade.compute_gpa(grades)
+    profile.save(update_fields=['gpa', 'cgpa'])
+
+
+@receiver(post_save, sender=CourseGrade)
+def update_gpa_on_grade_save(sender, instance, raw=False, **kwargs):
+    if raw:
+        return
+    recalculate_student_gpa_cgpa(instance.student)
+
+
+@receiver(post_delete, sender=CourseGrade)
+def update_gpa_on_grade_delete(sender, instance, **kwargs):
+    if not instance.student_id:
+        return
+    recalculate_student_gpa_cgpa(instance.student)

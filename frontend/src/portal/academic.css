@@ -144,6 +144,153 @@
   overflow-x: auto;
 }
 
+.academic-sem-switcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.academic-sem-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(76, 29, 115, 0.18));
+  background: var(--lilac, rgba(103, 40, 145, 0.08));
+  color: var(--p, #4c1d73);
+  cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
+}
+
+.academic-sem-arrow:hover:not(:disabled) {
+  background: rgba(103, 40, 145, 0.16);
+  border-color: rgba(103, 40, 145, 0.32);
+  transform: scale(1.06);
+}
+
+.academic-sem-arrow:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.academic-sem-arrow:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.academic-sem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--lilac, rgba(103, 40, 145, 0.08));
+  border: 1px solid var(--line, rgba(76, 29, 115, 0.16));
+  font-size: 0.85rem;
+  color: var(--ink, #1a1026);
+  white-space: nowrap;
+}
+
+.academic-sem-pill strong {
+  font-weight: 800;
+}
+
+.academic-sem-gpa {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 750;
+  background: rgba(103, 40, 145, 0.14);
+  color: var(--p, #4c1d73);
+  font-variant-numeric: tabular-nums;
+}
+
+.academic-sem-count {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--mid, #675c70);
+  font-variant-numeric: tabular-nums;
+}
+
+.academic-sem-stage.slide-next {
+  animation: academicSlideNext 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.academic-sem-stage.slide-prev {
+  animation: academicSlidePrev 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes academicSlideNext {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes academicSlidePrev {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.academic-sem-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(76, 29, 115, 0.12));
+  font-size: 0.86rem;
+  color: var(--mid, #675c70);
+}
+
+.academic-sem-footer strong {
+  color: var(--ink, #1a1026);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme='dark'] .academic-sem-arrow {
+  background: rgba(196, 155, 255, 0.14);
+  border-color: rgba(196, 155, 255, 0.26);
+  color: #e2ccff;
+}
+
+:root[data-theme='dark'] .academic-sem-arrow:hover:not(:disabled) {
+  background: rgba(196, 155, 255, 0.24);
+  border-color: rgba(196, 155, 255, 0.44);
+}
+
+:root[data-theme='dark'] .academic-sem-gpa {
+  background: rgba(196, 155, 255, 0.20);
+  color: #e2ccff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .academic-sem-stage.slide-next,
+  .academic-sem-stage.slide-prev {
+    animation: none;
+  }
+}
+
 .academic-grades-table {
   width: 100%;
   border-collapse: collapse;

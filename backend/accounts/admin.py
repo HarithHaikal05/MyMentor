@@ -18,6 +18,7 @@ class StudentProfileInline(admin.StackedInline):
         'gpa',
         'cgpa',
     )
+    readonly_fields = ('gpa', 'cgpa')
 
 
 class CourseGradeInline(admin.TabularInline):
@@ -97,6 +98,7 @@ class StudentProfileAdmin(admin.ModelAdmin):
         'gpa',
         'cgpa',
     )
+    readonly_fields = ('gpa', 'cgpa')
     search_fields = ('matric_number', 'student__username', 'student__first_name', 'student__last_name')
     autocomplete_fields = ('student',)
 

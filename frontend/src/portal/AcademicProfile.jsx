@@ -1,9 +1,24 @@
-import { useEffect, useState } from 'react';
-import { GraduationCap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, GraduationCap } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { Panel } from './shared';
 import { Progress } from './Dashboard';
 import './academic.css';
+
+const USM_GRADE_POINTS = {
+  A: 4.0,
+  'A-': 3.67,
+  'B+': 3.33,
+  B: 3.0,
+  'B-': 2.67,
+  'C+': 2.33,
+  C: 2.0,
+  'C-': 1.67,
+  'D+': 1.33,
+  D: 1.0,
+  'D-': 0.67,
+  F: 0.0,
+};
 
 function gradeTone(grade) {
   const g = (grade || '').toUpperCase();
@@ -13,21 +28,29 @@ function gradeTone(grade) {
   return 'grade-low';
 }
 
-function getLatestGradedSemester(grades) {
-  if (!grades || grades.length === 0) return null;
-  const semesters = [...new Set(grades.map((g) => g.semester).filter(Boolean))];
-  if (semesters.length === 0) return null;
-  semesters.sort((a, b) => {
-    const numA = parseInt((a.match(/\d+/) || ['0'])[0], 10);
-    const numB = parseInt((b.match(/\d+/) || ['0'])[0], 10);
-    return numA - numB || a.localeCompare(b);
-  });
-  return semesters[semesters.length - 1];
+function semesterSortKey(label) {
+  const match = (label || '').match(/\d+/);
+  return match ? parseInt(match[0], 10) : 0;
+}
+
+function computeSemesterGpa(entries) {
+  let credits = 0;
+  let points = 0;
+  for (const item of entries) {
+    const gp = USM_GRADE_POINTS[(item.grade || '').toUpperCase()];
+    const cr = Number(item.credit_hours) || 0;
+    if (gp !== undefined && cr > 0) {
+      credits += cr;
+      points += gp * cr;
+    }
+  }
+  return credits > 0 ? (points / credits).toFixed(2) : null;
 }
 
 export default function AcademicProfile({ person, self = false, semester, count }) {
   const [fetchState, setFetchState] = useState({ key: null, record: null, error: false });
   const [attempt, retry] = useState(0);
+  const [semesterNav, setSemesterNav] = useState({ key: null, index: null, direction: 'none' });
 
   const endpoint = self ? '/profile/' : '/advisees/' + person.id + '/';
   const requestKey = `${endpoint}#${attempt}`;
@@ -50,8 +73,37 @@ export default function AcademicProfile({ person, self = false, semester, count 
   const record = fetchState.key === requestKey ? fetchState.record : null;
   const error = fetchState.key === requestKey ? fetchState.error : false;
 
+  const semesterGroups = useMemo(() => {
+    const gradesList = record?.grades || [];
+    if (gradesList.length === 0) return [];
+    const grouped = new Map();
+    for (const item of gradesList) {
+      const sem = item.semester || 'Other';
+      if (!grouped.has(sem)) grouped.set(sem, []);
+      grouped.get(sem).push(item);
+    }
+    return [...grouped.entries()]
+      .sort(([a], [b]) => semesterSortKey(a) - semesterSortKey(b) || a.localeCompare(b))
+      .map(([semName, items]) => ({
+        semester: semName,
+        items,
+        gpa: computeSemesterGpa(items),
+        totalCredits: items.reduce((sum, g) => sum + (Number(g.credit_hours) || 0), 0),
+      }));
+  }, [record]);
+
+  const latestGradedSemester =
+    semesterGroups.length > 0 ? semesterGroups[semesterGroups.length - 1].semester : null;
+
+  const rawIndex =
+    semesterNav.key === requestKey && semesterNav.index !== null
+      ? semesterNav.index
+      : semesterGroups.length - 1;
+  const activeIndex = Math.max(0, Math.min(semesterGroups.length - 1, rawIndex));
+  const activeGroup = semesterGroups[activeIndex] || null;
+  const slideDirection = semesterNav.key === requestKey ? semesterNav.direction : 'none';
+
   const grades = record?.grades || [];
-  const latestGradedSemester = getLatestGradedSemester(grades);
   const isFirstSemester = Boolean(
     record &&
       Number(record.year_of_study) === 1 &&
@@ -60,6 +112,11 @@ export default function AcademicProfile({ person, self = false, semester, count 
       record.cgpa == null &&
       grades.length === 0,
   );
+
+  function goToSemester(nextIndex, direction) {
+    if (nextIndex < 0 || nextIndex >= semesterGroups.length) return;
+    setSemesterNav({ key: requestKey, index: nextIndex, direction });
+  }
 
   return (
     <div className="academic-stack">
@@ -172,29 +229,67 @@ export default function AcademicProfile({ person, self = false, semester, count 
 
       {record && (
         <Panel
-          title={
-            self
-              ? latestGradedSemester
-                ? `My course grades · ${latestGradedSemester}`
-                : 'My course grades'
-              : latestGradedSemester
-                ? `Course grades · ${latestGradedSemester}`
-                : 'Course grades'
+          title={self ? 'My course grades' : 'Course grades'}
+          action={
+            activeGroup && (
+              <div className="academic-sem-switcher" aria-label="Switch graded semester">
+                <button
+                  type="button"
+                  className="academic-sem-arrow"
+                  onClick={() => goToSemester(activeIndex - 1, 'prev')}
+                  disabled={activeIndex <= 0}
+                  aria-label="Previous semester"
+                  title="Previous semester"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <div className="academic-sem-pill">
+                  <strong>{activeGroup.semester}</strong>
+                  {activeGroup.gpa && (
+                    <span className="academic-sem-gpa">GPA {activeGroup.gpa}</span>
+                  )}
+                  {semesterGroups.length > 1 && (
+                    <span className="academic-sem-count">
+                      {activeIndex + 1}/{semesterGroups.length}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="academic-sem-arrow"
+                  onClick={() => goToSemester(activeIndex + 1, 'next')}
+                  disabled={activeIndex >= semesterGroups.length - 1}
+                  aria-label="Next semester"
+                  title="Next semester"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )
           }
         >
-          {grades.length > 0 ? (
-            <div className="academic-table-wrap">
+          {activeGroup ? (
+            <div
+              key={activeGroup.semester}
+              className={
+                'academic-table-wrap academic-sem-stage' +
+                (slideDirection === 'next'
+                  ? ' slide-next'
+                  : slideDirection === 'prev'
+                    ? ' slide-prev'
+                    : '')
+              }
+            >
               <table className="academic-grades-table">
                 <thead>
                   <tr>
                     <th scope="col">Course</th>
-                    <th scope="col">Semester</th>
                     <th scope="col">Credits</th>
                     <th scope="col">Grade</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {grades.map((item) => (
+                  {activeGroup.items.map((item) => (
                     <tr key={item.id || `${item.course_code}-${item.semester}`}>
                       <td>
                         <div className="academic-course-cell">
@@ -202,7 +297,6 @@ export default function AcademicProfile({ person, self = false, semester, count 
                           <span>{item.course_name}</span>
                         </div>
                       </td>
-                      <td>{item.semester}</td>
                       <td className="academic-num">{item.credit_hours}</td>
                       <td>
                         <span className={'academic-grade-badge ' + gradeTone(item.grade)}>
@@ -213,6 +307,16 @@ export default function AcademicProfile({ person, self = false, semester, count 
                   ))}
                 </tbody>
               </table>
+              <div className="academic-sem-footer">
+                <span>
+                  {activeGroup.items.length} courses · {activeGroup.totalCredits} credit hours
+                </span>
+                {activeGroup.gpa && (
+                  <strong>
+                    {activeGroup.semester} GPA: {activeGroup.gpa} / 4.00
+                  </strong>
+                )}
+              </div>
             </div>
           ) : isFirstSemester ? (
             <div className="academic-first-sem-banner">

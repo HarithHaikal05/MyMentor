@@ -328,13 +328,18 @@ def notify_escalation_confirmed_to_dean(escalation, dean_email=DEFAULT_DEAN_EMAI
     created = []
 
     dean_title = f"Escalation to Dean: {escalation.student_name}"
+    admin_note_line = (
+        f" Admin notes: {escalation.admin_notes}"
+        if escalation.admin_notes
+        else ""
+    )
     dean_message = (
-        f"The administration has formally escalated {escalation.student_name}'s non-compliance case "
+        f"Academic Advisor {escalation.advisor_name} has formally escalated "
+        f"{escalation.student_name}'s non-compliance case "
         f"({escalation.completed_sessions}/{escalation.semester.min_sessions} sessions in "
         f"{escalation.semester.semester_name}). "
-        f"Advisor: {escalation.advisor_name}. "
-        f"Advisor notes: {escalation.advisor_notes or 'None provided.'} "
-        f"Admin notes: {escalation.admin_notes or 'None provided.'}"
+        f"Advisor notes: {escalation.advisor_notes or 'None provided.'}"
+        f"{admin_note_line}"
     )
 
     created.append(
@@ -352,8 +357,8 @@ def notify_escalation_confirmed_to_dean(escalation, dean_email=DEFAULT_DEAN_EMAI
     student_message = (
         f"Dear {escalation.student_name}, your academic mentoring non-compliance case for "
         f"{escalation.semester.semester_name} ({escalation.completed_sessions}/"
-        f"{escalation.semester.min_sessions} completed sessions) has been reviewed by your advisor "
-        f"{escalation.advisor_name} and escalated to the Dean by the administration. "
+        f"{escalation.semester.min_sessions} completed sessions) has been reviewed and "
+        f"escalated to the Dean Office by your academic advisor ({escalation.advisor_name}). "
         f"Please contact your advisor or the school office for further guidance."
     )
 

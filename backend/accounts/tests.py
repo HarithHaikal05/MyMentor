@@ -519,14 +519,17 @@ class SeedMyMentorCommandTests(TestCase):
         self.assertEqual(User.objects.filter(email_verified=True).count(), 25)
         from accounts.models import CourseGrade, StudentProfile
         self.assertEqual(StudentProfile.objects.count(), 20)
-        # 5 Year 1 Sem 1 students have no official results yet; 15 senior students have GPA/CGPA & 4 grades each
+        # 5 Y1S1 students have 0 completed semesters; 5 Y2 (2 sems=40), 5 Y3 (4 sems=80), 5 Y4 (6 sems=120) -> 240 grades
         self.assertEqual(StudentProfile.objects.filter(year_of_study=1, gpa__isnull=True, cgpa__isnull=True).count(), 5)
         self.assertEqual(StudentProfile.objects.filter(gpa__isnull=False, cgpa__isnull=False).count(), 15)
-        self.assertEqual(CourseGrade.objects.count(), 60)
-        # Verify every senior student's GPA exactly matches their latest completed semester grades
+        self.assertEqual(CourseGrade.objects.count(), 240)
+        # Verify every senior student's GPA matches their latest semester and CGPA matches all semesters
         for profile in StudentProfile.objects.filter(gpa__isnull=False).select_related('student'):
-            grades = list(CourseGrade.objects.filter(student=profile.student))
-            self.assertEqual(profile.gpa, CourseGrade.compute_gpa(grades))
+            all_grades = list(CourseGrade.objects.filter(student=profile.student))
+            latest_sem = f'Semester {(profile.year_of_study - 1) * 2}'
+            latest_grades = [g for g in all_grades if g.semester == latest_sem]
+            self.assertEqual(profile.gpa, CourseGrade.compute_gpa(latest_grades))
+            self.assertEqual(profile.cgpa, CourseGrade.compute_gpa(all_grades))
 
         for lecturer in User.objects.filter(role=User.Role.LECTURER):
             self.assertEqual(lecturer.advisees.count(), 5)

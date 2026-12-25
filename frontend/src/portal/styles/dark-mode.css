@@ -726,6 +726,107 @@
   color: #e7dff5;
 }
 
+:root[data-theme='dark'] .campus .mm-table th,
+:root[data-theme='dark'] .campus .m4-table th {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbbfe0;
+}
+
+:root[data-theme='dark'] .campus .m4-card-header {
+  border-bottom-color: rgba(255, 255, 255, 0.10);
+}
+
+:root[data-theme='dark'] .campus .m4-breadcrumb {
+  color: #c49bff;
+}
+
+:root[data-theme='dark'] .campus .m4-title,
+:root[data-theme='dark'] .campus .m4-kpi-value,
+:root[data-theme='dark'] .campus .m4-card-title,
+:root[data-theme='dark'] .campus .m4-cell-strong,
+:root[data-theme='dark'] .campus .m4-field label,
+:root[data-theme='dark'] .campus .m4-modal h3 {
+  color: #f3eefb;
+}
+
+:root[data-theme='dark'] .campus .m4-subtitle,
+:root[data-theme='dark'] .campus .m4-kpi-label,
+:root[data-theme='dark'] .campus .m4-kpi-sub,
+:root[data-theme='dark'] .campus .m4-cell-sub,
+:root[data-theme='dark'] .campus .m4-empty {
+  color: #b7adc9;
+}
+
+:root[data-theme='dark'] .campus .m4-link-btn {
+  color: #d8bfff;
+}
+
+:root[data-theme='dark'] .campus .m4-link-btn:hover {
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .campus .m4-badge-red {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+}
+
+:root[data-theme='dark'] .campus .m4-badge-purple {
+  background: rgba(167, 139, 250, 0.22);
+  color: #e4d6ff;
+}
+
+:root[data-theme='dark'] .campus .m4-badge-green {
+  background: rgba(16, 185, 129, 0.20);
+  color: #6ee7b7;
+}
+
+:root[data-theme='dark'] .campus .m4-badge-amber {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+:root[data-theme='dark'] .campus .m4-field input,
+:root[data-theme='dark'] .campus .m4-field textarea,
+:root[data-theme='dark'] .campus .m4-field select {
+  background: rgba(15, 10, 26, 0.72);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f3eefb;
+}
+
+:root[data-theme='dark'] .campus .m4-field input:focus,
+:root[data-theme='dark'] .campus .m4-field textarea:focus,
+:root[data-theme='dark'] .campus .m4-field select:focus {
+  border-color: #c49bff;
+  box-shadow: 0 0 0 3px rgba(196, 155, 255, 0.22);
+}
+
+:root[data-theme='dark'] .campus .m4-field select option {
+  background: #1a122b;
+  color: #f3eefb;
+}
+
+:root[data-theme='dark'] .campus .m4-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f3eefb;
+}
+
+:root[data-theme='dark'] .campus .m4-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+:root[data-theme='dark'] .campus .m4-banner-success {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.34);
+  color: #6ee7b7;
+}
+
+:root[data-theme='dark'] .campus .m4-banner-error {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(244, 63, 94, 0.36);
+  color: #fda4af;
+}
+
 :root[data-theme='dark'] .campus .mm-status-completed {
   background: rgba(16, 185, 129, 0.20);
   color: #6ee7b7;
