@@ -71,7 +71,7 @@ class SchedulingTestBase(TestCase):
 
         cls.future_date = (
             timezone.localdate() +
-            timedelta(days=7-timezone.localdate().weekday())
+            timedelta(days=14 - timezone.localdate().weekday())
         )
 
         cls.past_date = (

@@ -54,7 +54,9 @@ export function TimeFields({ index = '', slot, range = false, startAt }) {
   );
 }
 
-export function Decision({ a, lecturer, finish }) {
+export function Decision({ a, lecturer, finish, quick = false }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reopen, setReopen] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function decide(action, reason) {
@@ -64,10 +66,10 @@ export function Decision({ a, lecturer, finish }) {
       await apiRequest('/appointments/' + a.id + '/' + action + '/', {
         base: '/api/scheduling',
         method: 'POST',
-        body: { reason },
+        body: { reason, reopen },
       });
       finish(
-        'appointment?id=' + a.id,
+        quick ? window.location.hash.slice(1) : 'appointment?id=' + a.id,
         action === 'accept' ? 'Booking accepted.' : 'Booking rejected.',
       );
     } catch (e) {
@@ -76,37 +78,102 @@ export function Decision({ a, lecturer, finish }) {
       setBusy(false);
     }
   }
-  return (
-    <Panel title="Pending approval">
-      {lecturer ? (
-        <div className="stack">
-          <p>Review the full day before confirming this booking.</p>
+  if (!lecturer)
+    return (
+      <Panel title="Pending approval">
+        <p>
+          Your advisor must approve this time. If they have not responded by the start time, the
+          request expires.
+        </p>
+        <Link to={'cancel?id=' + a.id}>Cancel request</Link>
+      </Panel>
+    );
+  const controls = (
+    <div className="decision">
+      {!rejecting ? (
+        <div className="flex">
           <button className="btn" disabled={busy} onClick={() => decide('accept')}>
             Accept booking
           </button>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              decide('reject', e.target.elements.reason.value.trim());
-            }}
-          >
-            <label>
-              Reason for rejection
-              <textarea required name="reason" maxLength={500} className="input" />
-            </label>
+          <button className="btn pale" disabled={busy} onClick={() => setRejecting(true)}>
+            Reject
+          </button>
+        </div>
+      ) : (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            decide('reject', e.currentTarget.elements.reason.value.trim());
+          }}
+        >
+          <label>
+            Reason for rejection
+            <textarea required name="reason" maxLength={500} className="input" />
+          </label>
+          <label>
+            <input type="checkbox" checked={reopen} onChange={(e) => setReopen(e.target.checked)} />{' '}
+            Reopen this slot for other students
+          </label>
+          <div className="flex">
             <button className="btn danger" disabled={busy}>
               Reject booking
             </button>
-          </form>
-          {error && <p role="alert">{error}</p>}
-        </div>
-      ) : (
-        <>
-          <p>Your advisor must accept this time before the consultation is confirmed.</p>
-          <Link to={'cancel?id=' + a.id}>Cancel request</Link>
-        </>
+            <button
+              type="button"
+              className="action"
+              disabled={busy}
+              onClick={() => setRejecting(false)}
+            >
+              Back
+            </button>
+          </div>
+        </form>
       )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+  return quick ? controls : <Panel title="Pending approval">{controls}</Panel>;
+}
+
+function Week({ date, select, slots, blocked, bookings, proposals, today }) {
+  const monday = shift(date, -((new Date(date).getUTCDay() + 6) % 7));
+  return (
+    <Panel title={'Week of ' + formatWeekdayDate(monday)}>
+      <div className="flex">
+        {[
+          [-7, 'Previous'],
+          [0, 'Today'],
+          [7, 'Next'],
+        ].map(([offset, label]) => (
+          <button
+            className="action"
+            key={label}
+            onClick={() => select(offset ? shift(date, offset) : today)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="week-days">
+        {Array.from({ length: 5 }, (_, i) => {
+          const d = shift(monday, i);
+          const sessions = bookings.filter((a) => a.when.date === d);
+          const waiting = sessions.filter(
+            (a) => a.booking_status === 'pending' && a.status === 'scheduled',
+          ).length;
+          const open = slots.filter((s) => s.date === d && !s.is_booked && bookable(s)).length;
+          return (
+            <button key={d} aria-pressed={date === d} onClick={() => select(d)}>
+              <strong>{formatWeekdayDate(d)}</strong>
+              <small>
+                {blocked.includes(d) ? 'Blocked' : open + ' open'} · {sessions.length - waiting}{' '}
+                booked · {waiting + proposals.filter((w) => w.date === d).length} pending
+              </small>
+            </button>
+          );
+        })}
+      </div>
     </Panel>
   );
 }
@@ -119,7 +186,9 @@ export function Planner({
   sessions,
   initial = today,
   compact = false,
+  finish,
 }) {
+  const [weekly, toggle] = useState(false);
   const [date, select] = useState(initial);
   const [now] = useState(Date.now);
   const bookings = sessions.filter((a) => a.status !== 'cancelled');
@@ -130,7 +199,8 @@ export function Planner({
     ...new Set([...slots, ...bookings.map((a) => a.when), ...proposals].map((w) => w.date)),
   ];
   const closed = blocked.includes(date) || !weekday(date);
-  const rows = times.slice(0, -1).map((t, i) => {
+  const groups = [];
+  times.slice(0, -1).forEach((t, i) => {
     const overlaps = (w) =>
       w.date === date && w.start_time.slice(0, 5) < times[i + 1] && w.end_time.slice(0, 5) > t;
     const a = bookings.find((a) => overlaps(a.when)),
@@ -150,54 +220,109 @@ export function Planner({
             ? 'Pending'
             : 'Unpublished';
     const future = Date.parse(date + 'T' + t + ':00+08:00') > now;
-    return (
-      <div className="plan-row" key={t}>
-        <time>{t}</time>
-        <div>
-          <span className={'plan-state ' + state}>{state}</span>
-          {a ? (
-            <a href={'#appointment?id=' + a.id}>{a.student_name} · View</a>
-          ) : !closed && s && future ? (
-            <>
-              <a href={'#slot?id=' + s.id}>Modify</a>
-              <a href={'#remove?id=' + s.id}>Remove</a>
-            </>
-          ) : (
-            !closed &&
-            future &&
-            date <= shift(today, 90) && <a href={'#slot?date=' + date + '&start=' + t}>+ Add</a>
-          )}
-          {pending.map((w) => (
-            <a key={w.p.id} href={'#proposal?id=' + w.p.id}>
-              {w.p.name} · {w.p.mine ? 'Proposed' : 'Request'}
-            </a>
-          ))}
-        </div>
-      </div>
-    );
+    const key = [state, a?.id, future, ...pending.map((w) => w.p.id)].join('/');
+    const previous = groups.at(-1);
+    if (previous?.key === key) {
+      previous.end = times[i + 1];
+      if (s && !previous.slots.includes(s)) previous.slots.push(s);
+    } else
+      groups.push({
+        key,
+        start: t,
+        end: times[i + 1],
+        a,
+        state,
+        future,
+        pending,
+        slots: s ? [s] : [],
+      });
   });
+  const rows = groups.map(({ start, end, state, a, future, pending, slots: free }) => (
+    <div className="plan-row" key={date + start}>
+      <time>
+        {start}
+        <br />
+        {end}
+      </time>
+      <div>
+        <span className={'plan-state ' + state}>
+          {state}
+          {state === 'Free' ? ' · ' + free.length : ''}
+        </span>
+        {a && <a href={'#appointment?id=' + a.id}>{a.student_name} · View</a>}
+        {a && state === 'Pending' && !compact && (
+          <>
+            <p>{a.purpose}</p>
+            <Decision a={a} lecturer finish={finish} quick />
+          </>
+        )}
+        {!a &&
+          !closed &&
+          future &&
+          (free.length ? (
+            <details>
+              <summary>Manage slots</summary>
+              {free.map((s) => (
+                <div className="flex" key={s.id}>
+                  {s.start_time.slice(0, 5)}–{s.end_time.slice(0, 5)}
+                  <a href={'#slot?id=' + s.id}>Modify</a>
+                  <a href={'#remove?id=' + s.id}>Remove</a>
+                </div>
+              ))}
+            </details>
+          ) : (
+            date <= shift(today, 90) && (
+              <a href={'#slot?date=' + date + '&start=' + start}>+ Add slot</a>
+            )
+          ))}
+        {pending.map((w) => (
+          <a key={w.p.id} href={'#proposal?id=' + w.p.id}>
+            {w.p.name} · {w.p.mine ? 'Proposed' : 'Request'}
+          </a>
+        ))}
+      </div>
+    </div>
+  ));
   const timeline = (
     <Panel title={formatWeekdayDate(date)}>
       <p>08:00 – 17:30 · Malaysia time</p>
-      <div className="day-plan">
-        {rows}
-        <time>17:30</time>
-      </div>
+      <div className="day-plan">{rows}</div>
     </Panel>
   );
   if (compact) return timeline;
   return (
     <div className="grid equal">
       <div className="stack">
-        <div className="mm-scheduling">
-          <Calendar
-            browse
-            blocked={blocked}
-            selectedDate={date}
-            availableDates={days}
-            onDateSelect={select}
-          />
+        <div className="flex">
+          {['Month', 'Week'].map((v, i) => (
+            <button
+              key={v}
+              className={'btn ' + (weekly === !!i ? '' : 'pale')}
+              aria-pressed={weekly === !!i}
+              onClick={() => toggle(!!i)}
+            >
+              {v}
+            </button>
+          ))}
+          {!weekly && (
+            <button className="action" onClick={() => select(today)}>
+              Today
+            </button>
+          )}
         </div>
+        {weekly ? (
+          <Week {...{ date, select, blocked, slots, bookings, proposals, today }} />
+        ) : (
+          <div className="mm-scheduling">
+            <Calendar
+              browse
+              blocked={blocked}
+              selectedDate={date}
+              availableDates={days}
+              onDateSelect={select}
+            />
+          </div>
+        )}
         <Panel title="Awaiting approval">
           {!bookings.some((a) => a.status === 'scheduled' && a.booking_status === 'pending') &&
             !requests.some((p) => p.state === 'pending' && !p.mine) && (

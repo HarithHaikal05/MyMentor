@@ -66,7 +66,7 @@ class DatabaseTestMixin:
 
         self.future_date = (
             timezone.localdate()
-            + timedelta(days=7-timezone.localdate().weekday())
+            + timedelta(days=14 - timezone.localdate().weekday())
         )
 
 

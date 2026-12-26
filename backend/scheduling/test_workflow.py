@@ -15,10 +15,10 @@ class WorkflowTests(APITestCase):
         self.l = User.objects.create_user(username='advisor', role='lecturer')
         self.s = User.objects.create_user(username='student', role='student', assigned_advisor=self.l)
         self.other = User.objects.create_user(username='peer', role='student', assigned_advisor=self.l)
-        self.day = timezone.localdate()+timedelta(days=7-timezone.localdate().weekday())
+        self.day = timezone.localdate()+timedelta(days=14 - timezone.localdate().weekday())
         self.w = dict(date=str(self.day), start_time='09:00', end_time='09:30', meeting_format='in_person')
         self.topic = 'Discuss study plan'
-        self.now = timezone.localtime().replace(hour=9, minute=4, second=0, microsecond=0)+timedelta(days=7-timezone.localdate().weekday())
+        self.now = timezone.localtime().replace(hour=9, minute=4, second=0, microsecond=0)+timedelta(days=14 - timezone.localdate().weekday())
 
     def post(self, user, path, status=200, **data):
         self.client.force_authenticate(user)
@@ -211,3 +211,68 @@ class WorkflowTests(APITestCase):
         a.refresh_from_db()
         self.assertEqual(a.status,'cancelled')
         self.assertIsNone(a.verified_at)
+
+    def test_custom_days_lunch_preview_and_stale_publication(self):
+        values = dict(self.w, start_time='09:00', end_time='14:00', weekdays=[0, 2, 4],
+                      duration=60, lunch_start='12:00', lunch_end='13:00',
+                      until=str(self.day + timedelta(days=6)), venue='Office')
+        self.post(self.l, 'hours', action='block', date=str(self.day+timedelta(days=2)))
+        preview = self.post(self.l, 'hours', action='preview', **values)
+        self.assertEqual(preview['count'], 8)
+        self.assertEqual(preview['lunch'], 2)
+        self.assertEqual(len(preview['blocked']), 1)
+        self.assertFalse(AvailabilitySlot.objects.exists())
+        self.post(self.l, 'slots', 201, **self.w)
+        self.post(self.l, 'hours', 400, action='publish', plan=preview['plan'], **values)
+        self.assertEqual(AvailabilitySlot.objects.count(), 1)
+        updated = self.post(self.l, 'hours', action='preview', **values)
+        self.post(self.l, 'hours', 201, action='publish', plan=updated['plan'], **values)
+        self.assertEqual(AvailabilitySlot.objects.count(), 8)
+        self.assertFalse(AvailabilitySlot.objects.filter(start_time='12:00').exists())
+        self.post(self.l, 'hours', 400, action='preview', **dict(values, weekdays=[5]))
+        self.post(self.l, 'hours', 400, action='preview', **dict(values, lunch_end='11:00'))
+
+    def test_removal_preview_protects_bookings_and_other_lecturers(self):
+        dates = dict(date=str(self.day), until=str(self.day))
+        self.post(self.l, 'hours', 201, **dict(self.w, end_time='11:00', duration=30,
+                  until=str(self.day), venue='Office'))
+        other = User.objects.create_user(username='second', role='lecturer')
+        separate = AvailabilitySlot.objects.create(lecturer=other, **self.w)
+        preview = self.post(self.l, 'hours', action='preview_remove', **dates)
+        self.assertEqual(preview['count'], 4)
+        self.post(self.s, 'hours', 403, action='remove', plan=preview['plan'], **dates)
+        for i, student in enumerate([self.s, self.other]):
+            a = self.post(student, 'appointments', 201, slot=preview['plan'][i][0], purpose=self.topic)
+            if i == 0:
+                self.post(self.l, f"appointments/{a['id']}/accept")
+        self.post(self.l, 'hours', 400, action='remove', plan=preview['plan'], **dates)
+        self.assertEqual(AvailabilitySlot.objects.filter(is_active=True).count(), 5)
+        preview = self.post(self.l, 'hours', action='preview_remove', **dates)
+        self.assertEqual(preview['count'], 2)
+        self.post(self.l, 'hours', action='remove', plan=preview['plan'], **dates)
+        self.assertEqual(Appointment.objects.filter(slot__is_active=True).count(), 2)
+        separate.refresh_from_db()
+        self.assertTrue(separate.is_active)
+
+    def test_24_hour_cutoff_inclusive(self):
+        slot = AvailabilitySlot.objects.create(lecturer=self.l, **self.w)
+        cutoff = self.now - timedelta(days=1, minutes=4)
+        with patch('django.utils.timezone.now', return_value=cutoff+timedelta(seconds=1)):
+            self.post(self.s, 'appointments', 400, slot=slot.pk, purpose=self.topic)
+            self.post(self.s, 'requests', 400, options=[self.w], purpose=self.topic)
+            self.assertEqual(self.client.get('/api/scheduling/slots/').data, [])
+        with patch('django.utils.timezone.now', return_value=cutoff):
+            self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)
+
+    def test_pending_limit_across_both_channels_and_close_on_rejection(self):
+        later = dict(self.w, start_time='11:00', end_time='11:30')
+        slot = AvailabilitySlot.objects.create(lecturer=self.l, **later)
+        path = self.propose()
+        self.post(self.s, 'appointments', 400, slot=slot.pk, purpose=self.topic)
+        self.post(self.s, path, action='withdraw')
+        a = self.book(accepted=False)
+        self.post(self.s, 'appointments', 400, slot=slot.pk, purpose=self.topic)
+        self.post(self.s, 'requests', 400, options=[later], purpose=self.topic)
+        self.post(self.l, f'appointments/{a.pk}/reject', reason='Teaching', reopen=False)
+        self.assertFalse(AvailabilitySlot.objects.get(pk=a.slot_id).is_active)
+        self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)

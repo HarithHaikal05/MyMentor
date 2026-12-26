@@ -34,7 +34,7 @@ from .services import (
     reject_appointment,
     mark_appointment_attendance,
     update_expired_appointments,
-    slot_datetime,
+    slot_datetime, MIN_NOTICE,
 )
 
 from django.utils import timezone
@@ -93,7 +93,7 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
             if advisor_id is None:
                 return queryset.none()
 
-            now = timezone.localtime()
+            now = timezone.localtime() + MIN_NOTICE
 
             booked_slot_ids = Appointment.objects.exclude(
                 status=Appointment.Status.CANCELLED
@@ -109,7 +109,7 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
                 Q(date__gt=now.date()) |
                 Q(
                     date=now.date(),
-                    start_time__gt=now.time()
+                    start_time__gte=now.time()
                 )
             ).exclude(
                 date__in=BlockedDay.objects.filter(lecturer_id=advisor_id).values("date")
@@ -345,6 +345,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             appointment=appointment,
             lecturer=request.user,
             reason=serializer.validated_data['reason'],
+            reopen=serializer.validated_data['reopen'],
         )
         return Response(
             self.get_serializer(rejected_appointment).data,

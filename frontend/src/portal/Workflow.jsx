@@ -9,7 +9,7 @@ import './workflow.css';
 function send(path, body) {
   return apiRequest('/' + path + '/', { base: '/api/scheduling', method: 'POST', body });
 }
-function Form({ children, submit, label, tone = '', back }) {
+function Form({ children, submit, label, tone = '', back, invalidate, disabled }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function run(e) {
@@ -26,15 +26,17 @@ function Form({ children, submit, label, tone = '', back }) {
     }
   }
   return (
-    <form className="stack workflow" onSubmit={run}>
-      {children}
+    <form className="stack workflow" onChange={invalidate} onSubmit={run}>
+      <fieldset className="form-body stack" disabled={busy}>
+        {children}
+      </fieldset>
       {error && (
         <div role="alert" className="note red">
           {error}
         </div>
       )}
       <div className="flex">
-        <button className={'btn ' + tone} disabled={busy}>
+        <button className={'btn ' + tone} disabled={busy || disabled}>
           {busy ? 'Saving…' : label}
         </button>
         {back && <a href={'#' + back}>Go back</a>}
@@ -60,7 +62,16 @@ export function Venue({ format, initial }) {
     </label>
   );
 }
-function WindowFields({ index = '', today, children, weekly = false, first, setFirst, location }) {
+function WindowFields({
+  minDate,
+  index = '',
+  today,
+  children,
+  weekly = false,
+  first,
+  setFirst,
+  location,
+}) {
   const [format, setFormat] = useState('in_person');
   return (
     <fieldset>
@@ -72,7 +83,7 @@ function WindowFields({ index = '', today, children, weekly = false, first, setF
             className="input"
             name={'date' + index}
             type="date"
-            min={today}
+            min={minDate || today}
             max={shift(today, 90)}
             required
             value={first}
@@ -105,6 +116,7 @@ function WindowFields({ index = '', today, children, weekly = false, first, setF
 }
 export function RequestForm({ params, requests, sessions, user, lecturer, today, finish }) {
   const [count, setCount] = useState(1);
+  const [review, setReview] = useState(null);
   const previous = requests.find((p) => p.id === Number(params.reply));
   const original = sessions.find((a) => a.id === Number(previous?.original || params.move));
   const back = previous
@@ -130,6 +142,18 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
         ['date', 'start_time', 'end_time', 'meeting_format'].map((key) => [key, values[key + i]]),
       ),
     );
+    if (
+      !lecturer &&
+      options.some(
+        (w) => Date.parse(w.date + 'T' + w.start_time + '+08:00') < Date.now() + 86400000,
+      )
+    )
+      throw new Error('Choose a time at least 24 hours from now (Malaysia time).');
+    if (!review)
+      return setReview({
+        options,
+        purpose: values.purpose || previous?.purpose || original?.purpose,
+      });
     const data = await send(previous ? 'requests/' + previous.id : 'requests', {
       action: 'counter',
       options,
@@ -159,39 +183,67 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
       />
       <div className="grid">
         <Panel>
-          <Form label="Submit request" back={back} submit={submit}>
-            {previous || original ? (
-              <h2>{previous?.purpose || original?.purpose}</h2>
-            ) : (
-              <label>
-                What would you like to discuss?
-                <textarea
-                  className="input"
-                  required
-                  minLength={10}
-                  maxLength={250}
-                  name="purpose"
-                  placeholder="Describe your topic in 10–250 characters"
-                />
-              </label>
-            )}
-            {Array.from({ length: count }, (_, i) => (
-              <WindowFields key={i} index={i} today={today}>
-                {lecturer}
-              </WindowFields>
-            ))}
-            {!lecturer && (
-              <div className="flex">
-                {count < 3 && (
-                  <button className="action" type="button" onClick={() => setCount(count + 1)}>
-                    + Add another time
-                  </button>
-                )}
-                {count > 1 && (
-                  <button className="action" type="button" onClick={() => setCount(count - 1)}>
-                    Remove last option
-                  </button>
-                )}
+          <Form
+            label={review ? 'Submit request' : 'Review request'}
+            invalidate={() => setReview(null)}
+            back={back}
+            submit={submit}
+          >
+            <div hidden={!!review} className={review ? '' : 'stack'}>
+              {previous || original ? (
+                <h2>{previous?.purpose || original?.purpose}</h2>
+              ) : (
+                <label>
+                  What would you like to discuss?
+                  <textarea
+                    className="input"
+                    required
+                    minLength={10}
+                    maxLength={250}
+                    name="purpose"
+                    placeholder="Describe your topic in 10–250 characters"
+                  />
+                </label>
+              )}
+              {Array.from({ length: count }, (_, i) => (
+                <WindowFields
+                  key={i}
+                  index={i}
+                  today={today}
+                  minDate={lecturer ? today : workday(shift(today, 1))}
+                >
+                  {lecturer}
+                </WindowFields>
+              ))}
+              {!lecturer && (
+                <div className="flex">
+                  {count < 3 && (
+                    <button className="action" type="button" onClick={() => setCount(count + 1)}>
+                      + Add another time
+                    </button>
+                  )}
+                  {count > 1 && (
+                    <button className="action" type="button" onClick={() => setCount(count - 1)}>
+                      Remove last option
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {review && (
+              <div className="stack">
+                <h2>Review consultation request</h2>
+                <p>{review.purpose}</p>
+                {review.options.map((w, i) => (
+                  <div key={i}>
+                    <strong>{formatWeekdayDate(w.date)}</strong>
+                    <Timing slot={w} />
+                  </div>
+                ))}
+                <p>Both people must agree before the new time is confirmed.</p>
+                <button type="button" className="action" onClick={() => setReview(null)}>
+                  Edit request
+                </button>
               </div>
             )}
           </Form>
@@ -205,9 +257,10 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
           )}
           <Panel title="Choosing a time">
             <p>
-              Choose {lecturer ? 'one time' : 'up to three times'} in the next 90 days. Each session
-              lasts 30 or 60 minutes, Monday–Friday, 08:00–17:30 MYT. The other person must agree
-              before a time is reserved.
+              {!lecturer && 'Request at least 24 hours ahead. '}Choose{' '}
+              {lecturer ? 'one time' : 'up to three times'} in the next 90 days. Each session lasts
+              30 or 60 minutes, Monday–Friday, 08:00–17:30 MYT. The other person must agree before a
+              time is reserved.
             </p>
             {!lecturer && (
               <div className="bottom">
@@ -328,17 +381,116 @@ export function Proposal(props) {
     </>
   );
 }
+function BatchReview({ preview, remove = false }) {
+  if (!preview) return null;
+  const groups = new Map();
+  for (const row of preview.plan) {
+    const [date, a, b] = row.slice(-3);
+    if (!groups.has(date)) groups.set(date, []);
+    groups.get(date).push(a.slice(0, 5) + '–' + b.slice(0, 5));
+  }
+  return (
+    <section className="batch-review" aria-live="polite">
+      <h3>
+        {preview.count} slots to {remove ? 'remove' : 'publish'} · {groups.size} days
+      </h3>
+      {!remove && (
+        <p>
+          {preview.blocked.length} blocked days · {preview.lunch} lunch overlaps · {preview.skipped}{' '}
+          past or occupied times skipped
+        </p>
+      )}
+      {preview.count === 0 ? (
+        <p>Try different dates or times.</p>
+      ) : (
+        <div className="batch-list">
+          {Array.from(groups, ([date, times]) => (
+            <details key={date}>
+              <summary>
+                {formatWeekdayDate(date)} · {times.length} slots
+              </summary>
+              <p>{times.join(' · ')}</p>
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+function RemoveRange({ today, finish }) {
+  const [preview, set] = useState(null);
+  async function remove(data) {
+    if (!preview) return set(await send('hours', { ...data, action: 'preview_remove' }));
+    try {
+      const result = await send('hours', { ...data, action: 'remove', plan: preview.plan });
+      finish('availability?date=' + data.date, result.count + ' open slots removed.');
+    } finally {
+      set(null);
+    }
+  }
+  return (
+    <Panel title="Remove open slots">
+      <p>
+        Only future, unbooked public slots within these dates will be removed. Pending and confirmed
+        appointments stay in place.
+      </p>
+      <Form
+        label={preview ? 'Confirm removal' : 'Preview removal'}
+        disabled={preview?.count === 0}
+        tone={preview ? 'danger' : 'pale'}
+        invalidate={() => set(null)}
+        submit={remove}
+      >
+        <div className="flex">
+          {['date', 'until'].map((name) => (
+            <label key={name}>
+              {name === 'date' ? 'From' : 'Through'}
+              <input
+                type="date"
+                name={name}
+                required
+                className="input"
+                min={today}
+                max={shift(today, 90)}
+                defaultValue={today}
+              />
+            </label>
+          ))}
+        </div>
+        <BatchReview preview={preview} remove />
+        {preview && (
+          <button className="action" type="button" onClick={() => set(null)}>
+            Cancel removal
+          </button>
+        )}
+      </Form>
+    </Panel>
+  );
+}
 export function Hours({ today, blocked, finish, slots }) {
   const location = slots.findLast(
     (s) => s.meeting_format === 'in_person' && !s.is_booked && s.venue,
   )?.venue;
   const [first, setFirst] = useState(workday(today));
+  const [days, setDays] = useState([0, 1, 2, 3, 4]);
+  const [lunch, setLunch] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [period, setPeriod] = useState('week');
   const [until, setUntil] = useState(shift(workday(today), 6));
   const last =
     first && (period === 'week' ? shift(first, 6) : period === 'month' ? monthEnd(first) : until);
   async function publish(data) {
-    const result = await send('hours', data);
+    const values = {
+      ...data,
+      weekdays: period === 'weekly' ? [(new Date(first).getUTCDay() + 6) % 7] : days,
+    };
+    if (!preview) return setPreview(await send('hours', { ...values, action: 'preview' }));
+    let result;
+    try {
+      result = await send('hours', { ...values, plan: preview.plan, action: 'publish' });
+    } finally {
+      setPreview(null);
+    }
     finish(
       'availability?date=' + data.date,
       result.count + ' slots published. ' + result.skipped + ' past or overlapping times skipped.',
@@ -357,12 +509,18 @@ export function Hours({ today, blocked, finish, slots }) {
         <Link to="availability">Consultation hours</Link>
       </Heading>
       <div className="grid">
-        <Panel>
-          <Form label="Publish slots" submit={publish}>
+        <Panel title="Generate availability">
+          <Form
+            label={preview ? 'Publish slots' : 'Preview slots'}
+            disabled={preview?.count === 0 || (period !== 'weekly' && !days.length)}
+            submit={publish}
+            invalidate={() => setPreview(null)}
+          >
             <div className="flex">
               {[
                 ['week', 'One week'],
                 ['month', 'One month'],
+                ['custom', 'Custom range'],
                 ['weekly', 'Same weekday'],
               ].map(([id, text]) => (
                 <button
@@ -370,12 +528,36 @@ export function Hours({ today, blocked, finish, slots }) {
                   type="button"
                   aria-pressed={period === id}
                   className={'btn ' + (period === id ? '' : 'pale')}
-                  onClick={() => setPeriod(id)}
+                  onClick={() => {
+                    setPeriod(id);
+                    setPreview(null);
+                  }}
                 >
                   {text}
                 </button>
               ))}
             </div>
+            {period !== 'weekly' && (
+              <div>
+                <h4>Available weekdays</h4>
+                <div className="day-options">
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={days.includes(i)}
+                      onClick={() => {
+                        setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
+                        setPreview(null);
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                {!days.length && <p>Select at least one weekday.</p>}
+              </div>
+            )}
             <input
               type="hidden"
               name="repeat"
@@ -400,7 +582,7 @@ export function Hours({ today, blocked, finish, slots }) {
                 min={first}
                 max={shift(today, 90)}
                 value={last}
-                readOnly={period !== 'weekly'}
+                readOnly={period === 'week' || period === 'month'}
                 onChange={(e) => setUntil(e.target.value)}
               />
             </label>
@@ -423,6 +605,29 @@ export function Hours({ today, blocked, finish, slots }) {
                 </select>
               </label>
             </div>
+            <label>
+              <input type="checkbox" checked={lunch} onChange={(e) => setLunch(e.target.checked)} />{' '}
+              Leave a lunch break
+            </label>
+            {lunch && (
+              <div className="flex">
+                {['lunch_start', 'lunch_end'].map((name, n) => (
+                  <label key={name}>
+                    {n ? 'Resume at' : 'Break starts'}
+                    <select name={name} className="input" defaultValue={n ? '13:00' : '12:00'}>
+                      {Array.from(
+                        { length: 20 },
+                        (_, i) =>
+                          String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
+                      ).map((time) => (
+                        <option key={time}>{time}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            )}
+            <BatchReview preview={preview} />
             <div className="note">
               Skips weekends, blocked dates, past times and existing slots. Only complete sessions
               are published.
@@ -430,6 +635,7 @@ export function Hours({ today, blocked, finish, slots }) {
           </Form>
         </Panel>
         <div className="stack">
+          <RemoveRange today={today} finish={finish} />
           <Panel title="Block a date">
             <Form submit={change('block')} label="Block date" tone="pale">
               <p>

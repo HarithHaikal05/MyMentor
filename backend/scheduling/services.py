@@ -259,6 +259,28 @@ def remove_availability(slot, lecturer):
 # BOOK APPOINTMENT
 # ==========================================
 
+MIN_NOTICE = timedelta(hours=24)
+
+
+def check_notice(day, start):
+    if slot_datetime(day, start) < timezone.now() + MIN_NOTICE:
+        raise ValidationError("Please request a meeting at least 24 hours in advance.")
+
+
+def check_pending(student, lecturer):
+    # Both participants are locked by the booking and negotiation entry points.
+    from django.db.models import Q
+    now = timezone.localtime()
+    pending = Appointment.objects.filter(
+        student=student, slot__lecturer=lecturer, status='scheduled', booking_status='pending'
+    ).filter(Q(slot__date__gt=now.date()) |
+             Q(slot__date=now.date(), slot__start_time__gt=now.time()))
+    if pending.exists() or Proposal.objects.filter(
+        student=student, lecturer=lecturer, state='pending'
+    ).exists():
+        raise ValidationError("Review or withdraw your pending request before making another.")
+
+
 @transaction.atomic
 def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True):
     student = get_user_model().objects.select_for_update().get(pk=student.pk)
@@ -306,6 +328,11 @@ def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True
         )
 
     validate_hours(slot.date, slot.start_time, slot.end_time)
+    if not negotiated:
+        from .workflow import expire
+        expire(Proposal.objects.filter(student=student, lecturer=slot.lecturer))
+        check_notice(slot.date, slot.start_time)
+        check_pending(student, slot.lecturer)
     if is_slot_booked(slot):
         raise ValidationError(
             "This time slot has already been booked."
@@ -427,7 +454,7 @@ def accept_appointment(appointment, lecturer):
 
 
 @transaction.atomic
-def reject_appointment(appointment, lecturer, reason):
+def reject_appointment(appointment, lecturer, reason, *, reopen=True):
     slot = AvailabilitySlot.objects.select_for_update().get(
         pk=appointment.slot_id
     )
@@ -450,6 +477,9 @@ def reject_appointment(appointment, lecturer, reason):
             "A rejection reason is required."
         )
 
+    if not reopen or slot.private:
+        slot.is_active = False
+        slot.save(update_fields=['is_active'])
     appointment.booking_status = Appointment.BookingStatus.REJECTED
     appointment.status = Appointment.Status.CANCELLED
     appointment.cancellation_reason = reason

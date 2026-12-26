@@ -1,5 +1,5 @@
 import { Planner, TimeFields } from './Planner';
-import {workday} from './workdays';
+import { workday } from './workdays';
 import { useState } from 'react';
 import { Venue } from './Workflow';
 import Calendar from '../components/scheduling/Calendar';
@@ -66,12 +66,45 @@ export function Cancel({ session, finish }) {
   );
 }
 export function Booking({ slots: available, user, finish }) {
+  const [review, setReview] = useState(null);
+  const [topic, setTopic] = useState('');
   const [format, setFormat] = useState('');
   const slots = available.filter((s) => !format || s.meeting_format === format);
   const [date, setDate] = useState('');
   const [id, setId] = useState();
   const day = slots.filter((s) => s.date === (date || slots[0]?.date));
   const slot = id == null ? day[0] : day.find((s) => s.id === id);
+  if (review)
+    return (
+      <>
+        <Heading title="Review booking" />
+        <Panel title={user.assigned_advisor?.name}>
+          <Submit
+            label="Submit booking request"
+            back="appointments"
+            action={async () => {
+              const a = await bookAppointment({ slot: review.id, purpose: topic.trim() });
+              finish('appointment?id=' + a.id, 'Request sent. Awaiting lecturer approval.');
+            }}
+          >
+            <div>
+              <h3>{formatWeekdayDate(review.date)}</h3>
+              <Timing slot={review} />
+            </div>
+            <div>
+              <h4>Discussion topic</h4>
+              <p>{topic}</p>
+            </div>
+            <div className="note">
+              Your lecturer must approve this request. You can track it in Appointments → Pending.
+            </div>
+            <button type="button" className="action" onClick={() => setReview(null)}>
+              Edit date, time or topic
+            </button>
+          </Submit>
+        </Panel>
+      </>
+    );
   return (
     <>
       <Heading
@@ -107,7 +140,12 @@ export function Booking({ slots: available, user, finish }) {
       )}
       {!slots.length ? (
         <Panel title="No available times">
-          <Link to="advisor">Check advisor details</Link>
+          <p>There are no matching slots at least 24 hours ahead.</p>
+          {user.assigned_advisor ? (
+            <Link to="request">Suggest another time</Link>
+          ) : (
+            <Link to="advisor">Check advisor details</Link>
+          )}
         </Panel>
       ) : (
         <div className="grid equal">
@@ -120,18 +158,13 @@ export function Booking({ slots: available, user, finish }) {
                 setId(null);
               }}
             />
-            <div className="note">Choose a highlighted date to see available times.</div>
+            <div className="note">
+              Select a highlighted day. Only slots at least 24 hours ahead are shown.
+            </div>
           </div>
           <Panel title={formatWeekdayDate(slot?.date || date)}>
             {slot ? (
-              <Submit
-                back="appointments"
-                label="Submit booking request"
-                action={async ({ purpose }) => {
-                  const a = await bookAppointment({ slot: slot.id, purpose: purpose.trim() });
-                  finish('appointment?id=' + a.id, 'Request sent. Awaiting lecturer approval.');
-                }}
-              >
+              <Submit back="appointments" label="Review booking" action={() => setReview(slot)}>
                 <div className="flex">
                   {day.map((s) => (
                     <button
@@ -149,6 +182,8 @@ export function Booking({ slots: available, user, finish }) {
                   Discussion topic
                   <textarea
                     name="purpose"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
                     required
                     minLength={10}
                     maxLength={250}

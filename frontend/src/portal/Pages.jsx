@@ -1,3 +1,4 @@
+import {bookingLabel,attendanceLabel} from './status';
 import { Planner, Decision } from './Planner';
 import AcademicProfile from './AcademicProfile';
 import { LiveSession, RequestForm, RequestList, Proposal, Hours } from './Workflow';
@@ -320,17 +321,10 @@ function Detail(props) {
             <h4>{formatWeekdayDate(a.when.date)}</h4>
             <div className="bottom">
               <span className="pill">
-                {a.status === 'scheduled'
-                  ? waiting
-                    ? 'Pending approval'
-                    : 'Confirmed'
-                  : a.status === 'incomplete'
-                    ? 'Documentation pending'
-                    : a.booking_status === 'rejected'
-                      ? 'Rejected'
-                      : a.status}
+                {bookingLabel(a)}
               </span>
             </div>
+            {['completed','ended','incomplete'].includes(a.status)&&<p>{attendanceLabel(a)}</p>}
             {a.cancellation_reason && <p>{a.cancellation_reason}</p>}
             {requests
               .filter(
@@ -423,6 +417,10 @@ export default function Pages(props) {
   );
   if (page === 'account') return <Account user={user} />;
   if (page === 'notifications') return <Alerts {...props} />;
+  if (!lecturer && (page==='book'||(page==='request'&&!params.reply)) &&
+      (props.pendingBookings.length || props.requests.some(p=>p.state==='pending'))) {
+    return <Panel title="You already have a pending request"><p>Review or withdraw it before requesting another time with your advisor.</p><Link to="appointments?show=requests">Review pending requests</Link></Panel>
+  }
   if (page === 'request') return <RequestForm {...props} />;
   if (page === 'proposal') return <Proposal {...props} />;
   if (page === 'hours' && lecturer) return <Hours {...props} />;
@@ -473,7 +471,9 @@ export default function Pages(props) {
         />
         <Panel>
           <RequestList items={list} />
-          {(!list.length || items.length > 0) && (
+          {lecturer && params.show==='requests' && items.length>0 ? items.map(a=><div className="approval-row" key={a.id}>
+            <Sessions items={[a]} lecturer/><Decision a={a} lecturer finish={finish} quick/>
+          </div>) : (!list.length || items.length > 0) && (
             <Sessions
               items={items}
               lecturer={lecturer}
@@ -484,6 +484,7 @@ export default function Pages(props) {
               }
             />
           )}
+          {!items.length&&!list.length&&<Link to={lecturer?'availability':params.show==='requests'?'request':'book'}>{lecturer?'Manage consultation hours':params.show==='requests'?'Suggest a time':'Find an available slot'}</Link>}
           <div className="bottom">
             <button className="action" onClick={props.refresh}>
               Refresh appointments

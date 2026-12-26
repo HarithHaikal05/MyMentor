@@ -165,6 +165,7 @@ class CancelAppointmentSerializer(serializers.Serializer):
 
 
 class RejectAppointmentSerializer(serializers.Serializer):
+    reopen = serializers.BooleanField(default=True)
     reason = serializers.CharField(
         required=True,
         allow_blank=False,

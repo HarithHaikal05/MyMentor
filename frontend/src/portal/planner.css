@@ -51,3 +51,95 @@
   background: #fbe3e7;
   color: #94263b;
 }
+.campus .day-options,
+.campus .week-days {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.campus .day-options {
+  grid-template-columns: repeat(5, 1fr);
+}
+.campus .day-options button,
+.campus .week-days button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 3px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+}
+.campus .week-days button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 14px;
+}
+.campus .day-options [aria-pressed='true'],
+.campus .week-days [aria-pressed='true'] {
+  background: #49225f;
+  color: white;
+  border-color: #49225f;
+}
+.campus .week-days small {
+  font-size: 13px;
+  color: inherit;
+}
+.campus .batch-review {
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 12px;
+  border-left: 4px solid #ffab43;
+}
+.campus .batch-list {
+  max-height: 245px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.campus .batch-list details,
+.campus .day-plan details {
+  width: 100%;
+  padding: 7px 0;
+}
+.campus .batch-list summary,
+.campus .day-plan summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.campus .day-plan details .flex {
+  padding: 10px 0;
+}
+.campus .decision,
+.campus .plan-row p {
+  width: 100%;
+  min-width: 0;
+}
+.campus .approval-row {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.campus .decision textarea {
+  width: 100%;
+  min-height: 85px;
+}
+.campus .workflow .form-body {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.campus .plan-row {
+  padding: 15px 0;
+}
+.campus .plan-row time {
+  font-size: 13px;
+  line-height: 1.8;
+}
+.campus .plan-row .plan-state {
+  font-size: 13px;
+}
+.campus .decision .btn {
+  white-space: normal;
+}

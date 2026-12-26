@@ -1,3 +1,4 @@
+import { bookingLabel, attendanceLabel } from './status';
 import { ArrowRight, Clock, CalendarDays, NotebookPen } from 'lucide-react';
 import { formatTime, formatDate } from '../lib/format';
 export function Link({ to, children }) {
@@ -80,6 +81,8 @@ export function Sessions({
         <p>
           {lecturer ? a.purpose + ' · ' : ''}
           {formatDate(a.when.date)} · {formatTime(a.when.start_time)}
+          {['ended', 'incomplete', 'completed'].includes(a.status) && ' · ' + attendanceLabel(a)}
+          {a.cancellation_reason && ' · ' + a.cancellation_reason}
         </p>
       </div>
       <span
@@ -87,21 +90,7 @@ export function Sessions({
           'pill ' + (a.status === 'completed' ? 'green' : a.status === 'cancelled' ? 'red' : '')
         }
       >
-        {a.status === 'ended'
-          ? a.student_report || a.lecturer_report
-            ? 'Review'
-            : 'Unverified'
-          : a.status === 'scheduled'
-            ? a.verified_at
-              ? 'Verified'
-              : a.booking_status === 'pending'
-                ? 'Pending'
-                : 'Confirmed'
-            : a.status === 'incomplete'
-              ? 'Follow-up'
-              : a.booking_status === 'rejected'
-                ? 'Rejected'
-                : a.status}
+        {bookingLabel(a)}
       </span>
       <ArrowRight size={17} />
     </a>

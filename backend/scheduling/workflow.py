@@ -15,7 +15,7 @@ from rest_framework.response import Response
 
 from .models import Appointment, AvailabilitySlot, BlockedDay, Proposal
 from .permissions import IsLecturer
-from .services import (book_appointment, cancel_appointment, create_availability,
+from .services import (check_notice, check_pending, book_appointment, cancel_appointment, create_availability,
                        finish_session, slot_datetime, validate_slot_time, validate_hours, validate_venue, is_slot_booked)
 
 User = get_user_model()
@@ -37,6 +37,10 @@ class Options(fields.Serializer):
 
 
 class Hours(Window):
+    weekdays = fields.ListField(child=fields.IntegerField(min_value=0, max_value=4),
+                                min_length=1, max_length=5, required=False)
+    lunch_start = fields.TimeField(required=False)
+    lunch_end = fields.TimeField(required=False)
     until = fields.DateField()
     duration = fields.ChoiceField(choices=[30, 60])
     repeat = fields.ChoiceField(choices=["weekly", "weekdays"], default="weekly")
@@ -106,12 +110,13 @@ def submit_options(request, student, lecturer, previous=None):
         raise PermissionDenied()
     if not purpose:
         raise ValidationError("Describe the consultation topic.")
-    if not previous and Proposal.objects.filter(
-            student=student, lecturer=lecturer, state='pending').exists():
-        raise ValidationError("You already have a pending request. Review it under Appointments.")
+    if not previous:
+        check_pending(student, lecturer)
     windows = data['options']
     for idx, w in enumerate(windows):
         check_window(student, lecturer, w, original)
+        if request.user == student:
+            check_notice(w["date"], w["start_time"])
         if any(x['date'] == w['date'] and x['start_time'] < w['end_time']
                and x['end_time'] > w['start_time'] for x in windows[:idx]):
             raise ValidationError("Choose distinct, non-overlapping options.")
@@ -240,10 +245,39 @@ def hours(request):
             raise ValidationError("Reschedule or cancel confirmed appointments first.")
         BlockedDay.objects.get_or_create(lecturer=lecturer, date=day)
         return Response({'date': day})
+    if action in ('preview_remove', 'remove'):
+        until = fields.DateField().run_validation(request.data.get('until'))
+        if not day <= until <= today + timedelta(days=90):
+            raise ValidationError("Choose a valid range within 90 days.")
+        from django.db.models import Q
+        now = timezone.localtime()
+        candidates = AvailabilitySlot.objects.select_for_update().filter(
+            lecturer=lecturer, date__range=(day, until), is_active=True, private=False
+        ).filter(Q(date__gt=today) | Q(date=today, start_time__gt=now.time()))
+        reserved = Appointment.objects.exclude(status='cancelled').values('slot_id')
+        rows = list(candidates.exclude(pk__in=reserved).order_by('date','start_time','pk'))
+        plan = [[r.pk, str(r.date), str(r.start_time), str(r.end_time)] for r in rows]
+        if action == 'remove':
+            if not plan or plan != request.data.get('plan'):
+                raise ValidationError("Availability changed. Preview again before removing.")
+            AvailabilitySlot.objects.filter(pk__in=[r.pk for r in rows]).update(is_active=False)
+        return Response({'plan': plan, 'count': len(rows)})
+    if action not in (None, 'preview', 'publish'):
+        raise ValidationError("Unknown scheduling action.")
     data = parse(Hours, request.data)
     if not day <= data['until'] <= today + timedelta(days=90):
         raise ValidationError("Choose an end date within the next 90 days.")
-    validate_hours(day, data['start_time'], data['end_time'], window=True)
+    weekdays = data.get('weekdays', range(5) if data['repeat']=='weekdays' else [day.weekday()])
+    if not data.get('weekdays') and data['repeat']=='weekly' and day.weekday() >= 5:
+        raise ValidationError("Choose a weekday.")
+    monday = day - timedelta(days=day.weekday())
+    validate_hours(monday, data['start_time'], data['end_time'], window=True)
+    lunch = data.get('lunch_start')
+    resume = data.get('lunch_end')
+    if lunch is not None or resume is not None:
+        if not lunch or not resume or not data['start_time'] <= lunch < resume <= data['end_time']:
+            raise ValidationError("Choose a lunch break inside your working hours.")
+        validate_hours(monday, lunch, resume, window=True)
     venue = validate_venue(data['meeting_format'], data['venue'])
     length = timedelta(minutes=data['duration'])
     step = length + timedelta(minutes=data['gap'])
@@ -255,22 +289,34 @@ def hours(request):
         existing.setdefault(slot.date, []).append((slot.start_time, slot.end_time))
     batch = []
     skipped = 0
+    skipped_days = []
+    lunch_skips = 0
     now = timezone.now()
     while day <= data['until']:
         start = datetime.combine(day, data['start_time'])
         stop = datetime.combine(day, data['end_time'])
-        if day.weekday() < 5 and day not in blocked:
+        if day.weekday() in weekdays and day in blocked:
+            skipped_days.append(str(day))
+        if day.weekday() in weekdays and day not in blocked:
             while start + length <= stop:
                 a, b = start.time(), (start + length).time()
-                if slot_datetime(day, a) <= now or any(
+                if lunch and a < resume and b > lunch:
+                    lunch_skips += 1
+                elif slot_datetime(day, a) <= now or any(
                         x < b and y > a for x, y in existing.get(day, [])):
                     skipped += 1
                 else:
                     batch.append(AvailabilitySlot(lecturer=lecturer, date=day, start_time=a,
                         end_time=b, meeting_format=data['meeting_format'], venue=venue))
                 start += step
-        day += timedelta(days=1 if data['repeat'] == 'weekdays' else 7)
+        day += timedelta(days=1)
     count = len(batch)
+    plan = [[str(r.date), str(r.start_time)[:5], str(r.end_time)[:5]] for r in batch]
+    if action == 'preview':
+        return Response(dict(plan=plan, count=count, skipped=skipped,
+                             blocked=skipped_days, lunch=lunch_skips))
+    if action == 'publish' and plan != request.data.get('plan'):
+        raise ValidationError("Availability changed. Preview the new schedule before publishing.")
     if not count:
         raise ValidationError("No sessions fit these hours and unblocked dates.")
     AvailabilitySlot.objects.bulk_create(batch)
