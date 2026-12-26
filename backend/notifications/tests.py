@@ -1075,6 +1075,108 @@ class ParallelBackendAPITests(APITestCase):
         self.assertFalse(Notification.objects.filter(recipient=compliant_student).exists())
         self.assertFalse(Notification.objects.filter(recipient=other_student).exists())
 
+    def test_remind_incomplete_filters_zero_partial_and_all(self):
+        from accounts.models import StudentProfile
+
+        stu_zero = self.student  # 0/2
+        stu_partial = User.objects.create_user(
+            username="partial_stu",
+            email="partial@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Partial",
+            last_name="Student",
+            assigned_advisor=self.lecturer,
+        )
+        stu_done = User.objects.create_user(
+            username="done_stu",
+            email="done@student.usm.my",
+            password="password123",
+            role=User.Role.STUDENT,
+            first_name="Done",
+            last_name="Student",
+            assigned_advisor=self.lecturer,
+        )
+        StudentProfile.objects.update_or_create(student=stu_zero, defaults={"year_of_study": 1, "intake_batch": "261"})
+        StudentProfile.objects.update_or_create(student=stu_partial, defaults={"year_of_study": 2, "intake_batch": "251"})
+        StudentProfile.objects.update_or_create(student=stu_done, defaults={"year_of_study": 3, "intake_batch": "241"})
+
+        # 1 completed session for stu_partial
+        slot_p = self._slot(days_offset=-4)
+        Appointment.objects.create(
+            student=stu_partial,
+            slot=slot_p,
+            purpose="First session",
+            status=Appointment.Status.COMPLETED,
+            verified_at=timezone.now() - timedelta(days=4),
+        )
+        # 2 completed sessions for stu_done
+        for offset in (-6, -2):
+            slot_d = self._slot(days_offset=offset)
+            Appointment.objects.create(
+                student=stu_done,
+                slot=slot_d,
+                purpose="Done session",
+                status=Appointment.Status.COMPLETED,
+                verified_at=timezone.now() + timedelta(days=offset),
+            )
+
+        self.client.force_authenticate(user=self.lecturer)
+
+        # Invalid filter -> 400
+        bad_res = self.client.post(
+            "/api/notifications/alerts/remind_incomplete/",
+            {"filter": "invalid"},
+            format="json",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
+        # zero_only -> notifies only stu_zero (0/2)
+        zero_res = self.client.post(
+            "/api/notifications/alerts/remind_incomplete/",
+            {"filter": "zero_only"},
+            format="json",
+        )
+        self.assertEqual(zero_res.status_code, 200)
+        self.assertEqual([r["id"] for r in zero_res.data["recipients"]], [stu_zero.id])
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=stu_zero,
+                title__icontains="first consultation",
+            ).exists()
+        )
+        self.assertFalse(Notification.objects.filter(recipient=stu_partial).exists())
+        self.assertFalse(Notification.objects.filter(recipient=stu_done).exists())
+
+        # partial_only -> notifies only stu_partial (1/2)
+        partial_res = self.client.post(
+            "/api/notifications/alerts/remind_incomplete/",
+            {"filter": "partial_only"},
+            format="json",
+        )
+        self.assertEqual(partial_res.status_code, 200)
+        self.assertEqual([r["id"] for r in partial_res.data["recipients"]], [stu_partial.id])
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=stu_partial,
+                title__icontains="1 more consultation",
+            ).exists()
+        )
+        self.assertFalse(Notification.objects.filter(recipient=stu_done).exists())
+
+        # all_incomplete -> notifies both stu_zero and stu_partial, never stu_done
+        all_res = self.client.post(
+            "/api/notifications/alerts/remind_incomplete/",
+            {"filter": "all_incomplete"},
+            format="json",
+        )
+        self.assertEqual(all_res.status_code, 200)
+        self.assertEqual(
+            {r["id"] for r in all_res.data["recipients"]},
+            {stu_zero.id, stu_partial.id},
+        )
+        self.assertFalse(Notification.objects.filter(recipient=stu_done).exists())
+
     def test_broadcast_by_all_year_and_batch(self):
         from accounts.models import StudentProfile
 

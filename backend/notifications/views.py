@@ -144,8 +144,20 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def remind_incomplete(self, request):
-        """Send a consultation reminder to every assigned mentee below the semester target."""
+        """Send a consultation reminder to assigned mentees filtered by progress."""
         from scheduling.models import Appointment
+
+        reminder_filter = (request.data.get('filter') or 'all_incomplete').strip().lower()
+        if reminder_filter not in ('all_incomplete', 'zero_only', 'partial_only'):
+            return Response(
+                {
+                    'error': (
+                        'Invalid reminder filter. Choose all_incomplete, '
+                        'zero_only, or partial_only.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         semester = SemesterRequirement.objects.filter(is_active=True).order_by('-start_date').first()
         min_sessions = semester.min_sessions if semester else 2
@@ -179,7 +191,12 @@ class NotificationViewSet(viewsets.ModelViewSet):
                     slot__date__lte=semester.end_date,
                 )
             completed_count = appt_qs.count()
-            if completed_count >= min_sessions:
+
+            if reminder_filter == 'zero_only' and completed_count != 0:
+                continue
+            if reminder_filter == 'partial_only' and not (0 < completed_count < min_sessions):
+                continue
+            if reminder_filter == 'all_incomplete' and completed_count >= min_sessions:
                 continue
 
             student_name = student.get_full_name() or student.username
@@ -190,12 +207,28 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 if semester and semester.end_date
                 else ''
             )
-            body = (
-                f"Hi {student_name}, you have completed {completed_count} of {min_sessions} "
-                f"required mentoring consultations for {semester_name}. "
-                f"Please book {remaining} more {'session' if remaining == 1 else 'sessions'}"
-                f"{deadline_text} with {advisor_name}."
-            )
+
+            if completed_count == 0:
+                title = f"Reminder: Book your first consultation (0/{min_sessions})"
+                body = (
+                    f"Hi {student_name}, we haven't had our first mentoring session yet "
+                    f"for {semester_name}. You need {min_sessions} consultations this "
+                    f"semester — please book a slot{deadline_text} with {advisor_name}."
+                )
+            else:
+                title = (
+                    f"Reminder: {remaining} more "
+                    f"{'consultation' if remaining == 1 else 'consultations'} needed "
+                    f"({completed_count}/{min_sessions})"
+                )
+                body = (
+                    f"Hi {student_name}, thanks for meeting earlier! You have completed "
+                    f"{completed_count} of {min_sessions} consultations for {semester_name}. "
+                    f"Please book {remaining} more "
+                    f"{'session' if remaining == 1 else 'sessions'}"
+                    f"{deadline_text} with {advisor_name}."
+                )
+
             if custom_message:
                 body = f"{body}\n\nNote from {advisor_name}: {custom_message}"
 
@@ -205,7 +238,7 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 recipient_email=student.email,
                 recipient_role='STUDENT',
                 notification_type='NON_COMPLIANCE',
-                title=f"Consultation Reminder ({completed_count}/{min_sessions} completed)",
+                title=title,
                 message=body,
             )
             recipients.append({
@@ -217,23 +250,37 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 'completed_sessions': completed_count,
             })
 
+        group_labels = {
+            'zero_only': "who haven't met at all",
+            'partial_only': 'with 1 session left',
+            'all_incomplete': "who haven't finished yet",
+        }
+        empty_messages = {
+            'zero_only': 'Every student has met with you at least once this semester.',
+            'partial_only': 'No students are currently waiting on their remaining consultation.',
+            'all_incomplete': 'All assigned students have finished their consultations for this semester.',
+        }
+
         if not recipients:
             return Response({
                 'sent_count': 0,
+                'filter': reminder_filter,
                 'min_sessions': min_sessions,
                 'semester_name': semester_name if semester else '',
                 'recipients': [],
-                'message': 'All assigned mentees have already met the semester consultation target.',
+                'message': empty_messages[reminder_filter],
             })
 
+        count = len(recipients)
         return Response({
-            'sent_count': len(recipients),
+            'sent_count': count,
+            'filter': reminder_filter,
             'min_sessions': min_sessions,
             'semester_name': semester_name if semester else '',
             'recipients': recipients,
             'message': (
-                f"Reminder sent to {len(recipients)} "
-                f"{'mentee' if len(recipients) == 1 else 'mentees'} below target."
+                f"Reminder sent to {count} "
+                f"{'student' if count == 1 else 'students'} {group_labels[reminder_filter]}."
             ),
         })
 

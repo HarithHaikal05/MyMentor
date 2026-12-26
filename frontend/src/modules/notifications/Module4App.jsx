@@ -253,6 +253,7 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
   const [semester, setSemester] = useState(null);
   const [escalations, setEscalations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showRemindMenu, setShowRemindMenu] = useState(false);
   const [remindingBulk, setRemindingBulk] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
   const [selectedCase, setSelectedCase] = useState(null);
@@ -350,12 +351,20 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
     }
   }
 
-  async function handleRemindBelowTarget() {
+  const minSessions = semester?.min_sessions ?? 2;
+  const zeroCount = people.filter((p) => (p.count ?? 0) === 0).length;
+  const partialCount = people.filter(
+    (p) => (p.count ?? 0) > 0 && (p.count ?? 0) < minSessions
+  ).length;
+  const incompleteCount = zeroCount + partialCount;
+
+  async function handleRemindGroup(filterKey) {
     setRemindingBulk(true);
     setStatusMsg(null);
     try {
-      const res = await notificationsApi.remindIncomplete();
+      const res = await notificationsApi.remindIncomplete({ filter: filterKey });
       setStatusMsg({ type: 'success', text: res.message });
+      setShowRemindMenu(false);
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.message });
     } finally {
@@ -391,15 +400,63 @@ export function LecturerMenteeTracking({ user, people = [] } = {}) {
             type="button"
             className="m4-btn m4-btn-secondary"
             disabled={remindingBulk}
-            onClick={handleRemindBelowTarget}
+            onClick={() => {
+              setShowCheckForm(false);
+              setShowRemindMenu((v) => !v);
+            }}
           >
-            {remindingBulk ? 'Sending reminders...' : 'Remind below target'}
+            {showRemindMenu ? 'Close reminders' : 'Remind students'}
           </button>
-          <button className="m4-btn" onClick={() => setShowCheckForm((v) => !v)}>
-            {showCheckForm ? 'Close compliance check' : 'Run compliance check'}
+          <button
+            className="m4-btn"
+            onClick={() => {
+              setShowRemindMenu(false);
+              setShowCheckForm((v) => !v);
+            }}
+          >
+            {showCheckForm ? 'Close check' : 'Check a student'}
           </button>
         </div>
       </div>
+
+      {showRemindMenu && (
+        <div className="m4-card">
+          <div className="m4-card-header">
+            <h2 className="m4-card-title">Who would you like to remind?</h2>
+          </div>
+          <div className="m4-form" style={{ gap: 12 }}>
+            <p className="m4-subtitle" style={{ margin: 0 }}>
+              Choose one group below to send a quick in-app and email reminder.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                type="button"
+                className="m4-btn m4-btn-secondary"
+                disabled={remindingBulk || zeroCount === 0}
+                onClick={() => handleRemindGroup('zero_only')}
+              >
+                {remindingBulk ? 'Sending...' : `Haven't met at all (${zeroCount})`}
+              </button>
+              <button
+                type="button"
+                className="m4-btn m4-btn-secondary"
+                disabled={remindingBulk || partialCount === 0}
+                onClick={() => handleRemindGroup('partial_only')}
+              >
+                {remindingBulk ? 'Sending...' : `Met once, 1 left (${partialCount})`}
+              </button>
+              <button
+                type="button"
+                className="m4-btn"
+                disabled={remindingBulk || incompleteCount === 0}
+                onClick={() => handleRemindGroup('all_incomplete')}
+              >
+                {remindingBulk ? 'Sending...' : `Everyone not finished (${incompleteCount})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {statusMsg && (
         <div className={`m4-banner m4-banner-${statusMsg.type}`}>{statusMsg.text}</div>

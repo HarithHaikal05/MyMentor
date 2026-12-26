@@ -1,13 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell } from 'lucide-react';
-import { formatFriendlyRelative } from './notificationHelpers';
+import {
+  AlertCircle,
+  Bell,
+  CalendarDays,
+  Check,
+  Clock,
+  Megaphone,
+  MessageSquare,
+  X,
+} from 'lucide-react';
+import { ALERT_META, formatFriendlyRelative } from './notificationHelpers';
+
+function iconForAlert(type) {
+  switch (type) {
+    case 'APPOINTMENT_BOOKED':
+    case 'SLOT_AVAILABLE':
+    case 'APPOINTMENT_STATUS':
+    case 'APPOINTMENT_CANCELLED':
+      return CalendarDays;
+    case 'NON_COMPLIANCE':
+    case 'ESCALATION_NOTICE':
+      return AlertCircle;
+    case 'REFLECTION_SUBMITTED':
+    case 'SUMMARY_PENDING':
+      return MessageSquare;
+    case 'ANNOUNCEMENT':
+      return Megaphone;
+    case 'MEETING_24H':
+      return Clock;
+    default:
+      return Bell;
+  }
+}
 
 export default function NotificationBell({
   alerts = [],
   open,
   onOpenChange,
   onSelectAlert,
+  onMarkAllRead,
 }) {
   const [pos, setPos] = useState({ top: 72, right: 24 });
   const [portalHost, setPortalHost] = useState(null);
@@ -16,7 +48,7 @@ export default function NotificationBell({
 
   function computePosition(rect) {
     const top = Math.round(rect.bottom + 10);
-    const maxHeight = Math.max(240, Math.round(window.innerHeight - top - 16));
+    const maxHeight = Math.max(260, Math.round(window.innerHeight - top - 16));
     if (window.innerWidth <= 640) {
       return { top, left: 12, right: 12, width: 'auto', maxHeight };
     }
@@ -83,52 +115,85 @@ export default function NotificationBell({
   const dropdown = open && (
     <div
       ref={dropdownRef}
-      className="bell-dropdown"
+      className="bell-dropdown bell-dropdown-rich"
       role="menu"
       aria-label="Unread notifications"
       style={pos}
     >
       <div className="bell-dropdown-head">
-        <strong>Unread notifications</strong>
-        <span>
-          {unreadAlerts.length === 0
-            ? 'All caught up'
-            : unreadAlerts.length > 5
-              ? `Latest 5 of ${unreadAlerts.length}`
-              : `${unreadAlerts.length} unread`}
-        </span>
+        <div className="bell-head-left">
+          <strong>Unread notifications</strong>
+          <span className={'bell-head-badge' + (hasUnread ? ' has-unread' : '')}>
+            {unreadAlerts.length === 0
+              ? 'All caught up'
+              : unreadAlerts.length > 5
+                ? `5 of ${unreadAlerts.length}`
+                : `${unreadAlerts.length} unread`}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="bell-head-close"
+          aria-label="Close notifications"
+          onClick={() => onOpenChange(false)}
+        >
+          <X size={16} />
+        </button>
       </div>
+
       {latestUnread.length === 0 ? (
-        <div className="bell-dropdown-empty">No unread notifications.</div>
+        <div className="bell-dropdown-empty">
+          You&apos;re all caught up — no unread notifications.
+        </div>
       ) : (
-        <div className="bell-dropdown-list">
-          {latestUnread.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              role="menuitem"
-              className="bell-dropdown-item is-unread"
-              onClick={() => onSelectAlert(item)}
-            >
-              <span
-                className="bell-item-dot"
-                aria-hidden="true"
-              />
-              <span className="bell-item-text">
-                <span className="bell-item-subject">{item.title}</span>
-                <small>{formatFriendlyRelative(item.created_at)}</small>
-              </span>
-            </button>
-          ))}
+        <div className="bell-card-list">
+          {latestUnread.map((item) => {
+            const meta = ALERT_META[item.notification_type] || ALERT_META.GENERAL;
+            const Icon = iconForAlert(item.notification_type);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                className="bell-card-item bell-card-clean"
+                onClick={() => onSelectAlert(item)}
+              >
+                <span className={'bell-card-icon tone-' + meta.tone} aria-hidden="true">
+                  <Icon size={17} />
+                </span>
+                <span className="bell-card-body">
+                  <span className="bell-item-subject">{item.title}</span>
+                  <small className="bell-card-meta">
+                    {meta.shortLabel} · {formatFriendlyRelative(item.created_at)}
+                  </small>
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
-      <a
-        href="#notifications"
-        className="bell-dropdown-footer"
-        onClick={() => onOpenChange(false)}
-      >
-        View all notifications
-      </a>
+
+      <div className="bell-dropdown-footer-bar">
+        {hasUnread && onMarkAllRead ? (
+          <button
+            type="button"
+            className="bell-footer-mark-all"
+            onClick={() => onMarkAllRead()}
+          >
+            <Check size={14} />
+            <span>Mark all read</span>
+          </button>
+        ) : (
+          <span />
+        )}
+        <a
+          href="#notifications"
+          className="bell-footer-view-all"
+          onClick={() => onOpenChange(false)}
+        >
+          View all notifications →
+        </a>
+      </div>
     </div>
   );
 

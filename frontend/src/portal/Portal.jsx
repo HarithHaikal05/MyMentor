@@ -252,6 +252,23 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     }
   }
 
+  async function handleMarkAllReadFromBell() {
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            alerts: (prev.alerts || []).map((a) => ({ ...a, is_read: true })),
+          }
+        : prev
+    );
+    try {
+      await notificationsApi.markAllRead();
+      refresh();
+    } catch {
+      // Ignore transient mark-all-read failure.
+    }
+  }
+
   function handleBellOpenChange(nextOpen) {
     if (nextOpen) {
       setMobileMenuOpen(false);
@@ -283,6 +300,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
       open={bellOpen}
       onOpenChange={handleBellOpenChange}
       onSelectAlert={openDropdownAlert}
+      onMarkAllRead={handleMarkAllReadFromBell}
     />
   );
   const mobileMenu = (
@@ -364,7 +382,8 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
       className={
         'campus unified-topbar ' +
         (lecturer ? 'faculty' : 'learner') +
-        (navBehavior === 'auto-hide' ? ' has-autohide-nav' : '')
+        (navBehavior === 'auto-hide' ? ' has-autohide-nav' : '') +
+        (page === 'notifications' ? ' is-wide-page' : '')
       }
     >
       {isHeaderHidden && (
@@ -488,6 +507,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
         alert={selectedAlert}
         lecturer={lecturer}
         sessions={data?.sessions || []}
+        people={data?.people || []}
         onClose={() => setSelectedAlert(null)}
       />
     </div>

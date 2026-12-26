@@ -3,11 +3,16 @@ import { Planner, Decision } from './Planner';
 import AcademicProfile from './AcademicProfile';
 import { LiveSession, RequestForm, RequestList, Proposal, Hours } from './Workflow';
 import { useMemo, useState } from 'react';
-import { ChevronRight, Mail } from 'lucide-react';
-import { formatDateTime, formatWeekdayDate, initials } from '../lib/format';
+import { BellRing, Check, ChevronRight } from 'lucide-react';
+import { formatWeekdayDate, initials } from '../lib/format';
 import { notificationsApi } from '../modules/notifications/api';
 import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
 import { groupAlertsByPeriod } from '../modules/notifications/alertGroups';
+import {
+  ALERT_META,
+  cleanNotificationMessage,
+  formatFriendlyRelative,
+} from './notificationHelpers';
 import NotificationDetailModal from './NotificationModal';
 import LecturerNotificationTools from './LecturerNotificationTools';
 import LecturerSummaryForm from '../consultation/LecturerSummaryForm';
@@ -18,23 +23,37 @@ import Dashboard, { Progress, Advisor } from './Dashboard';
 import { Availability, Booking, Cancel } from './Schedule';
 import { Panel, Heading, Link, Event, Sessions } from './shared';
 
-function Alerts({ alerts, refresh, lecturer, sessions = [], people = [], semester }) {
+function Alerts({
+  alerts,
+  refresh,
+  lecturer,
+  sessions = [],
+  people = [],
+  semester,
+}) {
   const [error, setError] = useState('');
   const [markingAll, setMarkingAll] = useState(false);
+  const [viewFilter, setViewFilter] = useState('all');
   const [toggled, setToggled] = useState({});
   const [selected, setSelected] = useState(null);
+  const [outreachOpen, setOutreachOpen] = useState(false);
 
-  const groups = useMemo(() => groupAlertsByPeriod(alerts), [alerts]);
   const unreadCount = useMemo(
     () => alerts.reduce((count, a) => count + (a.is_read ? 0 : 1), 0),
-    [alerts]
+    [alerts],
   );
+  const filteredAlerts = useMemo(
+    () => (viewFilter === 'unread' ? alerts.filter((a) => !a.is_read) : alerts),
+    [alerts, viewFilter],
+  );
+  const groups = useMemo(() => groupAlertsByPeriod(filteredAlerts), [filteredAlerts]);
 
   function isGroupOpen(group, index) {
     if (Object.prototype.hasOwnProperty.call(toggled, group.key)) {
       return Boolean(toggled[group.key]);
     }
-    return index === 0;
+    // In "Unread" view show all unread groups right away; in "All" open latest group cleanly.
+    return viewFilter === 'unread' ? true : index === 0;
   }
 
   function toggleGroup(group, index) {
@@ -74,95 +93,146 @@ function Alerts({ alerts, refresh, lecturer, sessions = [], people = [], semeste
 
   return (
     <>
-      <Heading title="Inbox" subtitle={unreadCount + ' unread'}>
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            className="btn pale"
-            onClick={readAll}
-            disabled={markingAll}
-          >
-            {markingAll ? 'Marking...' : 'Mark all as read'}
-          </button>
+      <section className="notif-single-col" aria-label="Notifications feed">
+        <div className="notif-header">
+          <div className="notif-title-group">
+            <h1>Notifications</h1>
+            <span className={'notif-unread-badge' + (unreadCount === 0 ? ' is-zero' : '')}>
+              {unreadCount}
+            </span>
+          </div>
+
+          <div className="notif-header-controls">
+            <div className="notif-period-tabs" role="tablist" aria-label="Filter notifications">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewFilter === 'all'}
+                className={'notif-period-btn' + (viewFilter === 'all' ? ' is-active' : '')}
+                onClick={() => {
+                  setViewFilter('all');
+                  setToggled({});
+                }}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewFilter === 'unread'}
+                className={'notif-period-btn' + (viewFilter === 'unread' ? ' is-active' : '')}
+                onClick={() => {
+                  setViewFilter('unread');
+                  setToggled({});
+                }}
+              >
+                Unread{unreadCount > 0 ? ` (${unreadCount})` : ''}
+              </button>
+            </div>
+
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                className="notif-mark-all"
+                onClick={readAll}
+                disabled={markingAll}
+              >
+                <Check size={15} />
+                <span>{markingAll ? 'Marking…' : 'Mark all read'}</span>
+              </button>
+            )}
+
+            {lecturer && (
+              <button
+                type="button"
+                className="btn notif-notify-btn"
+                onClick={() => setOutreachOpen(true)}
+              >
+                <BellRing size={15} />
+                <span>Notify students</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <div role="alert" className="note red">
+            {error}
+          </div>
         )}
-      </Heading>
-      {lecturer && (
-        <LecturerNotificationTools
-          people={people}
-          semester={semester}
-          onSent={refresh}
-        />
-      )}
-      <Panel>
-        {error && <p role="alert">{error}</p>}
-        {!groups.length && <p>Your inbox is empty.</p>}
-        {groups.length > 0 && (
-          <div className="inbox-groups">
+
+        {!groups.length ? (
+          <div className="panel notif-empty-card">
+            <p>
+              {viewFilter === 'unread'
+                ? "You're all caught up — no unread notifications."
+                : 'Your inbox is empty.'}
+            </p>
+          </div>
+        ) : (
+          <div className="notif-group-stack">
             {groups.map((group, index) => {
               const open = isGroupOpen(group, index);
               return (
-                <section className="inbox-group" key={group.key}>
+                <section className="panel notif-group-panel" key={group.key}>
                   <button
                     type="button"
-                    className="inbox-group-toggle"
+                    className={'notif-group-toggle' + (open ? ' is-open' : '')}
                     aria-expanded={open}
                     onClick={() => toggleGroup(group, index)}
                   >
-                    <span className="inbox-group-left">
+                    <span className="notif-group-toggle-left">
                       <ChevronRight
-                        className={'inbox-group-chevron' + (open ? ' open' : '')}
-                        size={18}
+                        className={'notif-group-chevron' + (open ? ' is-open' : '')}
+                        size={16}
                         aria-hidden="true"
                       />
-                      <span className="inbox-group-label">{group.label}</span>
+                      <span className="notif-group-label">{group.label}</span>
                     </span>
-                    <span className="inbox-group-meta">
+                    <span className="notif-group-toggle-meta">
                       {group.unreadCount > 0 && (
-                        <span className="inbox-group-unread">
+                        <span className="notif-group-unread-pill">
                           {group.unreadCount} unread
                         </span>
                       )}
-                      <span className="inbox-group-count">{group.items.length}</span>
+                      <span className="notif-group-total-pill">{group.items.length}</span>
                     </span>
                   </button>
+
                   {open && (
-                    <div className="inbox-group-items">
-                      {group.items.map((a) => (
-                        <div
-                          className={'item inbox-item-clickable' + (a.is_read ? '' : ' is-unread')}
-                          key={a.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => openAlert(a)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              openAlert(a);
-                            }
-                          }}
-                        >
-                          <span className="symbol">
-                            <Mail />
-                          </span>
-                          <div className="grow">
-                            <h3>{a.title}</h3>
-                            <p>{a.message}</p>
-                            <small>{formatDateTime(a.created_at)}</small>
-                          </div>
-                          {!a.is_read && (
-                            <button
-                              type="button"
-                              className="btn pale"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                read(a.id);
-                              }}
-                            >
-                              Mark as read
-                            </button>
-                          )}
-                        </div>
-                      ))}
+                    <div className="notif-group-body">
+                      {group.items.map((a) => {
+                        const meta = ALERT_META[a.notification_type] || ALERT_META.GENERAL;
+                        return (
+                          <button
+                            type="button"
+                            key={a.id}
+                            className={'notif-row' + (a.is_read ? ' is-read' : ' is-unread')}
+                            onClick={() => openAlert(a)}
+                          >
+                            <div className="notif-row-main">
+                              <div className="notif-row-title-line">
+                                <span className="notif-row-title">{a.title}</span>
+                                {!a.is_read && (
+                                  <span
+                                    className="notif-unread-dot"
+                                    aria-label="Unread"
+                                  />
+                                )}
+                              </div>
+                              <p className="notif-row-summary">
+                                {cleanNotificationMessage(a.message)}
+                              </p>
+                            </div>
+                            <div className="notif-row-meta">
+                              <span className={'notif-cat-pill tone-' + meta.tone}>
+                                {meta.shortLabel}
+                              </span>
+                              <small>{formatFriendlyRelative(a.created_at)}</small>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </section>
@@ -170,12 +240,23 @@ function Alerts({ alerts, refresh, lecturer, sessions = [], people = [], semeste
             })}
           </div>
         )}
-      </Panel>
+      </section>
+
+      {lecturer && (
+        <LecturerNotificationTools
+          people={people}
+          semester={semester}
+          open={outreachOpen}
+          onClose={() => setOutreachOpen(false)}
+          onSent={refresh}
+        />
+      )}
 
       <NotificationDetailModal
         alert={selected}
         lecturer={lecturer}
         sessions={sessions}
+        people={people}
         onClose={() => setSelected(null)}
       />
     </>

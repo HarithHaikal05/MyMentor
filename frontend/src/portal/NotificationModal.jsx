@@ -11,6 +11,7 @@ export default function NotificationDetailModal({
   alert,
   lecturer,
   sessions = [],
+  people = [],
   onClose,
 }) {
   useEffect(() => {
@@ -33,6 +34,18 @@ export default function NotificationDetailModal({
       ? linkedSession.student_name
       : linkedSession.lecturer_name
     : '';
+  const linkedMentee =
+    lecturer && linkedSession
+      ? people.find((p) => p.id === linkedSession.student)
+      : null;
+  const menteeMeta = linkedMentee
+    ? [
+        linkedMentee.year_of_study ? `Year ${linkedMentee.year_of_study}` : '',
+        linkedMentee.intake_batch ? `Batch ${linkedMentee.intake_batch}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Assigned student'
+    : 'Assigned student';
   const relative = formatFriendlyRelative(alert.created_at);
 
   return (
@@ -103,7 +116,7 @@ export default function NotificationDetailModal({
                 <div>
                   <strong>{otherPerson}</strong>
                   <small>
-                    {lecturer ? 'Assigned student' : 'USM Academic Advisor'}
+                    {lecturer ? menteeMeta : 'USM Academic Advisor'}
                   </small>
                 </div>
               </div>
