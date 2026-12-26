@@ -1,7 +1,18 @@
+from datetime import datetime, timedelta, time
 
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+
+
+def validate_working_hours(date, start, end, *, window=False):
+    if date.weekday() >= 5 or start < time(8) or end > time(17, 30):
+        raise ValidationError("Choose Monday–Friday between 08:00 and 17:30 (MYT).")
+    if any(t.minute % 30 or t.second or t.microsecond for t in (start, end)):
+        raise ValidationError("Choose a time on the hour or half hour.")
+    length = datetime.combine(date, end) - datetime.combine(date, start)
+    if length <= timedelta(0) or (not window and length not in (timedelta(minutes=30), timedelta(hours=1))):
+        raise ValidationError("Choose a 30-minute or 1-hour session.")
 
 
 class AvailabilitySlot(models.Model):
@@ -41,11 +52,8 @@ class AvailabilitySlot(models.Model):
         ]
 
     def clean(self):
-        if self.start_time and self.end_time:
-            if self.end_time <= self.start_time:
-                raise ValidationError(
-                    "End time must be after start time."
-                )
+        if self.date and self.start_time and self.end_time:
+            validate_working_hours(self.date, self.start_time, self.end_time)
 
     def __str__(self):
         return f"{self.lecturer} - {self.date} ({self.start_time} - {self.end_time})"

@@ -23,6 +23,7 @@ export default function Calendar({
   selectedDate = '',
   onDateSelect,
   allowAllDates = false,
+  browse = false, blocked = [],
 }) {
   const today = getToday();
   const lastDate = new Date(Date.parse(today) + 90 * 86400000).toISOString().slice(0, 10);
@@ -138,7 +139,7 @@ export default function Calendar({
               date === today;
 
             const isDisabled =
-              allowAllDates ? date < today || date > lastDate : !isAvailable;
+              browse ? false : allowAllDates ? date < today || date > lastDate || [0,6].includes(new Date(date).getUTCDay()) || blocked.includes(date) : !isAvailable;
 
             const dateLabel = new Date(
               `${date}T00:00:00`
@@ -155,7 +156,7 @@ export default function Calendar({
                 type="button"
                 disabled={isDisabled}
                 aria-label={`${dateLabel}${
-                  isAvailable
+                  blocked.includes(date) ? ', blocked' : browse && isAvailable ? ', scheduled activity' : isAvailable
                     ? ', consultation slots available'
                     : ''
                 }`}
@@ -165,6 +166,7 @@ export default function Calendar({
                 }
                 className={[
                   'mm-calendar-day',
+                  blocked.includes(date) && 'blocked',
                   isAvailable && 'available',
                   isSelected && 'selected',
                   isToday && 'today',
@@ -189,7 +191,7 @@ export default function Calendar({
       <div className="mm-calendar-legend">
         <span className="mm-legend-item">
           <span className="mm-legend-square" />
-          {allowAllDates ? 'Has time slots' : 'Available'}
+          {browse ? 'Scheduled activity' : allowAllDates ? 'Has time slots' : 'Available'}
         </span>
 
         <span className="mm-legend-item">
@@ -203,7 +205,7 @@ export default function Calendar({
         </span>
       </div>
 
-      {!allowAllDates && availableDates.length === 0 && (
+      {!browse && !allowAllDates && availableDates.length === 0 && (
         <p className="mm-field-hint mm-calendar-hint">
           No consultation dates are currently available.
         </p>

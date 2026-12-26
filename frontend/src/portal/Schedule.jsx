@@ -1,3 +1,5 @@
+import { Planner, TimeFields } from './Planner';
+import {workday} from './workdays';
 import { useState } from 'react';
 import { Venue } from './Workflow';
 import Calendar from '../components/scheduling/Calendar';
@@ -124,10 +126,10 @@ export function Booking({ slots: available, user, finish }) {
             {slot ? (
               <Submit
                 back="appointments"
-                label="Confirm booking"
+                label="Submit booking request"
                 action={async ({ purpose }) => {
                   const a = await bookAppointment({ slot: slot.id, purpose: purpose.trim() });
-                  finish('appointment?id=' + a.id, 'Your consultation is booked.');
+                  finish('appointment?id=' + a.id, 'Request sent. Awaiting lecturer approval.');
                 }}
               >
                 <div className="flex">
@@ -167,46 +169,27 @@ export function Booking({ slots: available, user, finish }) {
     </>
   );
 }
-export function Availability({ slots, page, params, finish, today, blocked }) {
+export function Availability(props) {
+  const { slots, page, params, finish, today, blocked } = props;
   const current = slots.find((s) => s.id === Number(params.id));
   const [format, setFormat] = useState(current?.meeting_format || 'in_person');
   const remove = page === 'remove';
-  const [date, setDate] = useState(current?.date || today);
+  const [date, setDate] = useState(current?.date || params.date || workday(today));
   if (page === 'availability')
     return (
       <>
         <Heading
           title="Consultation hours"
-          subtitle="Upcoming consultation times in Malaysia time."
+          subtitle="Select a day to view availability and requests · Mon–Fri, 08:00–17:30 MYT."
         >
           <div className="flex">
-            <Link to="hours">Weekly hours & blocked dates</Link>
+            <Link to="hours">Generate slots / block dates</Link>
             <a href="#slot" className="btn">
               + Add a time slot
             </a>
           </div>
         </Heading>
-        <Panel>
-          {!slots.length && <p>No upcoming time slots.</p>}
-          {slots.map((s) => (
-            <div className="item" key={s.id}>
-              <div className="grow">
-                <h3>{formatWeekdayDate(s.date)}</h3>
-                <Timing slot={s} />
-              </div>
-              {blocked.includes(s.date) ? (
-                <span className="pill amber">Blocked</span>
-              ) : s.is_booked ? (
-                <span className="pill">Booked</span>
-              ) : (
-                <>
-                  <Link to={'slot?id=' + s.id}>Edit</Link>
-                  <a href={'#remove?id=' + s.id}>Remove</a>
-                </>
-              )}
-            </div>
-          ))}
-        </Panel>
+        <Planner {...props} initial={params.date || today} />
       </>
     );
   if (((params.id || remove) && !current) || current?.is_booked)
@@ -237,6 +220,7 @@ export function Availability({ slots, page, params, finish, today, blocked }) {
         <div className="mm-scheduling">
           <Calendar
             allowAllDates
+            blocked={blocked}
             availableDates={slots.map((s) => s.date)}
             selectedDate={date}
             onDateSelect={setDate}
@@ -250,22 +234,11 @@ export function Availability({ slots, page, params, finish, today, blocked }) {
               const values = { ...fields, date };
               if (current) await updateAvailability(current.id, values);
               else await createAvailability(values);
-              finish('availability', 'Time slot saved.');
+              finish('availability?date=' + date, 'Time slot saved.');
             }}
           >
             <div className="flex">
-              {['start', 'end'].map((k) => (
-                <label key={k} className="grow">
-                  {k === 'start' ? 'Start' : 'End'} time
-                  <input
-                    className="input"
-                    name={k + '_time'}
-                    type="time"
-                    required
-                    defaultValue={current?.[k + '_time']?.slice(0, 5)}
-                  />
-                </label>
-              ))}
+              <TimeFields slot={current} startAt={params.start} />
             </div>
             <label>
               Meeting format

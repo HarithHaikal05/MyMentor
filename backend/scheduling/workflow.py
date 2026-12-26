@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from .models import Appointment, AvailabilitySlot, BlockedDay, Proposal
 from .permissions import IsLecturer
 from .services import (book_appointment, cancel_appointment, create_availability,
-                       finish_session, slot_datetime, validate_slot_time, validate_venue, is_slot_booked)
+                       finish_session, slot_datetime, validate_slot_time, validate_hours, validate_venue, is_slot_booked)
 
 User = get_user_model()
 formats = AvailabilitySlot.MeetingFormat.values
@@ -38,8 +38,9 @@ class Options(fields.Serializer):
 
 class Hours(Window):
     until = fields.DateField()
-    duration = fields.IntegerField(min_value=15, max_value=240)
-    gap = fields.IntegerField(min_value=0, max_value=120, default=0)
+    duration = fields.ChoiceField(choices=[30, 60])
+    repeat = fields.ChoiceField(choices=["weekly", "weekdays"], default="weekly")
+    gap = fields.ChoiceField(choices=[0, 30, 60, 90, 120], default=0)
     venue = fields.CharField(max_length=500)
 
 
@@ -69,7 +70,7 @@ def expire(query):
 
 
 def check_original(a):
-    if (a.status != 'scheduled' or a.student_checkin or a.lecturer_checkin or
+    if (a.status != 'scheduled' or a.booking_status != 'accepted' or a.student_checkin or a.lecturer_checkin or
             slot_datetime(a.slot.date, a.slot.start_time) <= timezone.now()):
         raise ValidationError("Only an upcoming appointment can be rescheduled.")
 
@@ -242,36 +243,41 @@ def hours(request):
     data = parse(Hours, request.data)
     if not day <= data['until'] <= today + timedelta(days=90):
         raise ValidationError("Choose an end date within the next 90 days.")
+    validate_hours(day, data['start_time'], data['end_time'], window=True)
     venue = validate_venue(data['meeting_format'], data['venue'])
     length = timedelta(minutes=data['duration'])
     step = length + timedelta(minutes=data['gap'])
-    count = 0
-    first_opened = None
-    last_opened = None
+    # The lecturer row is locked above for the entire batch.
+    period = dict(lecturer=lecturer, date__range=(day, data['until']))
+    blocked = set(BlockedDay.objects.filter(**period).values_list('date', flat=True))
+    existing = {}
+    for slot in AvailabilitySlot.objects.filter(**period, is_active=True):
+        existing.setdefault(slot.date, []).append((slot.start_time, slot.end_time))
+    batch = []
+    skipped = 0
+    now = timezone.now()
     while day <= data['until']:
         start = datetime.combine(day, data['start_time'])
         stop = datetime.combine(day, data['end_time'])
-        if not BlockedDay.objects.filter(lecturer=lecturer, date=day).exists():
+        if day.weekday() < 5 and day not in blocked:
             while start + length <= stop:
-                create_availability(
-                    lecturer,
-                    day,
-                    start.time(),
-                    (start + length).time(),
-                    data['meeting_format'],
-                    venue,
-                    notify=False,
-                )
-                first_opened = first_opened or day
-                last_opened = day
-                count += 1
+                a, b = start.time(), (start + length).time()
+                if slot_datetime(day, a) <= now or any(
+                        x < b and y > a for x, y in existing.get(day, [])):
+                    skipped += 1
+                else:
+                    batch.append(AvailabilitySlot(lecturer=lecturer, date=day, start_time=a,
+                        end_time=b, meeting_format=data['meeting_format'], venue=venue))
                 start += step
-        day += timedelta(days=7)
+        day += timedelta(days=1 if data['repeat'] == 'weekdays' else 7)
+    count = len(batch)
     if not count:
         raise ValidationError("No sessions fit these hours and unblocked dates.")
+    AvailabilitySlot.objects.bulk_create(batch)
+    first_opened, last_opened = batch[0].date, batch[-1].date
     from notifications.services import notify_students_hours_opened
     notify_students_hours_opened(lecturer, count, first_opened, last_opened)
-    return Response({'count': count}, status=201)
+    return Response({'count': count, 'skipped': skipped}, status=201)
 
 
 def digest(appointment, code):
@@ -289,6 +295,8 @@ def attendance(request, pk):
         User.objects.select_for_update().get(pk=user.pk)
     allowed = {'slot__lecturer': user} if lecturer else {'student': user}
     a = get_object_or_404(Appointment.objects.select_for_update(of=('self',)), pk=pk, **allowed)
+    if a.booking_status != 'accepted':
+        raise ValidationError("Attendance requires an accepted booking.")
     action = request.data.get('action')
     now = timezone.now()
     start = slot_datetime(a.slot.date, a.slot.start_time)

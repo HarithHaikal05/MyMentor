@@ -8,7 +8,7 @@ from django.db import transaction, IntegrityError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError, PermissionDenied
 
-from .models import AvailabilitySlot, Appointment, BlockedDay, Proposal
+from .models import AvailabilitySlot, Appointment, BlockedDay, Proposal, validate_working_hours
 
 
 # ==========================================
@@ -37,12 +37,20 @@ def slot_datetime(date, time):
     return value
 
 
+def validate_hours(date, start, end, *, window=False):
+    try:
+        validate_working_hours(date, start, end, window=window)
+    except DjangoError as error:
+        raise ValidationError(error.messages) from error
+
+
 def validate_slot_time(date, start_time, end_time):
     if end_time <= start_time:
         raise ValidationError(
             "End time must be after start time."
         )
 
+    validate_hours(date, start_time, end_time)
     if slot_datetime(date, start_time) <= timezone.now():
         raise ValidationError(
             "Availability must be scheduled in the future."
@@ -297,6 +305,7 @@ def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True
             "You cannot book a past or ongoing time slot."
         )
 
+    validate_hours(slot.date, slot.start_time, slot.end_time)
     if is_slot_booked(slot):
         raise ValidationError(
             "This time slot has already been booked."
@@ -308,7 +317,8 @@ def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True
                 student=student,
                 slot=slot,
                 purpose=purpose,
-                status=Appointment.Status.SCHEDULED
+                status=Appointment.Status.SCHEDULED,
+                booking_status="accepted" if negotiated else "pending",
             )
 
     except IntegrityError:
@@ -402,11 +412,11 @@ def accept_appointment(appointment, lecturer):
             "You cannot accept another lecturer's appointment."
         )
 
-    if appointment.status != Appointment.Status.SCHEDULED:
-        raise ValidationError(
-            "Only scheduled appointments can be accepted."
-        )
+    if (appointment.status != 'scheduled' or appointment.booking_status != 'pending'
+            or slot_datetime(slot.date, slot.start_time) <= timezone.now()):
+        raise ValidationError("Only pending bookings before their start time can be decided.")
 
+    validate_hours(slot.date, slot.start_time, slot.end_time)
     appointment.booking_status = Appointment.BookingStatus.ACCEPTED
     appointment.save(update_fields=['booking_status', 'updated_at'])
 
@@ -430,10 +440,9 @@ def reject_appointment(appointment, lecturer, reason):
             "You cannot reject another lecturer's appointment."
         )
 
-    if appointment.status != Appointment.Status.SCHEDULED:
-        raise ValidationError(
-            "Only scheduled appointments can be rejected."
-        )
+    if (appointment.status != 'scheduled' or appointment.booking_status != 'pending'
+            or slot_datetime(slot.date, slot.start_time) <= timezone.now()):
+        raise ValidationError("Only pending bookings before their start time can be decided.")
 
     reason = (reason or '').strip()
     if not reason:
@@ -490,15 +499,14 @@ def mark_appointment_attendance(appointment, lecturer, attendance_status):
             "Invalid attendance status. Use 'attended' or 'not_attended'."
         )
 
+    if appointment.booking_status != 'accepted':
+        raise ValidationError('Accept the booking before marking attendance.')
     appointment.attendance_status = attendance_status
     appointment.attendance_marked_at = timezone.now()
 
     update_fields = ['attendance_status', 'attendance_marked_at', 'updated_at']
 
     if attendance_status == Appointment.AttendanceStatus.ATTENDED:
-        if appointment.booking_status == Appointment.BookingStatus.PENDING:
-            appointment.booking_status = Appointment.BookingStatus.ACCEPTED
-            update_fields.append('booking_status')
         if appointment.status in (
             Appointment.Status.SCHEDULED,
             Appointment.Status.ENDED,
@@ -564,7 +572,15 @@ def update_expired_appointments():
             appointment.slot.end_time
         )
 
-        if end_datetime <= timezone.now():
+        if (appointment.booking_status == 'pending' and not appointment.verified_at
+                and slot_datetime(appointment.slot.date, appointment.slot.start_time) <= timezone.now()):
+            appointment.status = 'cancelled'
+            appointment.cancelled_at = timezone.now()
+            appointment.cancellation_reason = 'Expired without approval'
+            appointment.save()
+            Proposal.objects.filter(original=appointment, state='pending').update(state='expired')
+            updated_count += 1
+        elif end_datetime <= timezone.now():
             finish_session(appointment)
             updated_count += 1
 

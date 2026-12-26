@@ -71,7 +71,7 @@ class SchedulingTestBase(TestCase):
 
         cls.future_date = (
             timezone.localdate() +
-            timedelta(days=7)
+            timedelta(days=7-timezone.localdate().weekday())
         )
 
         cls.past_date = (
@@ -912,7 +912,7 @@ class AppointmentLifecycleTests(SchedulingTestBase):
         )
 
         expired_appointment = self.make_appointment(
-            slot=expired_slot,
+            slot=expired_slot, booking_status="accepted",
         )
 
         future_appointment = self.make_appointment()

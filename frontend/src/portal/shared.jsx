@@ -94,10 +94,14 @@ export function Sessions({
           : a.status === 'scheduled'
             ? a.verified_at
               ? 'Verified'
-              : 'Confirmed'
+              : a.booking_status === 'pending'
+                ? 'Pending'
+                : 'Confirmed'
             : a.status === 'incomplete'
               ? 'Follow-up'
-              : a.status}
+              : a.booking_status === 'rejected'
+                ? 'Rejected'
+                : a.status}
       </span>
       <ArrowRight size={17} />
     </a>

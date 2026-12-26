@@ -1,3 +1,4 @@
+import { bookable } from './workdays';
 import { apiRequest } from '../lib/api';
 import { getAppointments, getAvailabilitySlots } from '../services/schedulingApi';
 import { notificationsApi } from '../modules/notifications/api';
@@ -33,7 +34,12 @@ export async function loadPortal(user) {
   const sessions = appointments
     .map((a) => ({ ...a, when: a.slot_details, record: records.get(a.id) }))
     .sort((a, b) => sortSlots(a.when, b.when));
-  const upcoming = sessions.filter((a) => a.status === 'scheduled');
+  const upcoming = sessions.filter(
+    (a) => a.status === 'scheduled' && a.booking_status === 'accepted',
+  );
+  const pendingBookings = sessions.filter(
+    (a) => a.status === 'scheduled' && a.booking_status === 'pending',
+  );
   const past = sessions.filter((a) => ['completed', 'incomplete'].includes(a.status)).reverse();
   const due = past.filter(
     (a) =>
@@ -65,9 +71,12 @@ export async function loadPortal(user) {
     alerts: alerts.value || [],
     sessions,
     upcoming,
+    pendingBookings,
     past,
     due,
     completed,
-    slots: slots.filter((s) => Date.parse(timeKey(s) + '+08:00') > Date.now()).sort(sortSlots),
+    slots: slots
+      .filter((s) => lecturer || (bookable(s) && Date.parse(timeKey(s) + '+08:00') > Date.now()))
+      .sort(sortSlots),
   };
 }

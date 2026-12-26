@@ -90,6 +90,8 @@ export default function Dashboard({
   user,
   lecturer,
   upcoming,
+  pendingBookings,
+  requests,
   due,
   semester,
   today,
@@ -131,6 +133,14 @@ export default function Dashboard({
           {lecturer ? 'Consultation hours' : 'Request appointment'}
         </a>
       </div>
+      {(pendingBookings.length > 0 || requests.some((p) => p.state === 'pending')) && (
+        <div className="note">
+          <Link to="appointments?show=requests">
+            View pending requests ·{' '}
+            {pendingBookings.length + requests.filter((p) => p.state === 'pending').length}
+          </Link>
+        </div>
+      )}
       <div className="grid">
         <div className="stack">
           {lecturer ? (

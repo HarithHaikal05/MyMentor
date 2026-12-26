@@ -90,7 +90,7 @@ class SchedulingAPITestBase(APITestCase):
 
         cls.future_date = (
             timezone.localdate() +
-            timedelta(days=7)
+            timedelta(days=7-timezone.localdate().weekday())
         )
 
         cls.past_date = (

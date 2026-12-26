@@ -45,6 +45,8 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
         return result
 
     def get_is_booked(self, obj):
+        if hasattr(obj, 'reserved'):
+            return obj.reserved
         return obj.appointments.exclude(
             status=Appointment.Status.CANCELLED
         ).exists()

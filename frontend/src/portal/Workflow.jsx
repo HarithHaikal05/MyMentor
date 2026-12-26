@@ -1,3 +1,5 @@
+import { Planner, TimeFields } from './Planner';
+import { shift, workday, weekday, monthEnd } from './workdays';
 import { useState, useEffect } from 'react';
 import { apiRequest } from '../lib/api';
 import { formatDateTime, formatWeekdayDate } from '../lib/format';
@@ -58,24 +60,30 @@ export function Venue({ format, initial }) {
     </label>
   );
 }
-function WindowFields({ index = '', today, children, weekly = false }) {
+function WindowFields({ index = '', today, children, weekly = false, first, setFirst, location }) {
   const [format, setFormat] = useState('in_person');
   return (
     <fieldset>
-      <legend>{weekly ? 'Weekly consultation hours' : 'Option ' + (Number(index) + 1)}</legend>
+      <legend>{weekly ? 'Consultation hours' : 'Option ' + (Number(index) + 1)}</legend>
       <div className="flex">
         <label>
           {weekly ? 'First date' : 'Date'}
-          <input className="input" name={'date' + index} type="date" min={today} required />
+          <input
+            className="input"
+            name={'date' + index}
+            type="date"
+            min={today}
+            max={shift(today, 90)}
+            required
+            value={first}
+            onChange={(e) => {
+              const d = e.target.value;
+              e.target.setCustomValidity(d && !weekday(d) ? 'Choose Monday to Friday.' : '');
+              setFirst?.(d);
+            }}
+          />
         </label>
-        <label>
-          Start
-          <input className="input" name={'start_time' + index} type="time" required />
-        </label>
-        <label>
-          End
-          <input className="input" name={'end_time' + index} type="time" required />
-        </label>
+        <TimeFields index={index} range={weekly} />
       </div>
       <label>
         Meeting format
@@ -89,7 +97,9 @@ function WindowFields({ index = '', today, children, weekly = false }) {
           <option value="online">Online</option>
         </select>
       </label>
-      {children && <Venue key={format} format={format} />}
+      {children && (
+        <Venue key={format} format={format} initial={format === 'in_person' ? location : ''} />
+      )}
     </fieldset>
   );
 }
@@ -196,7 +206,8 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
           <Panel title="Choosing a time">
             <p>
               Choose {lecturer ? 'one time' : 'up to three times'} in the next 90 days. Each session
-              can last 15 minutes to 4 hours. The other person must agree before a time is reserved.
+              lasts 30 or 60 minutes, Monday–Friday, 08:00–17:30 MYT. The other person must agree
+              before a time is reserved.
             </p>
             {!lecturer && (
               <div className="bottom">
@@ -227,7 +238,8 @@ export function RequestList({ items }) {
     </a>
   ));
 }
-export function Proposal({ requests, params, lecturer, finish, sessions }) {
+export function Proposal(props) {
+  const { requests, params, lecturer, finish, sessions } = props;
   const p = requests.find((x) => x.id === Number(params.id));
   const [choice, choose] = useState(0);
   if (!p) return <Link to="appointments">Return to appointments</Link>;
@@ -291,6 +303,7 @@ export function Proposal({ requests, params, lecturer, finish, sessions }) {
           )}
         </div>
         <div className="stack">
+          {lecturer && <Planner key={choice} {...props} compact initial={p.options[choice].date} />}
           {original && (
             <Panel title="Original appointment">
               <Event session={original} />
@@ -315,10 +328,21 @@ export function Proposal({ requests, params, lecturer, finish, sessions }) {
     </>
   );
 }
-export function Hours({ today, blocked, finish }) {
+export function Hours({ today, blocked, finish, slots }) {
+  const location = slots.findLast(
+    (s) => s.meeting_format === 'in_person' && !s.is_booked && s.venue,
+  )?.venue;
+  const [first, setFirst] = useState(workday(today));
+  const [period, setPeriod] = useState('week');
+  const [until, setUntil] = useState(shift(workday(today), 6));
+  const last =
+    first && (period === 'week' ? shift(first, 6) : period === 'month' ? monthEnd(first) : until);
   async function publish(data) {
     const result = await send('hours', data);
-    finish('availability', result.count + ' consultation slots published.');
+    finish(
+      'availability?date=' + data.date,
+      result.count + ' slots published. ' + result.skipped + ' past or overlapping times skipped.',
+    );
   }
   const change = (action) => async (data) => {
     await send('hours', { action, ...data });
@@ -328,49 +352,80 @@ export function Hours({ today, blocked, finish }) {
     <>
       <Heading
         title="Manage consultation hours"
-        subtitle="Times repeat weekly on the weekday of the first date, for up to 90 days."
+        subtitle="Monday–Friday · 08:00–17:30 MYT · Up to 90 days ahead"
       >
         <Link to="availability">Consultation hours</Link>
       </Heading>
       <div className="grid">
         <Panel>
-          <Form label="Publish weekly slots" submit={publish}>
-            <WindowFields today={today} weekly>
+          <Form label="Publish slots" submit={publish}>
+            <div className="flex">
+              {[
+                ['week', 'One week'],
+                ['month', 'One month'],
+                ['weekly', 'Same weekday'],
+              ].map(([id, text]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={period === id}
+                  className={'btn ' + (period === id ? '' : 'pale')}
+                  onClick={() => setPeriod(id)}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <input
+              type="hidden"
+              name="repeat"
+              value={period === 'weekly' ? 'weekly' : 'weekdays'}
+            />
+            <WindowFields
+              today={today}
+              weekly
+              location={location}
+              first={first}
+              setFirst={setFirst}
+            >
               {true}
             </WindowFields>
             <label>
               Repeat through
-              <input required className="input" name="until" type="date" min={today} />
+              <input
+                required
+                className="input"
+                name="until"
+                type="date"
+                min={first}
+                max={shift(today, 90)}
+                value={last}
+                readOnly={period !== 'weekly'}
+                onChange={(e) => setUntil(e.target.value)}
+              />
             </label>
             <div className="flex">
               <label>
-                Session length (minutes)
-                <input
-                  className="input"
-                  name="duration"
-                  type="number"
-                  min="15"
-                  max="240"
-                  defaultValue="30"
-                  required
-                />
+                Session length
+                <select className="input" name="duration">
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                </select>
               </label>
               <label>
-                Break (minutes)
-                <input
-                  className="input"
-                  name="gap"
-                  type="number"
-                  min="0"
-                  max="120"
-                  defaultValue="0"
-                  required
-                />
+                Break
+                <select className="input" name="gap">
+                  {[0, 30, 60, 90, 120].map((n) => (
+                    <option key={n} value={n}>
+                      {n ? n + ' minutes' : 'None'}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
             <div className="note">
-              Blocked dates are skipped. Any overlap stops the entire series. Published slots can be
-              edited individually.
+              Skips weekends, blocked dates, past times and existing slots. Only complete sessions
+              are published.
             </div>
           </Form>
         </Panel>

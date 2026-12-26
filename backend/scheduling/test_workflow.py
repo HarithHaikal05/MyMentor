@@ -15,10 +15,10 @@ class WorkflowTests(APITestCase):
         self.l = User.objects.create_user(username='advisor', role='lecturer')
         self.s = User.objects.create_user(username='student', role='student', assigned_advisor=self.l)
         self.other = User.objects.create_user(username='peer', role='student', assigned_advisor=self.l)
-        self.day = timezone.localdate()+timedelta(days=3)
+        self.day = timezone.localdate()+timedelta(days=7-timezone.localdate().weekday())
         self.w = dict(date=str(self.day), start_time='09:00', end_time='09:30', meeting_format='in_person')
         self.topic = 'Discuss study plan'
-        self.now = timezone.localtime().replace(hour=9, minute=4, second=0, microsecond=0)+timedelta(days=3)
+        self.now = timezone.localtime().replace(hour=9, minute=4, second=0, microsecond=0)+timedelta(days=7-timezone.localdate().weekday())
 
     def post(self, user, path, status=200, **data):
         self.client.force_authenticate(user)
@@ -30,9 +30,11 @@ class WorkflowTests(APITestCase):
         data = {'purpose': self.topic, 'options':[self.w], **fields}
         return 'requests/'+str(self.post(self.s,'requests',201,**data)['id'])
 
-    def book(self):
+    def book(self, accepted=True):
         slot = AvailabilitySlot.objects.create(lecturer=self.l, **self.w)
         pk = self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)['id']
+        if accepted:
+            self.post(self.l, f'appointments/{pk}/accept')
         return Appointment.objects.get(pk=pk)
 
     def test_counter_and_accept_without_published_hours(self):
@@ -45,6 +47,7 @@ class WorkflowTests(APITestCase):
         self.post(self.s,new,400,action='accept')
         self.assertEqual(Appointment.objects.get().slot.venue,'Room 2')
         self.assertTrue(Appointment.objects.get().slot.private)
+        self.assertEqual(Appointment.objects.get().booking_status, 'accepted')
 
     def test_decline_withdraw_and_expire(self):
         path = self.propose()
@@ -164,3 +167,47 @@ class WorkflowTests(APITestCase):
                 format='json',
             )
             self.assertEqual(submit.status_code, 200)
+
+    def test_guard_applies_to_slots_updates_and_proposals(self):
+        slot = self.post(self.l, 'slots', 201, **self.w)
+        for invalid in [dict(start_time='07:30'), dict(start_time='09:15'),
+                        dict(end_time='10:30'), dict(start_time='17:30', end_time='18:00'),
+                        dict(date=str(self.day + timedelta(days=5)))]:
+            values = {**self.w, **invalid}
+            self.post(self.l, 'slots', 400, **values)
+            result = self.client.patch(f"/api/scheduling/slots/{slot['id']}/", invalid, format='json')
+            self.assertEqual(result.status_code, 400)
+            self.post(self.s, 'requests', 400, purpose=self.topic, options=[values])
+        self.post(self.l, 'slots', 201, **dict(self.w,start_time='16:30',end_time='17:30'))
+
+    def test_weekdays_skip_blocks_and_preserve_existing(self):
+        self.post(self.l, 'hours', action='block', date=str(self.day+timedelta(days=1)))
+        self.post(self.l, 'slots', 201, **self.w)
+        values = dict(self.w, start_time='08:00', end_time='17:30', duration=30,
+                      until=str(self.day+timedelta(days=6)), repeat='weekdays', venue='Lab')
+        result = self.post(self.l, 'hours', 201, **values)
+        self.assertEqual(result, {'count':75, 'skipped':1})
+        self.assertEqual(AvailabilitySlot.objects.count(), 76)
+        self.post(self.l, 'hours', 400, **values)
+        self.post(self.l, 'hours', 400, **dict(values, duration=15))
+
+    def test_pending_decision_and_rebooking(self):
+        a = self.book(accepted=False)
+        self.assertEqual(a.booking_status, 'pending')
+        self.post(self.l, f'attendance/{a.pk}', 400, action='start')
+        self.post(self.l, f'appointments/{a.pk}/reject', 400, reason=' ')
+        self.post(self.l, f'appointments/{a.pk}/reject', reason='Teaching')
+        self.post(self.l, f'appointments/{a.pk}/accept', 400)
+        b = self.post(self.other,'appointments',201,slot=a.slot_id,purpose=self.topic)
+        path = f"appointments/{b['id']}"
+        self.post(self.l, path+'/accept')
+        self.post(self.l, path+'/reject', 400, reason='Too late')
+        self.post(self.l, path+'/accept', 400)
+
+    def test_pending_expires_without_attendance(self):
+        a = self.book(accepted=False)
+        with patch('django.utils.timezone.now', return_value=self.now):
+            update_expired_appointments()
+        a.refresh_from_db()
+        self.assertEqual(a.status,'cancelled')
+        self.assertIsNone(a.verified_at)

@@ -1,3 +1,4 @@
+import { Planner, Decision } from './Planner';
 import AcademicProfile from './AcademicProfile';
 import { LiveSession, RequestForm, RequestList, Proposal, Hours } from './Workflow';
 import { useMemo, useState } from 'react';
@@ -302,7 +303,9 @@ function Profile({ lecturer, person, semester, upcoming, past, completed }) {
     </>
   );
 }
-function Detail({ a, lecturer, people, user, finish, requests }) {
+function Detail(props) {
+  const { a, lecturer, people, user, finish, requests } = props;
+  const waiting = a.status === 'scheduled' && a.booking_status === 'pending';
   const r = a.record;
   const contact = people.find((p) => p.id === a.student);
   return (
@@ -318,10 +321,14 @@ function Detail({ a, lecturer, people, user, finish, requests }) {
             <div className="bottom">
               <span className="pill">
                 {a.status === 'scheduled'
-                  ? 'Confirmed'
+                  ? waiting
+                    ? 'Pending approval'
+                    : 'Confirmed'
                   : a.status === 'incomplete'
                     ? 'Documentation pending'
-                    : a.status}
+                    : a.booking_status === 'rejected'
+                      ? 'Rejected'
+                      : a.status}
               </span>
             </div>
             {a.cancellation_reason && <p>{a.cancellation_reason}</p>}
@@ -343,7 +350,11 @@ function Detail({ a, lecturer, people, user, finish, requests }) {
                 </Link>
               ))}
           </Panel>
-          <LiveSession key={a.id} session={a} {...{ lecturer, finish, requests }} />
+          {waiting ? (
+            <Decision {...{ a, lecturer, finish }} />
+          ) : (
+            <LiveSession key={a.id} session={a} {...{ lecturer, finish, requests }} />
+          )}
           {r && (
             <Panel title="Consultation notes">
               {[
@@ -360,25 +371,30 @@ function Detail({ a, lecturer, people, user, finish, requests }) {
             </Panel>
           )}
         </div>
-        {!lecturer && !r && a.when.lecturer === user.assigned_advisor?.id ? (
-          <Advisor user={user} />
-        ) : (
-          <Panel tone="stack" title={lecturer ? a.student_name : a.lecturer_name}>
-            {lecturer ? (
-              contact && <Link to={'profile?id=' + contact.id}>Student profile</Link>
-            ) : (
-              <Link to="advisor">My advisor</Link>
-            )}
-            {a.status === 'incomplete' && a.attendance_status !== 'not_attended' && (
-              <a
-                className="btn"
-                href={'#' + (lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + a.id}
-              >
-                {lecturer ? 'Write summary' : 'Write reflection'}
-              </a>
-            )}
-          </Panel>
-        )}
+        <div className="stack">
+          {!lecturer && !r && a.when.lecturer === user.assigned_advisor?.id ? (
+            <Advisor user={user} />
+          ) : (
+            <Panel tone="stack" title={lecturer ? a.student_name : a.lecturer_name}>
+              {lecturer ? (
+                contact && <Link to={'profile?id=' + contact.id}>Student profile</Link>
+              ) : (
+                <Link to="advisor">My advisor</Link>
+              )}
+              {a.status === 'incomplete' && a.attendance_status !== 'not_attended' && (
+                <a
+                  className="btn"
+                  href={
+                    '#' + (lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + a.id
+                  }
+                >
+                  {lecturer ? 'Write summary' : 'Write reflection'}
+                </a>
+              )}
+            </Panel>
+          )}
+          {lecturer && <Planner {...props} compact initial={a.when.date} />}
+        </div>
       </div>
     </>
   );
@@ -427,7 +443,7 @@ export default function Pages(props) {
               .filter((s) => ['incomplete', 'completed', 'ended'].includes(s.status))
               .reverse()
           : params.show === 'requests'
-            ? []
+            ? props.pendingBookings
             : upcoming;
     return (
       <>
@@ -447,7 +463,10 @@ export default function Pages(props) {
           {...props}
           options={{
             upcoming: 'Upcoming',
-            requests: lecturer ? 'Requests' : 'Pending',
+            requests:
+              (lecturer ? 'Requests' : 'Pending') +
+              ' · ' +
+              (pending.length + props.pendingBookings.length),
             past: 'Past',
             cancelled: 'Cancelled',
           }}

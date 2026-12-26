@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, time
 from io import StringIO
 
 from django.contrib.auth import get_user_model
@@ -240,7 +240,8 @@ class NotificationTriggersIntegrationTests(APITestCase):
         return start_dt.date(), start_dt.time().replace(microsecond=0), end_dt.time().replace(microsecond=0)
 
     def test_trigger_1_slot_available_notifies_only_assigned_mentees(self):
-        slot_date, start_time, end_time = self._future_slot_args(hours_ahead=48)
+        slot_date = timezone.localdate() + timedelta(days=7 - timezone.localdate().weekday())
+        start_time, end_time = time(10), time(11)
         create_availability(
             lecturer=self.lecturer,
             date=slot_date,
@@ -262,7 +263,8 @@ class NotificationTriggersIntegrationTests(APITestCase):
         )
 
     def test_trigger_2_booking_notifies_advisor(self):
-        slot_date, start_time, end_time = self._future_slot_args(hours_ahead=48)
+        slot_date = timezone.localdate() + timedelta(days=7 - timezone.localdate().weekday())
+        start_time, end_time = time(10), time(11)
         slot = AvailabilitySlot.objects.create(
             lecturer=self.lecturer,
             date=slot_date,
@@ -478,7 +480,7 @@ class ParallelBackendAPITests(APITestCase):
         )
 
     def test_accept_and_reject_appointment_notify_student(self):
-        slot1 = self._slot(days_offset=2)
+        slot1 = self._slot(days_offset=7-timezone.localdate().weekday())
         apt1 = Appointment.objects.create(
             student=self.student,
             slot=slot1,
@@ -525,7 +527,7 @@ class ParallelBackendAPITests(APITestCase):
         apt1 = Appointment.objects.create(
             student=self.student,
             slot=slot1,
-            purpose="Review 1",
+            purpose="Review 1", booking_status="accepted",
         )
         self.client.force_authenticate(user=self.lecturer)
         att_res = self.client.post(
@@ -549,7 +551,7 @@ class ParallelBackendAPITests(APITestCase):
         apt2 = Appointment.objects.create(
             student=self.student,
             slot=slot2,
-            purpose="Review 2",
+            purpose="Review 2", booking_status="accepted",
         )
         abs_res = self.client.post(
             f"/api/scheduling/appointments/{apt2.id}/attendance/",
@@ -817,7 +819,7 @@ class ParallelBackendAPITests(APITestCase):
         self.assertEqual(lec_still_ok.json()["role"], "lecturer")
 
     def test_proposal_workflow_notifications_and_no_self_notify_on_accept(self):
-        future_day = (timezone.localdate() + timedelta(days=3)).isoformat()
+        future_day = (timezone.localdate() + timedelta(days=7-timezone.localdate().weekday())).isoformat()
         # Student submits consultation request -> lecturer notified
         self.client.force_authenticate(user=self.student)
         req_res = self.client.post(
@@ -868,7 +870,7 @@ class ParallelBackendAPITests(APITestCase):
         )
 
     def test_consultation_hours_sends_single_summary_notification_per_mentee(self):
-        future_day = (timezone.localdate() + timedelta(days=5)).isoformat()
+        future_day = (timezone.localdate() + timedelta(days=7-timezone.localdate().weekday())).isoformat()
         self.client.force_authenticate(user=self.lecturer)
         res = self.client.post(
             "/api/scheduling/hours/",

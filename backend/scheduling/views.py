@@ -1,5 +1,6 @@
 
 from django.shortcuts import get_object_or_404
+from django.db.models import Exists, OuterRef
 
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -68,8 +69,11 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
 
-        queryset = AvailabilitySlot.objects.select_related(
-            'lecturer'
+        reservations = Appointment.objects.filter(slot_id=OuterRef('pk')).exclude(
+            status=Appointment.Status.CANCELLED
+        )
+        queryset = AvailabilitySlot.objects.select_related('lecturer').annotate(
+            reserved=Exists(reservations)
         )
 
         role = getattr(user, 'role', None)

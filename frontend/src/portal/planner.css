@@ -1,0 +1,53 @@
+.campus .day-plan {
+  margin-top: 16px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.campus .plan-row {
+  display: grid;
+  grid-template-columns: 55px 1fr;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.campus .plan-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.campus .plan-row a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.campus .plan-state {
+  background: #f1f1f5;
+  color: #545064;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 9px;
+}
+.campus .plan-state.Booked {
+  color: #49266b;
+  background: #ede3fc;
+}
+.campus .plan-state.Pending {
+  color: #854000;
+  background: #fff0ce;
+}
+.campus .plan-state.Free {
+  color: #12614d;
+  background: #d8f7ea;
+}
+.campus .plan-state.Blocked {
+  color: #94263b;
+  background: #fbe3e7;
+}
+.campus .mm-calendar-day.blocked:not(.selected) {
+  background: #fbe3e7;
+  color: #94263b;
+}
