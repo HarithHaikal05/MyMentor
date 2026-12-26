@@ -63,7 +63,7 @@ export function Venue({ format, initial }) {
   );
 }
 function WindowFields({
-  minDate,
+  perDay,
   index = '',
   today,
   children,
@@ -83,7 +83,7 @@ function WindowFields({
             className="input"
             name={'date' + index}
             type="date"
-            min={minDate || today}
+            min={today}
             max={shift(today, 90)}
             required
             value={first}
@@ -94,8 +94,18 @@ function WindowFields({
             }}
           />
         </label>
-        <TimeFields index={index} range={weekly} />
+        {!perDay && <TimeFields index={index} range={weekly} />}
       </div>
+      {perDay &&
+        ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(
+          (name, i) =>
+            perDay.includes(i) && (
+              <div key={name} className="flex day-range">
+                <strong>{name}</strong>
+                <TimeFields range index={'_' + i} />
+              </div>
+            ),
+        )}
       <label>
         Meeting format
         <select
@@ -144,11 +154,10 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
     );
     if (
       !lecturer &&
-      options.some(
-        (w) => Date.parse(w.date + 'T' + w.start_time + '+08:00') < Date.now() + 86400000,
-      )
+      !original &&
+      options.some((w) => Date.parse(w.date + 'T' + w.start_time + '+08:00') < Date.now() + 7200000)
     )
-      throw new Error('Choose a time at least 24 hours from now (Malaysia time).');
+      throw new Error('Choose a time at least 2 hours from now (Malaysia time).');
     if (!review)
       return setReview({
         options,
@@ -170,7 +179,7 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
           previous
             ? 'Suggest another time'
             : original
-              ? 'Request a reschedule'
+              ? 'Request a new time'
               : 'Request an appointment'
         }
         subtitle={
@@ -206,12 +215,7 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
                 </label>
               )}
               {Array.from({ length: count }, (_, i) => (
-                <WindowFields
-                  key={i}
-                  index={i}
-                  today={today}
-                  minDate={lecturer ? today : workday(shift(today, 1))}
-                >
+                <WindowFields key={i} index={i} today={today}>
                   {lecturer}
                 </WindowFields>
               ))}
@@ -257,7 +261,7 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
           )}
           <Panel title="Choosing a time">
             <p>
-              {!lecturer && 'Request at least 24 hours ahead. '}Choose{' '}
+              {!lecturer && !original && 'Request at least 2 hours ahead. '}Choose{' '}
               {lecturer ? 'one time' : 'up to three times'} in the next 90 days. Each session lasts
               30 or 60 minutes, Monday–Friday, 08:00–17:30 MYT. The other person must agree before a
               time is reserved.
@@ -429,7 +433,7 @@ function RemoveRange({ today, finish }) {
     }
   }
   return (
-    <Panel title="Remove open slots">
+    <Panel title="Remove availability">
       <p>
         Only future, unbooked public slots within these dates will be removed. Pending and confirmed
         appointments stay in place.
@@ -467,7 +471,13 @@ function RemoveRange({ today, finish }) {
     </Panel>
   );
 }
-export function Hours({ today, blocked, finish, slots }) {
+export function Hours({ today, blocked, finish, slots, sessions, params }) {
+  const mode = params.mode;
+  const [split, setSplit] = useState(false);
+  const [blockDate, selectBlock] = useState('');
+  const affected = sessions.filter((a) => a.when.date === blockDate && a.status === 'scheduled');
+  const waiting = affected.filter((a) => a.booking_status === 'pending').length;
+  const open = slots.filter((s) => s.date === blockDate && !s.private && !s.is_booked).length;
   const location = slots.findLast(
     (s) => s.meeting_format === 'in_person' && !s.is_booked && s.venue,
   )?.venue;
@@ -479,11 +489,21 @@ export function Hours({ today, blocked, finish, slots }) {
   const [until, setUntil] = useState(shift(workday(today), 6));
   const last =
     first && (period === 'week' ? shift(first, 6) : period === 'month' ? monthEnd(first) : until);
+  const perDay = split && period !== 'weekly' ? days : null;
   async function publish(data) {
     const values = {
       ...data,
       weekdays: period === 'weekly' ? [(new Date(first).getUTCDay() + 6) % 7] : days,
     };
+    if (perDay) {
+      values.schedule = perDay.map((weekday) => ({
+        weekday,
+        start_time: data['start_time_' + weekday],
+        end_time: data['end_time_' + weekday],
+      }));
+      values.start_time = values.schedule[0].start_time;
+      values.end_time = values.schedule[0].end_time;
+    }
     if (!preview) return setPreview(await send('hours', { ...values, action: 'preview' }));
     let result;
     try {
@@ -503,15 +523,32 @@ export function Hours({ today, blocked, finish, slots }) {
   return (
     <>
       <Heading
-        title="Manage consultation hours"
+        title={
+          mode === 'block'
+            ? 'Block dates'
+            : mode === 'manage'
+              ? 'Manage availability'
+              : 'Create availability'
+        }
         subtitle="Monday–Friday · 08:00–17:30 MYT · Up to 90 days ahead"
       >
         <Link to="availability">Consultation hours</Link>
       </Heading>
-      <div className="grid">
-        <Panel title="Generate availability">
+      {mode === 'manage' ? (
+        <div className="stack">
+          <Panel title="Individual times">
+            <p>
+              Choose a date on your calendar and expand Manage slots to edit or remove individual
+              times.
+            </p>
+            <Link to="availability">View calendar</Link> <Link to="slot">Add a time slot</Link>
+          </Panel>
+          <RemoveRange today={today} finish={finish} />
+        </div>
+      ) : mode !== 'block' ? (
+        <Panel title="Weekly schedule">
           <Form
-            label={preview ? 'Publish slots' : 'Preview slots'}
+            label={preview ? 'Publish availability' : 'Preview slots'}
             disabled={preview?.count === 0 || (period !== 'weekly' && !days.length)}
             submit={publish}
             invalidate={() => setPreview(null)}
@@ -521,7 +558,7 @@ export function Hours({ today, blocked, finish, slots }) {
                 ['week', 'One week'],
                 ['month', 'One month'],
                 ['custom', 'Custom range'],
-                ['weekly', 'Same weekday'],
+                ['weekly', 'Repeat weekly'],
               ].map(([id, text]) => (
                 <button
                   key={id}
@@ -556,6 +593,14 @@ export function Hours({ today, blocked, finish, slots }) {
                   ))}
                 </div>
                 {!days.length && <p>Select at least one weekday.</p>}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={split}
+                    onChange={(e) => setSplit(e.target.checked)}
+                  />{' '}
+                  Set different hours for each weekday
+                </label>
               </div>
             )}
             <input
@@ -566,6 +611,7 @@ export function Hours({ today, blocked, finish, slots }) {
             <WindowFields
               today={today}
               weekly
+              perDay={perDay}
               location={location}
               first={first}
               setFirst={setFirst}
@@ -573,7 +619,7 @@ export function Hours({ today, blocked, finish, slots }) {
               {true}
             </WindowFields>
             <label>
-              Repeat through
+              End date
               <input
                 required
                 className="input"
@@ -634,18 +680,59 @@ export function Hours({ today, blocked, finish, slots }) {
             </div>
           </Form>
         </Panel>
-        <div className="stack">
-          <RemoveRange today={today} finish={finish} />
+      ) : (
+        <div className="grid equal">
           <Panel title="Block a date">
-            <Form submit={change('block')} label="Block date" tone="pale">
+            <Form
+              submit={change('block')}
+              disabled={!blockDate || !!affected.length || blocked.includes(blockDate)}
+              label="Block date"
+              tone="pale"
+            >
               <p>
-                Hides open slots and prevents requests for this day. Move confirmed appointments
-                first.
+                Blocking hides availability and prevents new requests for this day. Unblocking
+                restores open times.
               </p>
               <label>
                 Date
-                <input className="input" type="date" name="date" min={today} required />
+                <input
+                  className="input"
+                  type="date"
+                  name="date"
+                  min={today}
+                  max={shift(today, 90)}
+                  required
+                  value={blockDate}
+                  onChange={(e) => selectBlock(e.target.value)}
+                />
               </label>
+              {blockDate && (
+                <div className="note" aria-live="polite">
+                  {blocked.includes(blockDate) ? (
+                    'Already blocked.'
+                  ) : (
+                    <>
+                      <strong>
+                        {affected.length - waiting} confirmed · {waiting} pending · {open} open
+                        slots
+                      </strong>
+                      {affected.length > 0 && (
+                        <p>
+                          Resolve pending requests and move or cancel confirmed appointments first.
+                        </p>
+                      )}
+                      {affected.map((a) => (
+                        <div key={a.id}>
+                          <Link to={'appointment?id=' + a.id}>
+                            {a.when.start_time.slice(0, 5)} · {a.student_name} ·{' '}
+                            {a.booking_status === 'pending' ? 'Pending' : 'Confirmed'}
+                          </Link>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
             </Form>
           </Panel>
           <Panel title="Blocked dates">
@@ -658,7 +745,7 @@ export function Hours({ today, blocked, finish, slots }) {
             ))}
           </Panel>
         </div>
-      </div>
+      )}
     </>
   );
 }
@@ -758,7 +845,7 @@ export function LiveSession({ session, lecturer, finish, requests }) {
               {pending ? (
                 <Link to={'proposal?id=' + pending.id}>Review reschedule request</Link>
               ) : (
-                <Link to={'request?move=' + id}>Request reschedule</Link>
+                <Link to={'request?move=' + id}>Request a new time</Link>
               )}
               <a className="action" href={'#cancel?id=' + id}>
                 Cancel appointment

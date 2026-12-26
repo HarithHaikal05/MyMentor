@@ -1,4 +1,4 @@
-import { bookable } from './workdays';
+import { availableToStudents } from './workdays';
 import { apiRequest } from '../lib/api';
 import { getAppointments, getAvailabilitySlots } from '../services/schedulingApi';
 import { notificationsApi } from '../modules/notifications/api';
@@ -76,7 +76,7 @@ export async function loadPortal(user) {
     due,
     completed,
     slots: slots
-      .filter((s) => lecturer || (bookable(s) && Date.parse(timeKey(s) + '+08:00') > Date.now()))
+      .filter((s) => lecturer || availableToStudents(s))
       .sort(sortSlots),
   };
 }

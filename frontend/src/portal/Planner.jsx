@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Panel, Link } from './shared';
 import Calendar from '../components/scheduling/Calendar';
 import { formatWeekdayDate } from '../lib/format';
 import { apiRequest } from '../lib/api';
 import './planner.css';
 
-import { shift, weekday, bookable } from './workdays';
+import { shift, weekday, availableToStudents } from './workdays';
 const times = Array.from(
   { length: 20 },
   (_, i) => String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
@@ -56,7 +56,7 @@ export function TimeFields({ index = '', slot, range = false, startAt }) {
 
 export function Decision({ a, lecturer, finish, quick = false }) {
   const [rejecting, setRejecting] = useState(false);
-  const [reopen, setReopen] = useState(false);
+  const [reopen, setReopen] = useState(!a.when.private);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function decide(action, reason) {
@@ -111,10 +111,35 @@ export function Decision({ a, lecturer, finish, quick = false }) {
             Reason for rejection
             <textarea required name="reason" maxLength={500} className="input" />
           </label>
-          <label>
-            <input type="checkbox" checked={reopen} onChange={(e) => setReopen(e.target.checked)} />{' '}
-            Reopen this slot for other students
-          </label>
+          {!a.when.private && (
+            <fieldset>
+              <legend>After rejection</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="release"
+                  checked={reopen}
+                  onChange={() => setReopen(true)}
+                />{' '}
+                Keep this time available to other students
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="release"
+                  checked={!reopen}
+                  onChange={() => setReopen(false)}
+                />{' '}
+                Remove this time from my availability
+              </label>
+              {!availableToStudents({ ...a.when, is_booked: false }) && (
+                <p>
+                  The 24-hour booking deadline has passed. Students can still suggest a time with
+                  two hours’ notice.
+                </p>
+              )}
+            </fieldset>
+          )}
           <div className="flex">
             <button className="btn danger" disabled={busy}>
               Reject booking
@@ -136,7 +161,7 @@ export function Decision({ a, lecturer, finish, quick = false }) {
   return quick ? controls : <Panel title="Pending approval">{controls}</Panel>;
 }
 
-function Week({ date, select, slots, blocked, bookings, proposals, today }) {
+function Week({ date, select, slots, blocked, bookings, proposals, today, now }) {
   const monday = shift(date, -((new Date(date).getUTCDay() + 6) % 7));
   return (
     <Panel title={'Week of ' + formatWeekdayDate(monday)}>
@@ -162,13 +187,14 @@ function Week({ date, select, slots, blocked, bookings, proposals, today }) {
           const waiting = sessions.filter(
             (a) => a.booking_status === 'pending' && a.status === 'scheduled',
           ).length;
-          const open = slots.filter((s) => s.date === d && !s.is_booked && bookable(s)).length;
+          const open = slots.filter((s) => s.date === d && availableToStudents(s, now)).length;
           return (
             <button key={d} aria-pressed={date === d} onClick={() => select(d)}>
               <strong>{formatWeekdayDate(d)}</strong>
               <small>
-                {blocked.includes(d) ? 'Blocked' : open + ' open'} · {sessions.length - waiting}{' '}
-                booked · {waiting + proposals.filter((w) => w.date === d).length} pending
+                {blocked.includes(d) ? 'Blocked' : open + ' available'} ·{' '}
+                {sessions.length - waiting} booked ·{' '}
+                {waiting + proposals.filter((w) => w.date === d).length} pending
               </small>
             </button>
           );
@@ -190,7 +216,11 @@ export function Planner({
 }) {
   const [weekly, toggle] = useState(false);
   const [date, select] = useState(initial);
-  const [now] = useState(Date.now);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const bookings = sessions.filter((a) => a.status !== 'cancelled');
   const proposals = requests
     .filter((p) => p.state === 'pending')
@@ -209,16 +239,16 @@ export function Planner({
     const state = a
       ? a.booking_status === 'pending' && a.status === 'scheduled'
         ? 'Pending'
-        : 'Booked'
+        : 'Confirmed'
       : closed
         ? 'Blocked'
         : s
-          ? bookable(s)
-            ? 'Free'
-            : 'Outside hours'
+          ? availableToStudents(s, now)
+            ? 'Available'
+            : 'Booking closed'
           : pending.length
             ? 'Pending'
-            : 'Unpublished';
+            : 'Not published';
     const future = Date.parse(date + 'T' + t + ':00+08:00') > now;
     const key = [state, a?.id, future, ...pending.map((w) => w.p.id)].join('/');
     const previous = groups.at(-1);
@@ -247,7 +277,7 @@ export function Planner({
       <div>
         <span className={'plan-state ' + state}>
           {state}
-          {state === 'Free' ? ' · ' + free.length : ''}
+          {state === 'Available' ? ' · ' + free.length : ''}
         </span>
         {a && <a href={'#appointment?id=' + a.id}>{a.student_name} · View</a>}
         {a && state === 'Pending' && !compact && (
@@ -258,6 +288,7 @@ export function Planner({
         )}
         {!a &&
           !closed &&
+          !free.some((s) => s.private || s.is_booked) &&
           future &&
           (free.length ? (
             <details>
@@ -285,7 +316,7 @@ export function Planner({
   ));
   const timeline = (
     <Panel title={formatWeekdayDate(date)}>
-      <p>08:00 – 17:30 · Malaysia time</p>
+      <p>08:00 – 17:30 · Malaysia time · Standard bookings close 24 hours ahead</p>
       <div className="day-plan">{rows}</div>
     </Panel>
   );
@@ -311,7 +342,7 @@ export function Planner({
           )}
         </div>
         {weekly ? (
-          <Week {...{ date, select, blocked, slots, bookings, proposals, today }} />
+          <Week {...{ date, select, blocked, slots, bookings, proposals, today, now }} />
         ) : (
           <div className="mm-scheduling">
             <Calendar

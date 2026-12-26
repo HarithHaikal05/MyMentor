@@ -259,7 +259,6 @@ class WorkflowTests(APITestCase):
         cutoff = self.now - timedelta(days=1, minutes=4)
         with patch('django.utils.timezone.now', return_value=cutoff+timedelta(seconds=1)):
             self.post(self.s, 'appointments', 400, slot=slot.pk, purpose=self.topic)
-            self.post(self.s, 'requests', 400, options=[self.w], purpose=self.topic)
             self.assertEqual(self.client.get('/api/scheduling/slots/').data, [])
         with patch('django.utils.timezone.now', return_value=cutoff):
             self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)
@@ -276,3 +275,27 @@ class WorkflowTests(APITestCase):
         self.post(self.l, f'appointments/{a.pk}/reject', reason='Teaching', reopen=False)
         self.assertFalse(AvailabilitySlot.objects.get(pk=a.slot_id).is_active)
         self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)
+
+    def test_custom_request_two_hour_boundary(self):
+        cutoff = self.now - timedelta(hours=2, minutes=4)
+        with patch('django.utils.timezone.now', return_value=cutoff + timedelta(seconds=1)):
+            self.post(self.s, 'requests', 400, options=[self.w], purpose=self.topic)
+        with patch('django.utils.timezone.now', return_value=cutoff):
+            self.propose()
+
+    def test_daily_ranges_and_breaks(self):
+        schedule = [dict(weekday=0, start_time='09:00', end_time='10:00'),
+                    dict(weekday=2, start_time='13:00', end_time='14:00')]
+        values = dict(self.w, weekdays=[0, 2], duration=60, schedule=schedule,
+                      lunch_start='12:00', lunch_end='13:00',
+                      until=str(self.day+timedelta(days=6)), venue='Office')
+        plan = self.post(self.l, 'hours', action='preview', **values)['plan']
+        self.assertEqual([r[1] for r in plan], ['09:00', '13:00'])
+        self.post(self.l, 'hours', 201, action='publish', plan=plan, **values)
+        schedule[1]['end_time'] = '18:00'
+        self.post(self.l, 'hours', 400, action='preview', **values)
+
+    def test_block_explains_pending(self):
+        self.book(accepted=False)
+        error = self.post(self.l, 'hours', 400, action='block', date=str(self.day))
+        self.assertIn('1 pending', str(error))

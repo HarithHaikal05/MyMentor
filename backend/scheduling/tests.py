@@ -359,7 +359,7 @@ class UpdateAvailabilityTests(SchedulingTestBase):
 
 
     # UT22
-    def test_reject_update_slot_with_history(self):
+    def test_replace_reopened_slot_preserving_history(self):
 
         slot = self.make_slot()
 
@@ -371,18 +371,15 @@ class UpdateAvailabilityTests(SchedulingTestBase):
             cancelled_at=timezone.now(),
         )
 
-        with self.assertRaises(ValidationError):
-
-            update_availability(
-                slot=slot,
-                lecturer=self.lecturer,
-                data={
-                    "start_time": time(10, 0),
-                    "end_time": time(10, 30),
-                },
-            )
-
+        replacement = update_availability(slot, self.lecturer, {
+            "start_time": time(10, 0), "end_time": time(10, 30),
+        })
+        self.assertNotEqual(replacement.pk, slot.pk)
+        self.assertEqual(replacement.start_time, time(10))
+        self.assertTrue(replacement.is_active)
+        self.assertEqual(slot.appointments.count(), 1)
         slot.refresh_from_db()
+        self.assertFalse(slot.is_active)
 
         self.assertEqual(
             slot.start_time,

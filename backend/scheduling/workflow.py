@@ -36,7 +36,14 @@ class Options(fields.Serializer):
     venue = fields.CharField(max_length=500, required=False, allow_blank=True)
 
 
+class DayHours(fields.Serializer):
+    weekday = fields.IntegerField(min_value=0, max_value=4)
+    start_time = fields.TimeField(input_formats=['%H:%M'])
+    end_time = fields.TimeField(input_formats=['%H:%M'])
+
+
 class Hours(Window):
+    schedule = DayHours(many=True, required=False, min_length=1, max_length=5)
     weekdays = fields.ListField(child=fields.IntegerField(min_value=0, max_value=4),
                                 min_length=1, max_length=5, required=False)
     lunch_start = fields.TimeField(required=False)
@@ -115,8 +122,8 @@ def submit_options(request, student, lecturer, previous=None):
     windows = data['options']
     for idx, w in enumerate(windows):
         check_window(student, lecturer, w, original)
-        if request.user == student:
-            check_notice(w["date"], w["start_time"])
+        if request.user == student and not original:
+            check_notice(w["date"], w["start_time"], timedelta(hours=2))
         if any(x['date'] == w['date'] and x['start_time'] < w['end_time']
                and x['end_time'] > w['start_time'] for x in windows[:idx]):
             raise ValidationError("Choose distinct, non-overlapping options.")
@@ -241,8 +248,11 @@ def hours(request):
         return Response({'date': day})
     if action == 'block':
         slots = AvailabilitySlot.objects.filter(lecturer=lecturer, date=day, is_active=True)
-        if Appointment.objects.filter(slot__in=slots, status='scheduled').exists():
-            raise ValidationError("Reschedule or cancel confirmed appointments first.")
+        affected = Appointment.objects.filter(slot__in=slots, status='scheduled')
+        pending = affected.filter(booking_status='pending').count()
+        confirmed = affected.exclude(booking_status='pending').count()
+        if pending or confirmed:
+            raise ValidationError(f"Resolve {pending} pending and {confirmed} confirmed bookings before blocking this date.")
         BlockedDay.objects.get_or_create(lecturer=lecturer, date=day)
         return Response({'date': day})
     if action in ('preview_remove', 'remove'):
@@ -272,10 +282,19 @@ def hours(request):
         raise ValidationError("Choose a weekday.")
     monday = day - timedelta(days=day.weekday())
     validate_hours(monday, data['start_time'], data['end_time'], window=True)
+    schedule = {}
+    for row in data.get('schedule', []):
+        index = row['weekday']
+        if index in schedule or index not in weekdays:
+            raise ValidationError("Choose one time range per selected weekday.")
+        validate_hours(monday, row['start_time'], row['end_time'], window=True)
+        schedule[index] = row
+    if schedule and set(schedule) != set(weekdays):
+        raise ValidationError("Set hours for every selected weekday.")
     lunch = data.get('lunch_start')
     resume = data.get('lunch_end')
     if lunch is not None or resume is not None:
-        if not lunch or not resume or not data['start_time'] <= lunch < resume <= data['end_time']:
+        if not lunch or not resume or not lunch < resume or (not schedule and not data['start_time'] <= lunch < resume <= data['end_time']):
             raise ValidationError("Choose a lunch break inside your working hours.")
         validate_hours(monday, lunch, resume, window=True)
     venue = validate_venue(data['meeting_format'], data['venue'])
@@ -293,8 +312,9 @@ def hours(request):
     lunch_skips = 0
     now = timezone.now()
     while day <= data['until']:
-        start = datetime.combine(day, data['start_time'])
-        stop = datetime.combine(day, data['end_time'])
+        window = schedule.get(day.weekday(), data)
+        start = datetime.combine(day, window['start_time'])
+        stop = datetime.combine(day, window['end_time'])
         if day.weekday() in weekdays and day in blocked:
             skipped_days.append(str(day))
         if day.weekday() in weekdays and day not in blocked:

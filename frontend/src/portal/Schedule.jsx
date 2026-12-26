@@ -113,7 +113,7 @@ export function Booking({ slots: available, user, finish }) {
           user.assigned_advisor && 'Choose a date and time with ' + user.assigned_advisor.name + '.'
         }
       >
-        <Link to="request">Request appointment</Link>
+        <Link to="request">Suggest another time</Link>
       </Heading>
       {available.length > 0 && (
         <div className="tabs flex">
@@ -218,8 +218,12 @@ export function Availability(props) {
           subtitle="Select a day to view availability and requests · Mon–Fri, 08:00–17:30 MYT."
         >
           <div className="flex">
-            <Link to="hours">Generate slots / block dates</Link>
-            <a href="#slot" className="btn">
+            <a href="#hours" className="btn">
+              Create availability
+            </a>
+            <Link to="hours?mode=block">Block dates</Link>
+            <Link to="hours?mode=manage">Manage availability</Link>
+            <a href="#slot" className="action">
               + Add a time slot
             </a>
           </div>

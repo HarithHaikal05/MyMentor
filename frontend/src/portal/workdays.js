@@ -23,3 +23,12 @@ export function bookable(slot) {
     [30, 60].includes(minutes(to) - minutes(from))
   );
 }
+
+export function availableToStudents(slot, now = Date.now()) {
+  return (
+    !slot.private &&
+    !slot.is_booked &&
+    bookable(slot) &&
+    Date.parse(slot.date + 'T' + slot.start_time + '+08:00') >= now + 86400000
+  );
+}

@@ -449,7 +449,7 @@ export default function Pages(props) {
           <div className="flex">
             {!lecturer && (
               <a className="btn" href="#request">
-                Request appointment
+                Suggest another time
               </a>
             )}
             <a className="btn pale" href={lecturer ? '#availability' : '#book'}>
@@ -462,7 +462,7 @@ export default function Pages(props) {
           options={{
             upcoming: 'Upcoming',
             requests:
-              (lecturer ? 'Requests' : 'Pending') +
+              (lecturer ? 'Awaiting approval' : 'Pending') +
               ' · ' +
               (pending.length + props.pendingBookings.length),
             past: 'Past',

@@ -170,10 +170,8 @@ def update_availability(slot, lecturer, data):
             "You cannot modify another lecturer's availability."
         )
 
-    if slot.appointments.exists():
-        raise ValidationError(
-            "A slot with appointment history cannot be modified."
-        )
+    if slot.private or slot.appointments.exclude(status='cancelled').exists():
+        raise ValidationError("Only open public slots can be modified.")
 
     if not slot.is_active:
         raise ValidationError(
@@ -215,6 +213,12 @@ def update_availability(slot, lecturer, data):
         end_time,
         exclude_id=slot.id
     )
+
+    # Keep the exact time and venue referenced by historical appointments.
+    if slot.appointments.exists():
+        slot.is_active = False
+        slot.save(update_fields=['is_active'])
+        slot = AvailabilitySlot(lecturer=lecturer, venue=slot.venue)
 
     slot.date = date
     slot.start_time = start_time
@@ -262,9 +266,9 @@ def remove_availability(slot, lecturer):
 MIN_NOTICE = timedelta(hours=24)
 
 
-def check_notice(day, start):
-    if slot_datetime(day, start) < timezone.now() + MIN_NOTICE:
-        raise ValidationError("Please request a meeting at least 24 hours in advance.")
+def check_notice(day, start, minimum=MIN_NOTICE):
+    if slot_datetime(day, start) < timezone.now() + minimum:
+        raise ValidationError(f"Please request a meeting at least {minimum // timedelta(hours=1)} hours in advance.")
 
 
 def check_pending(student, lecturer):

@@ -130,7 +130,7 @@ export default function Dashboard({
         </div>
         <a className="btn orange" href={lecturer ? '#availability' : '#request'}>
           <CalendarPlus />
-          {lecturer ? 'Consultation hours' : 'Request appointment'}
+          {lecturer ? 'Consultation hours' : 'Suggest another time'}
         </a>
       </div>
       {(pendingBookings.length > 0 || requests.some((p) => p.state === 'pending')) && (

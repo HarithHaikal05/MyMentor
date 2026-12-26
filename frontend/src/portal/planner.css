@@ -31,7 +31,7 @@
   font-weight: 700;
   padding: 4px 9px;
 }
-.campus .plan-state.Booked {
+.campus .plan-state.Confirmed {
   color: #49266b;
   background: #ede3fc;
 }
@@ -39,7 +39,7 @@
   color: #854000;
   background: #fff0ce;
 }
-.campus .plan-state.Free {
+.campus .plan-state.Available {
   color: #12614d;
   background: #d8f7ea;
 }
@@ -143,3 +143,7 @@
 .campus .decision .btn {
   white-space: normal;
 }
+
+.campus .plan-state.Booking { background: #eeeaf5; color: #564968; }
+.campus .day-range { padding-block: .75rem; border-bottom: 1px solid #ded6e7; }
+.campus .day-range strong { min-width: 6rem; }

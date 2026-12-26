@@ -26,11 +26,13 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
             'meeting_format',
             'is_active',
             'is_booked',
+            'private',
             'venue',
             'created_at'
         ]
 
         read_only_fields = [
+            'private',
             'id',
             'lecturer',
             'is_active',
