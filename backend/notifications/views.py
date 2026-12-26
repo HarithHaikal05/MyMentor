@@ -1,10 +1,15 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
+
+from accounts.audit import log_audit
+from accounts.models import AuditLog
 
 from .models import SemesterRequirement, Notification, Escalation
 from .serializers import (
@@ -116,25 +121,61 @@ class NotificationViewSet(viewsets.ModelViewSet):
     def send_reminder(self, request):
         """Creates a reminder (24h meeting or pending summary) and sends an email."""
         required_fields = ['recipient_name', 'recipient_email', 'title', 'message']
-        missing = [f for f in required_fields if not request.data.get(f)]
+        cleaned = {}
+        missing = []
+        for f in required_fields:
+            raw = request.data.get(f)
+            if not isinstance(raw, str) or not raw.strip():
+                missing.append(f)
+            else:
+                cleaned[f] = raw.strip()
         if missing:
             return Response(
-                {'error': f"Missing required fields: {', '.join(missing)}"},
+                {'error': f"Missing or invalid required fields: {', '.join(missing)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        recipient_email = cleaned['recipient_email']
+        try:
+            validate_email(recipient_email)
+        except DjangoValidationError:
+            return Response(
+                {'error': 'Please enter a valid recipient email address.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        valid_roles = {c[0] for c in Notification.ROLE_CHOICES}
+        valid_types = {c[0] for c in Notification.TYPE_CHOICES}
+        recipient_role = request.data.get('recipient_role', 'STUDENT')
+        notification_type = request.data.get('notification_type', 'MEETING_24H')
+        if not isinstance(recipient_role, str) or recipient_role not in valid_roles:
+            return Response(
+                {'error': f'Invalid recipient_role. Choose one of: {", ".join(sorted(valid_roles))}.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not isinstance(notification_type, str) or notification_type not in valid_types:
+            return Response(
+                {'error': 'Invalid notification_type.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         User = get_user_model()
-        recipient_email = request.data['recipient_email']
         recipient_user = User.objects.filter(email__iexact=recipient_email).first()
 
         notification = create_notification(
             recipient=recipient_user,
-            recipient_name=request.data['recipient_name'],
+            recipient_name=cleaned['recipient_name'],
             recipient_email=recipient_email,
-            recipient_role=request.data.get('recipient_role', 'STUDENT'),
-            notification_type=request.data.get('notification_type', 'MEETING_24H'),
-            title=request.data['title'],
-            message=request.data['message'],
+            recipient_role=recipient_role,
+            notification_type=notification_type,
+            title=cleaned['title'],
+            message=cleaned['message'],
+        )
+        log_audit(
+            AuditLog.Action.REMINDER_SENT,
+            request=request,
+            target=recipient_email,
+            details={'notification_type': notification.notification_type},
         )
 
         return Response(
@@ -147,7 +188,18 @@ class NotificationViewSet(viewsets.ModelViewSet):
         """Send a consultation reminder to assigned mentees filtered by progress."""
         from scheduling.models import Appointment
 
-        reminder_filter = (request.data.get('filter') or 'all_incomplete').strip().lower()
+        raw_filter = request.data.get('filter')
+        if raw_filter is not None and not isinstance(raw_filter, str):
+            return Response(
+                {
+                    'error': (
+                        'Invalid reminder filter. Choose all_incomplete, '
+                        'zero_only, or partial_only.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reminder_filter = (raw_filter or 'all_incomplete').strip().lower()
         if reminder_filter not in ('all_incomplete', 'zero_only', 'partial_only'):
             return Response(
                 {
@@ -162,7 +214,18 @@ class NotificationViewSet(viewsets.ModelViewSet):
         semester = SemesterRequirement.objects.filter(is_active=True).order_by('-start_date').first()
         min_sessions = semester.min_sessions if semester else 2
         semester_name = semester.semester_name if semester else 'the current semester'
-        custom_message = (request.data.get('message') or '').strip()
+        raw_message = request.data.get('message')
+        if raw_message is not None and not isinstance(raw_message, str):
+            return Response(
+                {'error': 'Reminder message must be text.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        custom_message = (raw_message or '').strip()
+        if len(custom_message) > 1000:
+            return Response(
+                {'error': 'Reminder message must be 1000 characters or fewer.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         User = get_user_model()
         advisor = request.user
@@ -272,6 +335,12 @@ class NotificationViewSet(viewsets.ModelViewSet):
             })
 
         count = len(recipients)
+        log_audit(
+            AuditLog.Action.REMINDER_SENT,
+            request=request,
+            target=f'{count} mentees',
+            details={'sent_count': count, 'filter': reminder_filter},
+        )
         return Response({
             'sent_count': count,
             'filter': reminder_filter,
@@ -287,9 +356,17 @@ class NotificationViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'])
     def broadcast(self, request):
         """Send an announcement to all assigned mentees, or filter by year or intake batch."""
-        target_scope = (request.data.get('target_scope') or 'all').strip().lower()
-        title = (request.data.get('title') or '').strip()
-        message = (request.data.get('message') or '').strip()
+        raw_scope = request.data.get('target_scope', 'all')
+        raw_title = request.data.get('title', '')
+        raw_message = request.data.get('message', '')
+        if not isinstance(raw_scope, str) or not isinstance(raw_title, str) or not isinstance(raw_message, str):
+            return Response(
+                {'error': 'target_scope, title, and message must be text values.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        target_scope = raw_scope.strip().lower() or 'all'
+        title = raw_title.strip()
+        message = raw_message.strip()
 
         if target_scope not in ('all', 'year', 'batch'):
             return Response(
@@ -329,6 +406,11 @@ class NotificationViewSet(viewsets.ModelViewSet):
         target_label = 'All assigned mentees'
         if target_scope == 'year':
             raw_year = request.data.get('year_of_study')
+            if isinstance(raw_year, bool):
+                return Response(
+                    {'error': 'Please select a valid year of study (1 to 6).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             try:
                 year_val = int(raw_year)
             except (TypeError, ValueError):
@@ -344,7 +426,13 @@ class NotificationViewSet(viewsets.ModelViewSet):
             qs = qs.filter(academic_profile__year_of_study=year_val)
             target_label = f'Year {year_val} mentees'
         elif target_scope == 'batch':
-            batch_val = (request.data.get('intake_batch') or '').strip()
+            raw_batch = request.data.get('intake_batch', '')
+            if not isinstance(raw_batch, str):
+                return Response(
+                    {'error': 'Please select or enter a valid intake batch code.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            batch_val = raw_batch.strip()
             if not batch_val:
                 return Response(
                     {'error': 'Please select or enter an intake batch code.'},
@@ -381,6 +469,13 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 'year_of_study': getattr(profile, 'year_of_study', None),
                 'intake_batch': getattr(profile, 'intake_batch', '') or '',
             })
+
+        log_audit(
+            AuditLog.Action.BROADCAST_SENT,
+            request=request,
+            target=target_label,
+            details={'sent_count': len(recipients), 'title': title},
+        )
 
         return Response(
             {
@@ -499,11 +594,21 @@ class EscalationViewSet(viewsets.ModelViewSet):
         elif raw_completed is None:
             completed_sessions = None
         else:
+            if isinstance(raw_completed, bool):
+                return Response(
+                    {'error': 'completed_sessions must be a non-negative whole number.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             try:
                 completed_sessions = int(raw_completed)
             except (TypeError, ValueError):
                 return Response(
                     {'error': 'completed_sessions must be a whole number.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if completed_sessions < 0:
+                return Response(
+                    {'error': 'completed_sessions cannot be negative.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -520,6 +625,20 @@ class EscalationViewSet(viewsets.ModelViewSet):
                 {'error': f"Missing required fields: {', '.join(missing)}"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        for email_field, email_val in (('student_email', student_email), ('advisor_email', advisor_email)):
+            if not isinstance(email_val, str):
+                return Response(
+                    {'error': f'{email_field} must be a valid email address.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                validate_email(email_val)
+            except DjangoValidationError:
+                return Response(
+                    {'error': f'Please provide a valid {email_field}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         if completed_sessions >= semester.min_sessions:
             return Response({
@@ -561,6 +680,12 @@ class EscalationViewSet(viewsets.ModelViewSet):
             title=alert_title,
             message=alert_message,
         )
+        log_audit(
+            AuditLog.Action.ESCALATION_CREATED,
+            request=request,
+            target=f'Escalation #{escalation.id}',
+            details={'student_email': student_email, 'completed_sessions': completed_sessions},
+        )
 
         return Response(
             {
@@ -581,13 +706,29 @@ class EscalationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        advisor_notes = request.data.get('advisor_notes', escalation.advisor_notes)
+        dean_email = request.data.get('dean_email', DEFAULT_DEAN_EMAIL)
+        if not isinstance(advisor_notes, str):
+            return Response({'error': 'advisor_notes must be text.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            if not isinstance(dean_email, str):
+                raise DjangoValidationError('Invalid email.')
+            validate_email(dean_email)
+        except DjangoValidationError:
+            return Response({'error': 'Please provide a valid dean_email.'}, status=status.HTTP_400_BAD_REQUEST)
+
         escalation.status = 'SENT_TO_DEAN'
-        escalation.advisor_notes = request.data.get('advisor_notes', escalation.advisor_notes)
+        escalation.advisor_notes = advisor_notes
         escalation.escalated_to_dean_at = timezone.now()
         escalation.save(update_fields=['status', 'advisor_notes', 'escalated_to_dean_at', 'updated_at'])
 
-        dean_email = request.data.get('dean_email', DEFAULT_DEAN_EMAIL)
         notify_escalation_confirmed_to_dean(escalation, dean_email=dean_email)
+        log_audit(
+            AuditLog.Action.ESCALATION_SENT_TO_DEAN,
+            request=request,
+            target=f'Escalation #{escalation.id}',
+            details={'dean_email': dean_email, 'student_email': escalation.student_email},
+        )
         return Response(self.get_serializer(escalation).data)
 
     @action(detail=True, methods=['post'])
@@ -605,13 +746,29 @@ class EscalationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        admin_notes = request.data.get('admin_notes', escalation.admin_notes)
+        dean_email = request.data.get('dean_email', DEFAULT_DEAN_EMAIL)
+        if not isinstance(admin_notes, str):
+            return Response({'error': 'admin_notes must be text.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            if not isinstance(dean_email, str):
+                raise DjangoValidationError('Invalid email.')
+            validate_email(dean_email)
+        except DjangoValidationError:
+            return Response({'error': 'Please provide a valid dean_email.'}, status=status.HTTP_400_BAD_REQUEST)
+
         escalation.status = 'SENT_TO_DEAN'
-        escalation.admin_notes = request.data.get('admin_notes', escalation.admin_notes)
+        escalation.admin_notes = admin_notes
         escalation.escalated_to_dean_at = timezone.now()
         escalation.save(update_fields=['status', 'admin_notes', 'escalated_to_dean_at', 'updated_at'])
 
-        dean_email = request.data.get('dean_email', DEFAULT_DEAN_EMAIL)
         notify_escalation_confirmed_to_dean(escalation, dean_email=dean_email)
+        log_audit(
+            AuditLog.Action.ESCALATION_SENT_TO_DEAN,
+            request=request,
+            target=f'Escalation #{escalation.id}',
+            details={'dean_email': dean_email, 'student_email': escalation.student_email},
+        )
 
         return Response(self.get_serializer(escalation).data)
 
@@ -619,8 +776,21 @@ class EscalationViewSet(viewsets.ModelViewSet):
     def resolve(self, request, pk=None):
         """Marks an escalation as resolved or excused by the advisor or admin."""
         escalation = self.get_object()
+        advisor_notes = request.data.get('advisor_notes', escalation.advisor_notes)
+        admin_notes = request.data.get('admin_notes', escalation.admin_notes)
+        if not isinstance(advisor_notes, str) or not isinstance(admin_notes, str):
+            return Response(
+                {'error': 'advisor_notes and admin_notes must be text.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         escalation.status = 'RESOLVED'
-        escalation.advisor_notes = request.data.get('advisor_notes', escalation.advisor_notes)
-        escalation.admin_notes = request.data.get('admin_notes', escalation.admin_notes)
+        escalation.advisor_notes = advisor_notes
+        escalation.admin_notes = admin_notes
         escalation.save(update_fields=['status', 'advisor_notes', 'admin_notes', 'updated_at'])
+        log_audit(
+            AuditLog.Action.ESCALATION_RESOLVED,
+            request=request,
+            target=f'Escalation #{escalation.id}',
+            details={'student_email': escalation.student_email},
+        )
         return Response(self.get_serializer(escalation).data)

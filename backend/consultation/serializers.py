@@ -26,9 +26,11 @@ class PostConsultationRecordSerializer(serializers.ModelSerializer):
 
 class LecturerSubmissionSerializer(serializers.Serializer):
     """FR-22, FR-23, FR-28"""
-    lecturer_summary = serializers.CharField(required=True, allow_blank=False)
+    lecturer_summary = serializers.CharField(
+        required=True, allow_blank=False, trim_whitespace=True, max_length=3000
+    )
     follow_up_questions = serializers.ListField(
-        child=serializers.CharField(allow_blank=False),
+        child=serializers.CharField(allow_blank=False, trim_whitespace=True, max_length=500),
         required=False,
         default=list
     )
@@ -36,11 +38,17 @@ class LecturerSubmissionSerializer(serializers.Serializer):
 
 class StudentAnswerItemSerializer(serializers.Serializer):
     question_id = serializers.IntegerField()
-    student_answer = serializers.CharField(required=True, allow_blank=False)
+    student_answer = serializers.CharField(
+        required=True, allow_blank=False, trim_whitespace=True, max_length=2000
+    )
 
 
 class StudentSubmissionSerializer(serializers.Serializer):
     """FR-25, FR-26, FR-27, FR-28"""
-    student_reflection = serializers.CharField(required=True, allow_blank=False)
-    student_feedback = serializers.CharField(required=True, allow_blank=False)
+    student_reflection = serializers.CharField(
+        required=True, allow_blank=False, trim_whitespace=True, max_length=3000
+    )
+    student_feedback = serializers.CharField(
+        required=True, allow_blank=False, trim_whitespace=True, max_length=2000
+    )
     answers = StudentAnswerItemSerializer(many=True, required=False, default=list)

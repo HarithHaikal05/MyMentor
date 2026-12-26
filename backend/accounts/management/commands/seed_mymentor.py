@@ -6,6 +6,7 @@ from django.contrib.auth.hashers import make_password
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import CourseGrade, StudentProfile, User
@@ -112,6 +113,27 @@ GRADE_BANDS = [
     ('B-', 'C+', 'B', 'C+'),
 ]
 
+DEMO_USERNAMES = (
+    {'admin_usm'}
+    | {u for u, *_ in LECTURERS_DATA}
+    | {u for u, *_ in STUDENTS_DATA}
+)
+DEMO_EMAILS = (
+    {'admin@usm.my'}
+    | {e for *_, e in LECTURERS_DATA}
+    | {e for *_, e in STUDENTS_DATA}
+)
+
+
+def _weekday_offset(base_date, day_offset):
+    """Shift weekend dates onto the nearest Mon-Fri workday."""
+    d = base_date + timedelta(days=day_offset)
+    if d.weekday() == 5:  # Saturday
+        return d + timedelta(days=-1 if day_offset <= 0 else 2)
+    if d.weekday() == 6:  # Sunday
+        return d + timedelta(days=-2 if day_offset <= 0 else 1)
+    return d
+
 
 class Command(BaseCommand):
     help = 'Populate PostgreSQL with 25 realistic MyMentor users and cross-module sample data.'
@@ -138,20 +160,48 @@ class Command(BaseCommand):
                 raise CommandError(
                     'Refusing to run --reset when DEBUG=False without --force.'
                 )
-            SentimentAnalysisResult.objects.all().delete()
-            FollowUpQuestion.objects.all().delete()
-            PostConsultationRecord.objects.all().delete()
-            Notification.objects.all().delete()
-            Escalation.objects.all().delete()
-            Proposal.objects.update(previous=None)
-            Proposal.objects.all().delete()
-            BlockedDay.objects.all().delete()
-            Appointment.objects.all().delete()
-            AvailabilitySlot.objects.all().delete()
-            SemesterRequirement.objects.all().delete()
-            CourseGrade.objects.all().delete()
-            StudentProfile.objects.all().delete()
-            User.objects.all().delete()
+            # Option A: wipe and rebuild ONLY the 25 demo accounts' data so
+            # manually created teammate accounts (e.g. Haris_Test, haikal_esham)
+            # and their records stay untouched.
+            demo_users = User.objects.filter(username__in=DEMO_USERNAMES)
+            non_demo_users = User.objects.exclude(username__in=DEMO_USERNAMES)
+
+            demo_consults = PostConsultationRecord.objects.filter(
+                student__in=demo_users,
+                lecturer__in=demo_users,
+            )
+            SentimentAnalysisResult.objects.filter(consultation__in=demo_consults).delete()
+            FollowUpQuestion.objects.filter(record__in=demo_consults).delete()
+            demo_consults.delete()
+
+            Notification.objects.filter(
+                Q(recipient__in=demo_users) | Q(recipient_email__in=DEMO_EMAILS)
+            ).delete()
+            Escalation.objects.filter(
+                Q(student__in=demo_users) | Q(student_email__in=DEMO_EMAILS)
+            ).delete()
+
+            demo_proposals = Proposal.objects.filter(
+                student__in=demo_users,
+                lecturer__in=demo_users,
+            )
+            demo_proposals.update(previous=None)
+            demo_proposals.delete()
+
+            BlockedDay.objects.filter(lecturer__in=demo_users).delete()
+            Appointment.objects.filter(
+                student__in=demo_users,
+                slot__lecturer__in=demo_users,
+            ).delete()
+
+            non_demo_booked_slot_ids = Appointment.objects.filter(
+                student__in=non_demo_users
+            ).values_list('slot_id', flat=True)
+            AvailabilitySlot.objects.filter(lecturer__in=demo_users).exclude(
+                id__in=non_demo_booked_slot_ids
+            ).delete()
+
+            CourseGrade.objects.filter(student__in=demo_users).delete()
 
         dev_password = make_password('123456')
 
@@ -259,7 +309,7 @@ class Command(BaseCommand):
         semester, _ = SemesterRequirement.objects.update_or_create(
             semester_name='Semester 1 · 2026/2027',
             defaults={
-                'start_date': today - timedelta(days=60),
+                'start_date': today - timedelta(days=65),
                 'end_date': today + timedelta(days=60),
                 'reminder_deadline': today + timedelta(days=45),
                 'min_sessions': 2,
@@ -273,7 +323,7 @@ class Command(BaseCommand):
         def get_or_create_slot(lecturer, day_offset, hour, fmt):
             slot, _ = AvailabilitySlot.objects.get_or_create(
                 lecturer=lecturer,
-                date=today + timedelta(days=day_offset),
+                date=_weekday_offset(today, day_offset),
                 start_time=time(hour, 0),
                 end_time=time(hour + 1, 0),
                 defaults={'meeting_format': fmt, 'is_active': True},
@@ -352,12 +402,12 @@ class Command(BaseCommand):
         for lec_idx, lecturer in enumerate(lecturers):
             mentees = students[lec_idx * 5:(lec_idx + 1) * 5]
 
-            # Compliant mentees (0, 1)
+            # Compliant mentees (0, 1) — Green (2/2) across 2 months
             for m_idx in (0, 1):
                 student = mentees[m_idx]
                 for s_idx, (day_off, hour, topic) in enumerate([
-                    (-28 - m_idx, 9 + m_idx, 'Course registration & study plan'),
-                    (-14 - m_idx, 11 + m_idx, 'Mid-semester progress review'),
+                    (-50 - m_idx * 3, 9 + m_idx, 'Course registration & study plan'),
+                    (-22 - m_idx * 3, 11 + m_idx, 'Mid-semester progress review'),
                 ]):
                     slot = get_or_create_slot(lecturer, day_off, hour, 'online')
                     apt = get_or_create_appointment(
@@ -365,23 +415,33 @@ class Command(BaseCommand):
                         slot,
                         topic,
                         Appointment.Status.COMPLETED,
+                        booking_status=Appointment.BookingStatus.ACCEPTED,
                         completed_at=now - timedelta(days=abs(day_off) - 1),
                     )
                     fb = FEEDBACK_SAMPLES[(lec_idx + m_idx + s_idx) % len(FEEDBACK_SAMPLES)]
                     create_completed_consultation(apt, fb, 'Completed milestone draft.')
                     sample_appointments.setdefault('completed', apt)
 
-            # Mid-progress mentee (2): 1 completed, 1 incomplete, 1 scheduled tomorrow
+            # Mid-progress mentee (2) — Orange (1/2): 1 completed, 1 incomplete, 1 scheduled upcoming
             s2 = mentees[2]
-            c_slot = get_or_create_slot(lecturer, -20, 14, 'in_person')
+            c_slot = get_or_create_slot(lecturer, -36, 14, 'in_person')
             c_apt = get_or_create_appointment(
-                s2, c_slot, 'FYP topic alignment', Appointment.Status.COMPLETED, completed_at=now - timedelta(days=19)
+                s2,
+                c_slot,
+                'FYP topic alignment',
+                Appointment.Status.COMPLETED,
+                booking_status=Appointment.BookingStatus.ACCEPTED,
+                completed_at=now - timedelta(days=35),
             )
             create_completed_consultation(c_apt, FEEDBACK_SAMPLES[2], 'Submitted outline.')
 
-            inc_slot = get_or_create_slot(lecturer, -2, 15, 'online')
+            inc_slot = get_or_create_slot(lecturer, -3, 15, 'online')
             inc_apt = get_or_create_appointment(
-                s2, inc_slot, 'Coursework workload check-in', Appointment.Status.INCOMPLETE
+                s2,
+                inc_slot,
+                'Coursework workload check-in',
+                Appointment.Status.INCOMPLETE,
+                booking_status=Appointment.BookingStatus.ACCEPTED,
             )
             pending_states = ['PENDING_BOTH', 'PENDING_STUDENT', 'PENDING_LECTURER', 'PENDING_STUDENT']
             p_state = pending_states[lec_idx]
@@ -436,35 +496,49 @@ class Command(BaseCommand):
 
             sched_slot = get_or_create_slot(lecturer, 1, 10 + lec_idx, 'online')
             sched_apt = get_or_create_appointment(
-                s2, sched_slot, 'Follow-up academic check-in', Appointment.Status.SCHEDULED
+                s2,
+                sched_slot,
+                'Follow-up academic check-in',
+                Appointment.Status.SCHEDULED,
+                booking_status=Appointment.BookingStatus.ACCEPTED,
             )
             sample_appointments.setdefault('scheduled', sched_apt)
 
-            # Cancelled-session mentee (3): 1 completed + 1 cancelled
+            # Cancelled-session mentee (3) — Orange (1/2): 1 completed + 1 cancelled
             s3 = mentees[3]
             c3_slot = get_or_create_slot(lecturer, -18, 16, 'online')
             c3_apt = get_or_create_appointment(
-                s3, c3_slot, 'Initial semester briefing', Appointment.Status.COMPLETED, completed_at=now - timedelta(days=17)
+                s3,
+                c3_slot,
+                'Initial semester briefing',
+                Appointment.Status.COMPLETED,
+                booking_status=Appointment.BookingStatus.ACCEPTED,
+                completed_at=now - timedelta(days=17),
             )
             create_completed_consultation(c3_apt, FEEDBACK_SAMPLES[1], 'Confirmed timetable.')
 
-            can_slot = get_or_create_slot(lecturer, 2, 14, 'in_person')
+            can_slot = get_or_create_slot(lecturer, 3, 14, 'in_person')
             can_apt = get_or_create_appointment(
                 s3,
                 can_slot,
                 'Lab schedule review',
                 Appointment.Status.CANCELLED,
+                booking_status=Appointment.BookingStatus.ACCEPTED,
                 cancellation_reason='Schedule clash with tutorial',
                 cancelled_by=s3,
                 cancelled_at=now - timedelta(hours=6),
             )
             sample_appointments.setdefault('cancelled', can_apt)
 
-            # Zero-completed mentee (4): 1 incomplete (PENDING_BOTH)
+            # Zero-completed mentee (4) — Red (0/2): 1 incomplete (PENDING_BOTH)
             s4 = mentees[4]
-            s4_slot = get_or_create_slot(lecturer, -1, 9 + lec_idx, 'online')
+            s4_slot = get_or_create_slot(lecturer, -2, 9 + lec_idx, 'online')
             s4_apt = get_or_create_appointment(
-                s4, s4_slot, 'First compulsory consultation', Appointment.Status.INCOMPLETE
+                s4,
+                s4_slot,
+                'First compulsory consultation',
+                Appointment.Status.INCOMPLETE,
+                booking_status=Appointment.BookingStatus.ACCEPTED,
             )
             PostConsultationRecord.objects.get_or_create(
                 appointment_id=s4_apt.id,
@@ -473,7 +547,7 @@ class Command(BaseCommand):
 
             # Two open future availability slots per lecturer for live booking
             get_or_create_slot(lecturer, 4, 10, 'online')
-            get_or_create_slot(lecturer, 6, 15, 'in_person')
+            get_or_create_slot(lecturer, 7, 15, 'in_person')
 
         # Escalations across current 1-step Advisor -> Dean lifecycle statuses
         escalation_specs = [

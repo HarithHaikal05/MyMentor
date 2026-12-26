@@ -77,7 +77,7 @@ class StudentProfile(models.Model):
     matric_number = models.CharField(max_length=32, unique=True, blank=True, null=True)
     programme = models.CharField(max_length=180, blank=True)
     year_of_study = models.PositiveSmallIntegerField(
-        null=True, blank=True, validators=[MinValueValidator(1)]
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(6)]
     )
     intake_batch = models.CharField(
         max_length=16,
@@ -214,3 +214,53 @@ def update_gpa_on_grade_delete(sender, instance, **kwargs):
     if not instance.student_id:
         return
     recalculate_student_gpa_cgpa(instance.student)
+
+
+class AuditLog(models.Model):
+    class Action(models.TextChoices):
+        LOGIN = 'LOGIN', 'Login'
+        LOGIN_FAILED = 'LOGIN_FAILED', 'Login Failed'
+        LOGOUT = 'LOGOUT', 'Logout'
+        REGISTER = 'REGISTER', 'Account Registered'
+        USER_APPROVED = 'USER_APPROVED', 'User Approved'
+        ADVISOR_ASSIGNED = 'ADVISOR_ASSIGNED', 'Advisor Assigned'
+        BOOKING_CREATED = 'BOOKING_CREATED', 'Booking Created'
+        BOOKING_ACCEPTED = 'BOOKING_ACCEPTED', 'Booking Accepted'
+        BOOKING_REJECTED = 'BOOKING_REJECTED', 'Booking Rejected'
+        BOOKING_CANCELLED = 'BOOKING_CANCELLED', 'Booking Cancelled'
+        GRADE_UPDATED = 'GRADE_UPDATED', 'Grade Updated'
+        PROFILE_UPDATED = 'PROFILE_UPDATED', 'Profile Updated'
+        REMINDER_SENT = 'REMINDER_SENT', 'Reminder Sent'
+        BROADCAST_SENT = 'BROADCAST_SENT', 'Broadcast Sent'
+        ESCALATION_CREATED = 'ESCALATION_CREATED', 'Escalation Created'
+        ESCALATION_SENT_TO_DEAN = 'ESCALATION_SENT_TO_DEAN', 'Escalation Sent to Dean'
+        ESCALATION_RESOLVED = 'ESCALATION_RESOLVED', 'Escalation Resolved'
+
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_logs',
+    )
+    actor_username = models.CharField(max_length=150, blank=True, default='')
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+    action = models.CharField(max_length=40, choices=Action.choices, db_index=True)
+    target = models.CharField(max_length=255, blank=True, default='')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ['-timestamp', '-id']
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError('AuditLog entries are immutable and cannot be modified.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError('AuditLog entries are immutable and cannot be deleted.')
+
+    def __str__(self):
+        who = self.actor_username or 'system'
+        return f'[{self.action}] {who} -> {self.target}'

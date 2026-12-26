@@ -12,11 +12,15 @@ export function validateRequired(value, message = 'This field is required.') {
 }
 
 export function validateName(value) {
-  const cleaned = String(value ?? '').trim();
+  const cleaned = String(value ?? '').trim().replace(/\s+/g, ' ');
 
   if (!cleaned) return 'Enter your full name.';
   if (cleaned.length < 2) return 'Please enter your full name (at least 2 characters).';
   if (cleaned.length > 150) return 'Your name must be 150 characters or fewer.';
+  if (/\d/.test(cleaned)) return 'Name cannot contain numbers.';
+  if (!/^[\p{L}\s'./-]+$/u.test(cleaned)) {
+    return 'Name can only contain letters, spaces, apostrophes, hyphens, periods, and slashes.';
+  }
   return null;
 }
 

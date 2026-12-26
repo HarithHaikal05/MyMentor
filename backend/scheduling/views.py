@@ -39,6 +39,9 @@ from .services import (
 
 from django.utils import timezone
 
+from accounts.audit import log_audit
+from accounts.models import AuditLog
+
 
 # ==========================================
 # AVAILABILITY SLOT API
@@ -289,6 +292,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             slot_id=slot.id,
             purpose=data['purpose']
         )
+        log_audit(
+            AuditLog.Action.BOOKING_CREATED,
+            request=request,
+            target=f'Appointment #{appointment.id}',
+            details={'slot_id': slot.id, 'date': str(slot.date)},
+        )
 
         return Response(
             self.get_serializer(appointment).data,
@@ -313,6 +322,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 'cancellation_reason'
             ]
         )
+        log_audit(
+            AuditLog.Action.BOOKING_CANCELLED,
+            request=request,
+            target=f'Appointment #{cancelled_appointment.id}',
+            details={'reason': serializer.validated_data['cancellation_reason']},
+        )
 
         return Response(
             self.get_serializer(
@@ -328,6 +343,11 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         accepted_appointment = accept_appointment(
             appointment=appointment,
             lecturer=request.user,
+        )
+        log_audit(
+            AuditLog.Action.BOOKING_ACCEPTED,
+            request=request,
+            target=f'Appointment #{accepted_appointment.id}',
         )
         return Response(
             self.get_serializer(accepted_appointment).data,
@@ -346,6 +366,15 @@ class AppointmentViewSet(viewsets.ModelViewSet):
             lecturer=request.user,
             reason=serializer.validated_data['reason'],
             reopen=serializer.validated_data['reopen'],
+        )
+        log_audit(
+            AuditLog.Action.BOOKING_REJECTED,
+            request=request,
+            target=f'Appointment #{rejected_appointment.id}',
+            details={
+                'reason': serializer.validated_data['reason'],
+                'reopen': serializer.validated_data['reopen'],
+            },
         )
         return Response(
             self.get_serializer(rejected_appointment).data,

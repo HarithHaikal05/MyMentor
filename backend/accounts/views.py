@@ -31,11 +31,12 @@ from scheduling.session_views import (
     logout_user,
     serialize_user,
 )
+from .audit import log_audit
 from .emails import (
     send_password_reset_email,
     send_verification_email,
 )
-from .models import CourseGrade, StudentProfile, User
+from .models import AuditLog, CourseGrade, StudentProfile, User
 from .serializers import (
     ChangePasswordSerializer,
     EmailOnlySerializer,
@@ -172,6 +173,13 @@ def signup(request):
 
     register_attempt('signup', ip, settings.SIGNUP_THROTTLE_WINDOW)
     user = serializer.save()
+    log_audit(
+        AuditLog.Action.REGISTER,
+        actor=user,
+        request=request,
+        target=f'User:{user.username}',
+        details={'email': user.email, 'role': user.role},
+    )
 
     return JsonResponse({
         'detail': (
@@ -835,6 +843,12 @@ def approve_student_account(request, student_id):
         student.email_verified = True
         student.email_verified_at = timezone.now()
         student.save(update_fields=['email_verified', 'email_verified_at'])
+        log_audit(
+            AuditLog.Action.USER_APPROVED,
+            request=request,
+            target=f'User:{student.username}',
+            details={'student_id': student.id},
+        )
 
     return JsonResponse({
         'id': student.id,
@@ -906,6 +920,12 @@ def assign_student_advisor(request, student_id):
         }, status=400)
 
     student.save(update_fields=['assigned_advisor'])
+    log_audit(
+        AuditLog.Action.ADVISOR_ASSIGNED,
+        request=request,
+        target=f'User:{student.username}',
+        details={'advisor_id': student.assigned_advisor_id},
+    )
     return JsonResponse({
         'id': student.id,
         'assigned_advisor_id': student.assigned_advisor_id,
@@ -991,9 +1011,33 @@ def _update_student_profile(student, data, *, allow_academic_results=False):
         else ('matric_number', 'programme', 'year_of_study', 'intake_batch', 'current_semester')
     )
     nullable_fields = {'matric_number', 'year_of_study', 'gpa', 'cgpa'}
+    string_fields = {'matric_number', 'programme', 'intake_batch', 'current_semester'}
     for field in allowed_fields:
         if field in data:
             value = data[field]
+            if field == 'year_of_study' and value not in (None, ''):
+                if isinstance(value, bool):
+                    return None, JsonResponse({
+                        'detail': 'Please check your academic profile details and try again.',
+                        'code': 'validation_error',
+                        'fields': {'year_of_study': ['Year of study must be a whole number between 1 and 6.']},
+                    }, status=400)
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    return None, JsonResponse({
+                        'detail': 'Please check your academic profile details and try again.',
+                        'code': 'validation_error',
+                        'fields': {'year_of_study': ['Year of study must be a whole number between 1 and 6.']},
+                    }, status=400)
+            elif field in string_fields and value is not None:
+                if not isinstance(value, str):
+                    return None, JsonResponse({
+                        'detail': 'Please check your academic profile details and try again.',
+                        'code': 'validation_error',
+                        'fields': {field: ['Expected a text value.']},
+                    }, status=400)
+                value = value.strip()
             if value == '' and field in nullable_fields:
                 value = None
             elif value is None and field not in nullable_fields:
@@ -1021,13 +1065,30 @@ def _update_student_profile(student, data, *, allow_academic_results=False):
                         raise DjangoValidationError({
                             f'grades[{idx}]': ['Each grade entry must be an object.']
                         })
+                    for text_key in ('course_code', 'course_name', 'semester', 'grade'):
+                        raw_text = item.get(text_key)
+                        if raw_text is not None and not isinstance(raw_text, str):
+                            raise DjangoValidationError({
+                                f'grades[{idx}].{text_key}': ['Expected a text value.']
+                            })
+                    raw_credits = item.get('credit_hours', 3)
+                    if isinstance(raw_credits, bool):
+                        raise DjangoValidationError({
+                            f'grades[{idx}].credit_hours': ['Credit hours must be a whole number between 1 and 12.']
+                        })
+                    try:
+                        credit_hours = int(raw_credits)
+                    except (TypeError, ValueError):
+                        raise DjangoValidationError({
+                            f'grades[{idx}].credit_hours': ['Credit hours must be a whole number between 1 and 12.']
+                        })
                     entry = CourseGrade(
                         student=student,
                         course_code=(item.get('course_code') or '').strip().upper(),
                         course_name=(item.get('course_name') or '').strip(),
                         semester=(item.get('semester') or '').strip(),
                         grade=(item.get('grade') or '').strip().upper(),
-                        credit_hours=item.get('credit_hours', 3),
+                        credit_hours=credit_hours,
                     )
                     key = (entry.course_code, entry.semester)
                     if key in seen_keys:
@@ -1094,6 +1155,11 @@ def my_academic_profile(request):
     )
     if error_response:
         return error_response
+    log_audit(
+        AuditLog.Action.PROFILE_UPDATED,
+        request=request,
+        target=f'StudentProfile:{request.user.username}',
+    )
     response = JsonResponse(_serialize_profile(profile, student=request.user))
     response['Cache-Control'] = 'private, no-store'
     return response
@@ -1126,6 +1192,13 @@ def admin_student_profile(request, student_id):
     )
     if error_response:
         return error_response
+    has_grades = 'grades' in data
+    log_audit(
+        AuditLog.Action.GRADE_UPDATED if has_grades else AuditLog.Action.PROFILE_UPDATED,
+        request=request,
+        target=f'StudentProfile:{student.username}',
+        details={'grades_updated': has_grades},
+    )
     response = JsonResponse(_serialize_profile(profile, student=student))
     response['Cache-Control'] = 'private, no-store'
     return response

@@ -6,7 +6,9 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts.audit import log_audit
 from accounts.auth_token import create_tab_token, extract_bearer_token
+from accounts.models import AuditLog
 from mymentor.throttling import (
     clear_attempts,
     client_ip,
@@ -123,6 +125,13 @@ def login_with_roles(request, allowed_roles, portal_label='portal'):
             throttle_key,
             settings.LOGIN_THROTTLE_WINDOW,
         )
+        log_audit(
+            AuditLog.Action.LOGIN_FAILED,
+            actor=None,
+            request=request,
+            target=identifier,
+            details={'identifier': identifier},
+        )
         return JsonResponse({
             'detail': (
                 "We couldn't match that username or email and password. "
@@ -172,6 +181,13 @@ def login_with_roles(request, allowed_roles, portal_label='portal'):
 
     clear_attempts('login', throttle_key)
     login(request, user)
+    log_audit(
+        AuditLog.Action.LOGIN,
+        actor=user,
+        request=request,
+        target=f'User:{user.username}',
+        details={'role': user.role},
+    )
 
     payload = serialize_user(user)
     payload['auth_token'] = create_tab_token(user)
@@ -219,9 +235,17 @@ def current_user(request):
 @require_POST
 @csrf_protect
 def logout_user(request):
+    actor = request.user if request.user.is_authenticated else None
     # Preserve the shared cookie when logging out a single token-authenticated tab
     if not extract_bearer_token(request):
         logout(request)
+    if actor is not None:
+        log_audit(
+            AuditLog.Action.LOGOUT,
+            actor=actor,
+            request=request,
+            target=f'User:{actor.username}',
+        )
 
     return JsonResponse({
         'detail': 'Logged out successfully.'

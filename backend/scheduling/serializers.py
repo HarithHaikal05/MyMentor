@@ -77,6 +77,13 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    purpose = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+        max_length=500,
+        error_messages={'blank': 'Please enter the purpose of this consultation.'},
+    )
     venue = serializers.SerializerMethodField()
 
     def get_venue(self, obj):
