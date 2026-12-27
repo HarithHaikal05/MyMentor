@@ -228,9 +228,6 @@ export function Availability(props) {
             <a href="#hours" className="btn">
               + Add availability
             </a>
-            <a href="#hours?mode=block" className="action">
-              Block dates
-            </a>
             <a href="#hours?mode=manage" className="action">
               Manage
             </a>

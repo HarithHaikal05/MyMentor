@@ -424,7 +424,7 @@ function BatchReview({ preview, remove = false }) {
       </h3>
       {!remove && (
         <p>
-          {preview.blocked.length} blocked days · {preview.lunch} lunch overlaps · {preview.skipped}{' '}
+          {preview.lunch} lunch overlaps · {preview.skipped}{' '}
           past or conflicting times skipped
           {preview.blocked.length > 0 && <span> · Blocked on {preview.blocked.map(formatWeekdayDate).join(', ')}</span>}
         </p>
@@ -526,13 +526,10 @@ function RemoveRange({ today, finish }) {
     </Panel>
   );
 }
-export function Hours({ today, blocked, finish, slots, sessions, params }) {
-  const mode = params.mode;
+export function Hours({ today, blocked, finish, slots, params }) {
+  // Older links to the block page now open Manage.
+  const managing = params.mode === 'manage' || params.mode === 'block';
   const [split, setSplit] = useState(false);
-  const [blockDate, selectBlock] = useState('');
-  const affected = sessions.filter((a) => a.when.date === blockDate && a.status === 'scheduled');
-  const waiting = affected.filter((a) => a.booking_status === 'pending').length;
-  const open = slots.filter((s) => s.date === blockDate && !s.private && !s.is_booked).length;
   const location = slots.findLast(
     (s) => s.meeting_format === 'in_person' && !s.is_booked && s.venue,
   )?.venue;
@@ -572,30 +569,35 @@ export function Hours({ today, blocked, finish, slots, sessions, params }) {
       result.count + ' slots published. ' + result.skipped + ' past or overlapping times skipped.',
     );
   }
-  const change = (action) => async (data) => {
-    await send('hours', { action, ...data });
-    finish('availability', action === 'block' ? 'Date blocked.' : 'Date reopened.');
-  };
+  async function unblock({ date }) {
+    await send('hours', { action: 'unblock', date });
+    finish('hours?mode=manage', 'Date reopened.');
+  }
   return (
     <>
       <Heading
-        title={
-          mode === 'block'
-            ? 'Block dates'
-            : mode === 'manage'
-              ? 'Manage availability'
-              : 'Add availability'
-        }
+        title={managing ? 'Manage availability' : 'Add availability'}
         subtitle="Monday–Friday · 08:00–17:30 MYT · Up to 90 days ahead"
       >
         <Link to="availability">Consultation hours</Link>
       </Heading>
-      {mode === 'manage' ? (
+      {managing ? (
         <div className="stack">
           <IndividualSlots slots={slots} />
           <RemoveRange today={today} finish={finish} />
+          {blocked.length > 0 && (
+            <Panel title="Previously blocked dates">
+              <p>Unblocking a date makes eligible slots available to students again.</p>
+              {blocked.map((date) => (
+                <Form key={date} submit={unblock} label="Unblock" tone="pale">
+                  <input type="hidden" name="date" value={date} />
+                  <p>{formatWeekdayDate(date)}</p>
+                </Form>
+              ))}
+            </Panel>
+          )}
         </div>
-      ) : mode !== 'block' ? (
+      ) : (
         <>
           <AvailabilityModes />
           <Panel tone="recurring-hours">
@@ -718,77 +720,12 @@ export function Hours({ today, blocked, finish, slots, sessions, params }) {
               </details>
               <BatchReview preview={preview} />
               <div className="note">
-                Skips weekends, blocked dates, past times and existing slots. Only complete sessions
+                Skips weekends, past times and existing slots. Only complete sessions
                 are published.
               </div>
             </Form>
           </Panel>
         </>
-      ) : (
-        <div className="grid equal">
-          <Panel title="Block a date">
-            <Form
-              submit={change('block')}
-              disabled={!blockDate || !!affected.length || blocked.includes(blockDate)}
-              label="Block date"
-              tone="pale"
-            >
-              <p>
-                Blocking hides availability and prevents new requests for this day. Unblocking
-                restores open times.
-              </p>
-              <label>
-                Date
-                <input
-                  className="input"
-                  type="date"
-                  name="date"
-                  min={today}
-                  max={shift(today, 90)}
-                  required
-                  value={blockDate}
-                  onChange={(e) => selectBlock(e.target.value)}
-                />
-              </label>
-              {blockDate && (
-                <div className="note" aria-live="polite">
-                  {blocked.includes(blockDate) ? (
-                    'Already blocked.'
-                  ) : (
-                    <>
-                      <strong>
-                        {affected.length - waiting} confirmed · {waiting} pending · {open} open
-                        slots
-                      </strong>
-                      {affected.length > 0 && (
-                        <p>
-                          Resolve pending requests and move or cancel confirmed appointments first.
-                        </p>
-                      )}
-                      {affected.map((a) => (
-                        <div key={a.id}>
-                          <Link to={'appointment?id=' + a.id}>
-                            {a.when.start_time.slice(0, 5)} · {a.student_name} ·{' '}
-                            {a.booking_status === 'pending' ? 'Pending' : 'Confirmed'}
-                          </Link>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
-              )}
-            </Form>
-          </Panel>
-          <Panel title="Blocked dates">
-            {!blocked.length && <p>No dates blocked.</p>}
-            {blocked.map((date) => (
-              <Form key={date} submit={change('unblock')} label="Unblock" tone="pale">
-                <input type="hidden" name="date" value={date} />
-                <p>{formatWeekdayDate(date)}</p>
-              </Form>
-            ))}
-          </Panel>
-        </div>
       )}
     </>
   );
