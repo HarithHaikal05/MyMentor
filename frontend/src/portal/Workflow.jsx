@@ -1,5 +1,5 @@
 import { Planner, TimeFields } from './Planner';
-import { useScheduleTime, shift, workday, weekday, monthEnd } from './workdays';
+import { bookingNotice, meetsNotice, noticeHours, useScheduleTime, shift, workday, weekday, monthEnd } from './workdays';
 import { useState, useEffect } from 'react';
 import { apiRequest } from '../lib/api';
 import { formatDateTime, formatWeekdayDate } from '../lib/format';
@@ -109,6 +109,7 @@ function WindowFields({
   return (
     <fieldset>
       <legend>{weekly ? 'Consultation details' : 'Option ' + (Number(index) + 1)}</legend>
+      {weekly && <p>Individual consultation slots will be generated within these hours.</p>}
       <div className="flex">
         {!weekly && <DateField today={today} index={index} />}
         {!perDay && <TimeFields index={index} range={weekly} />}
@@ -178,12 +179,8 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
         ['date', 'start_time', 'end_time', 'meeting_format'].map((key) => [key, values[key + i]]),
       ),
     );
-    if (
-      !lecturer &&
-      !original &&
-      options.some((w) => Date.parse(w.date + 'T' + w.start_time + '+08:00') < Date.now() + 7200000)
-    )
-      throw new Error('Choose a time at least 2 hours from now (Malaysia time).');
+    if (!lecturer && !original && options.some((w) => !meetsNotice(w)))
+      throw new Error(`Choose a time at least ${noticeHours} hours from now (Malaysia time).`);
     if (!review)
       return setReview({
         options,
@@ -287,7 +284,7 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
           )}
           <Panel title="Choosing a time">
             <p>
-              {!lecturer && !original && 'Suggest a time at least 2 hours ahead. Your advisor will review your request. '}Choose{' '}
+              {!lecturer && !original && bookingNotice + ' '}Choose{' '}
               {lecturer ? 'one time' : 'up to three times'} in the next 90 days. Each session lasts
               30 or 60 minutes, Monday–Friday, 08:00–17:30 MYT. The other person must agree before a
               time is reserved.
@@ -543,11 +540,12 @@ export function Hours({ today, finish, slots, params }) {
   const [until, setUntil] = useState(shift(workday(today), 6));
   const last =
     first && (period === 'week' ? shift(first, 6) : period === 'month' ? monthEnd(first) : until);
-  const perDay = split && period !== 'weekly' ? days : null;
+  const perDay = split ? days : null;
   async function publish(data) {
     const values = {
       ...data,
-      weekdays: period === 'weekly' ? [(new Date(first).getUTCDay() + 6) % 7] : days,
+      repeat: 'weekdays',
+      weekdays: days,
     };
     if (perDay) {
       values.schedule = perDay.map((weekday) => ({
@@ -589,7 +587,7 @@ export function Hours({ today, finish, slots, params }) {
           <Panel tone="recurring-hours">
             <Form
               label={preview ? 'Publish availability' : 'Preview slots'}
-              disabled={preview?.count === 0 || (period !== 'weekly' && !days.length)}
+              disabled={preview?.count === 0 || !days.length}
               submit={publish}
               invalidate={() => setPreview(null)}
             >
@@ -602,43 +600,35 @@ export function Hours({ today, finish, slots, params }) {
                       <option value="week">One week</option>
                       <option value="month">One month</option>
                       <option value="custom">Custom date range</option>
-                      <option value="weekly">Same day each week</option>
                     </select>
                   </label>
-                  {period !== 'weekly' && (
-                    <div>
-                      <h4>Available weekdays</h4>
-                      <div className="day-options">
-                        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
-                          <button
-                            key={name}
-                            type="button"
-                            aria-pressed={days.includes(i)}
-                            onClick={() => {
-                              setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
-                              setPreview(null);
-                            }}
-                          >
-                            {name}
-                          </button>
-                        ))}
-                      </div>
-                      {!days.length && <p>Select at least one weekday.</p>}
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={split}
-                          onChange={(e) => setSplit(e.target.checked)}
-                        />{' '}
-                        Set different hours for each weekday
-                      </label>
+                  <div>
+                    <h4>Available weekdays</h4>
+                    <div className="day-options">
+                      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={days.includes(i)}
+                          onClick={() => {
+                            setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
+                            setPreview(null);
+                          }}
+                        >
+                          {name}
+                        </button>
+                      ))}
                     </div>
-                  )}
-                  <input
-                    type="hidden"
-                    name="repeat"
-                    value={period === 'weekly' ? 'weekly' : 'weekdays'}
-                  />
+                    {!days.length && <p>Select at least one weekday.</p>}
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={split}
+                        onChange={(e) => setSplit(e.target.checked)}
+                      />{' '}
+                      Set different hours for each weekday
+                    </label>
+                  </div>
                   <DateField
                     today={today}
                     first={first}

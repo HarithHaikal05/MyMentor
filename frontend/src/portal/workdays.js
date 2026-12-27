@@ -35,11 +35,18 @@ export function bookable(slot) {
   );
 }
 
+export const noticeHours = 2;
+export const bookingNotice = `Request a consultation at least ${noticeHours} hours in advance. Your advisor will review your request.`;
+
+export function meetsNotice(slot, now = Date.now()) {
+  return Date.parse(slot.date + 'T' + slot.start_time + '+08:00') >= now + noticeHours * 3600000;
+}
+
 export function availableToStudents(slot, now = Date.now()) {
   return (
     !slot.private &&
     !slot.is_booked &&
     bookable(slot) &&
-    Date.parse(slot.date + 'T' + slot.start_time + '+08:00') >= now + 86400000
+    meetsNotice(slot, now)
   );
 }

@@ -5,7 +5,7 @@ import { formatWeekdayDate } from '../lib/format';
 import { apiRequest } from '../lib/api';
 import './planner.css';
 
-import { useScheduleTime, shift, workday, weekday, availableToStudents } from './workdays';
+import { noticeHours, useScheduleTime, shift, workday, weekday, availableToStudents } from './workdays';
 const times = Array.from(
   { length: 20 },
   (_, i) => String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
@@ -18,7 +18,7 @@ export function TimeFields({ index = '', slot, range = false, startAt }) {
   return (
     <>
       <label className="grow">
-        Start time
+        {range ? 'Available from' : 'Start time'}
         <select
           className="input"
           name={'start_time' + index}
@@ -35,7 +35,7 @@ export function TimeFields({ index = '', slot, range = false, startAt }) {
         </select>
       </label>
       <label className="grow">
-        End time
+        {range ? 'Available until' : 'End time'}
         <select
           className="input"
           name={'end_time' + index}
@@ -134,8 +134,7 @@ export function Decision({ a, lecturer, finish, quick = false }) {
               </label>
               {!availableToStudents({ ...a.when, is_booked: false }) && (
                 <p>
-                  The 24-hour booking deadline has passed. Students can still suggest a time with
-                  two hours’ notice.
+                  The {noticeHours}-hour booking deadline has passed for this slot.
                 </p>
               )}
             </fieldset>
@@ -334,7 +333,7 @@ export function Planner({
     <Panel title={formatWeekdayDate(date)}>
       {closed ? <p>No consultations on weekends.</p> : (
         <>
-          <p>{compact ? 'Malaysia time · ' : ''}Standard bookings close 24 hours ahead.</p>
+          <p>{compact ? 'Malaysia time · ' : ''}New requests require at least {noticeHours} hours’ notice.</p>
           <div className="day-plan">{rows}</div>
         </>
       )}

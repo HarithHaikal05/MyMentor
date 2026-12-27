@@ -1,5 +1,5 @@
 import { Planner, TimeFields } from './Planner';
-import { workday, availableToStudents, useScheduleTime } from './workdays';
+import { bookingNotice, workday, availableToStudents, useScheduleTime } from './workdays';
 import { useState } from 'react';
 import { AvailabilityModes, Venue } from './Workflow';
 import Calendar from '../components/scheduling/Calendar';
@@ -68,7 +68,8 @@ export function Cancel({ session, finish }) {
 }
 export function Booking({ slots: published, user, finish }) {
   const now = useScheduleTime();
-  const available = published.filter((s) => availableToStudents(s, now));
+  const [checkedAt, setCheckedAt] = useState(0);
+  const available = published.filter((s) => availableToStudents(s, Math.max(now, checkedAt)));
   const multipleFormats = new Set(available.map((s) => s.meeting_format)).size > 1;
   const [review, setReview] = useState(null);
   const [topic, setTopic] = useState('');
@@ -87,6 +88,10 @@ export function Booking({ slots: published, user, finish }) {
             label="Submit booking request"
             back="appointments"
             action={async () => {
+              if (!availableToStudents(review)) {
+                setCheckedAt(Date.now());
+                return;
+              }
               const a = await bookAppointment({ slot: review.id, purpose: topic.trim() });
               finish('appointment?id=' + a.id, 'Request sent. Awaiting lecturer approval.');
             }}
@@ -117,6 +122,7 @@ export function Booking({ slots: published, user, finish }) {
           user.assigned_advisor && 'Choose a date and time with ' + user.assigned_advisor.name + '.'
         }
       />
+      {review && <p role="alert">This time is no longer available. Please choose another time.</p>}
       {multipleFormats && (
         <div className="tabs flex">
           {[
@@ -142,7 +148,7 @@ export function Booking({ slots: published, user, finish }) {
       )}
       {!slots.length ? (
         <Panel title="No available times">
-          <p>Available times require at least 24 hours' notice.</p>
+          <p>{bookingNotice}</p>
           {!user.assigned_advisor && <Link to="advisor">Check advisor details</Link>}
         </Panel>
       ) : (
@@ -156,9 +162,7 @@ export function Booking({ slots: published, user, finish }) {
                 setId(null);
               }}
             />
-            <div className="note">
-              Available times require at least 24 hours' notice.
-            </div>
+            <div className="note">{bookingNotice}</div>
           </div>
           <Panel title={formatWeekdayDate(day[0]?.date || date)}>
             <div className="flex booking-times" role="group" aria-label="Available times in Malaysia">

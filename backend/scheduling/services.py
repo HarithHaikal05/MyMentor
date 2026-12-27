@@ -261,12 +261,12 @@ def remove_availability(slot, lecturer):
 # BOOK APPOINTMENT
 # ==========================================
 
-MIN_NOTICE = timedelta(hours=24)
+MIN_NOTICE = timedelta(hours=2)
 
 
-def check_notice(day, start, minimum=MIN_NOTICE):
-    if slot_datetime(day, start) < timezone.now() + minimum:
-        raise ValidationError(f"Please request a meeting at least {minimum // timedelta(hours=1)} hours in advance.")
+def check_notice(day, start):
+    if slot_datetime(day, start) < timezone.now() + MIN_NOTICE:
+        raise ValidationError(f"Please request a meeting at least {MIN_NOTICE // timedelta(hours=1)} hours in advance.")
 
 
 def check_pending(student, lecturer):

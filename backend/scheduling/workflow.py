@@ -121,7 +121,7 @@ def submit_options(request, student, lecturer, previous=None):
     for idx, w in enumerate(windows):
         check_window(student, lecturer, w, original)
         if request.user == student and not original:
-            check_notice(w["date"], w["start_time"], timedelta(hours=2))
+            check_notice(w["date"], w["start_time"])
         if any(x['date'] == w['date'] and x['start_time'] < w['end_time']
                and x['end_time'] > w['start_time'] for x in windows[:idx]):
             raise ValidationError("Choose distinct, non-overlapping options.")

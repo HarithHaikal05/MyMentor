@@ -252,14 +252,29 @@ class WorkflowTests(APITestCase):
         separate.refresh_from_db()
         self.assertTrue(separate.is_active)
 
-    def test_24_hour_cutoff_inclusive(self):
+    def test_published_slot_two_hour_cutoff_inclusive(self):
         slot = AvailabilitySlot.objects.create(lecturer=self.l, **self.w)
-        cutoff = self.now - timedelta(days=1, minutes=4)
+        cutoff = self.now - timedelta(hours=2, minutes=4)
         with patch('django.utils.timezone.now', return_value=cutoff+timedelta(seconds=1)):
             self.post(self.s, 'appointments', 400, slot=slot.pk, purpose=self.topic)
             self.assertEqual(self.client.get('/api/scheduling/slots/').data, [])
         with patch('django.utils.timezone.now', return_value=cutoff):
+            rows = self.client.get('/api/scheduling/slots/').data
+            self.assertEqual([row['id'] for row in rows], [slot.pk])
             self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)
+            self.assertEqual(Appointment.objects.get(slot=slot).booking_status, 'pending')
+
+    def test_unused_slot_closes_without_attendance_or_consultation(self):
+        slot = AvailabilitySlot.objects.create(lecturer=self.l, **self.w)
+        self.client.force_authenticate(self.s)
+        with patch('django.utils.timezone.now', return_value=self.now - timedelta(hours=1)):
+            self.assertEqual(self.client.get('/api/scheduling/slots/').data, [])
+        with patch('django.utils.timezone.now', return_value=self.now + timedelta(days=1)):
+            update_expired_appointments()
+            self.assertEqual(self.client.get('/api/scheduling/slots/').data, [])
+        self.assertTrue(AvailabilitySlot.objects.filter(pk=slot.pk).exists())
+        self.assertFalse(Appointment.objects.exists())
+        self.assertFalse(PostConsultationRecord.objects.exists())
 
     def test_pending_limit_across_both_channels_and_close_on_rejection(self):
         later = dict(self.w, start_time='11:00', end_time='11:30')
