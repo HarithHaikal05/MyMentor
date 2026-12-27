@@ -1,3 +1,4 @@
+import { availableToStudents, useScheduleTime } from './workdays';
 import { useId } from 'react';
 import { CalendarPlus, NotebookPen, Mail, BookOpen } from 'lucide-react';
 import { formatWeekdayDate, formatTime, initials } from '../lib/format';
@@ -169,6 +170,7 @@ export default function Dashboard({
   people,
   past,
   slots = [],
+  blocked = [],
   sentimentSummary = null,
 }) {
   const hour = Number(
@@ -184,8 +186,8 @@ export default function Dashboard({
   );
   const pendingCount =
     pendingBookings.length + requests.filter((p) => p.state === 'pending').length;
-  const futureSlots = slots.filter((s) => s.date >= today);
-  const openSlots = futureSlots.filter((s) => !s.is_booked);
+  const now = useScheduleTime();
+  const openSlots = slots.filter((s) => availableToStudents(s, now, blocked));
   const concerningCount = sentimentSummary?.concerning_count || 0;
   const date = formatWeekdayDate(today);
   return (
@@ -211,13 +213,13 @@ export default function Dashboard({
           </p>
         </div>
         {!lecturer && (
-          <a className="btn orange" href="#request">
+          <a className="btn orange" href={pendingCount ? '#appointments?show=requests' : '#book'}>
             <CalendarPlus />
-            Suggest another time
+            {pendingCount ? 'View pending request' : 'Book a consultation'}
           </a>
         )}
       </div>
-      {(pendingBookings.length > 0 || requests.some((p) => p.state === 'pending')) && (
+      {lecturer && pendingCount > 0 && (
         <div className="note">
           <Link to="appointments?show=requests">
             View pending requests · {pendingCount}
@@ -291,7 +293,7 @@ export default function Dashboard({
             {/* Hours */}
             <Panel
               tone="dash-card-hours"
-              title="Availability"
+              title={'Availability · ' + openSlots.length + ' open'}
               action={<Link to="availability">Manage availability</Link>}
             >
               {openSlots.length > 0 ? (
@@ -307,10 +309,10 @@ export default function Dashboard({
                   ))}
                 </ul>
               ) : (
-                <p>No upcoming open consultation slots published yet.</p>
+                <p>No slots currently available to students.</p>
               )}
               <div className="bottom">
-                <Link to="slot">Add a time slot</Link>
+                <Link to="hours">Add availability</Link>
               </div>
             </Panel>
 
@@ -372,9 +374,9 @@ export default function Dashboard({
             >
               <Event session={next} />
               <div className="bottom">
-                <a className="btn" href={next ? '#appointment?id=' + next.id : '#book'}>
-                  {next ? 'View appointment' : 'Find a time'}
-                </a>
+                {next && (
+                  <a className="btn" href={'#appointment?id=' + next.id}>View appointment</a>
+                )}
                 <Link to="appointments">All appointments</Link>
               </div>
             </Panel>

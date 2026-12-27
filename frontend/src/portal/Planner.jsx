@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Panel, Link } from './shared';
 import Calendar from '../components/scheduling/Calendar';
 import { formatWeekdayDate } from '../lib/format';
 import { apiRequest } from '../lib/api';
 import './planner.css';
 
-import { shift, weekday, availableToStudents } from './workdays';
+import { useScheduleTime, shift, weekday, availableToStudents } from './workdays';
 const times = Array.from(
   { length: 20 },
   (_, i) => String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
@@ -85,7 +85,7 @@ export function Decision({ a, lecturer, finish, quick = false }) {
           Your advisor must approve this time. If they have not responded by the start time, the
           request expires.
         </p>
-        <Link to={'cancel?id=' + a.id}>Cancel request</Link>
+        <Link to={'cancel?id=' + a.id}>Withdraw request</Link>
       </Panel>
     );
   const controls = (
@@ -187,13 +187,13 @@ function Week({ date, select, slots, blocked, bookings, proposals, today, now })
           const waiting = sessions.filter(
             (a) => a.booking_status === 'pending' && a.status === 'scheduled',
           ).length;
-          const open = slots.filter((s) => s.date === d && availableToStudents(s, now)).length;
+          const open = slots.filter((s) => s.date === d && availableToStudents(s, now, blocked)).length;
           return (
             <button key={d} aria-pressed={date === d} onClick={() => select(d)}>
               <strong>{formatWeekdayDate(d)}</strong>
               <small>
                 {blocked.includes(d) ? 'Blocked' : open + ' available'} ·{' '}
-                {sessions.length - waiting} booked ·{' '}
+                {sessions.filter((a) => a.booking_status === 'accepted').length} confirmed ·{' '}
                 {waiting + proposals.filter((w) => w.date === d).length} pending
               </small>
             </button>
@@ -216,11 +216,7 @@ export function Planner({
 }) {
   const [weekly, toggle] = useState(false);
   const [date, select] = useState(initial);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useScheduleTime();
   const bookings = sessions.filter((a) => a.status !== 'cancelled');
   const proposals = requests
     .filter((p) => p.state === 'pending')

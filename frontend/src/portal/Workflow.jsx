@@ -1,5 +1,5 @@
 import { Planner, TimeFields } from './Planner';
-import { shift, workday, weekday, monthEnd } from './workdays';
+import { useScheduleTime, shift, workday, weekday, monthEnd } from './workdays';
 import { useState, useEffect } from 'react';
 import { apiRequest } from '../lib/api';
 import { formatDateTime, formatWeekdayDate } from '../lib/format';
@@ -62,7 +62,21 @@ export function Venue({ format, initial }) {
     </label>
   );
 }
+export function AvailabilityModes({ single = false }) {
+  return (
+    <nav className="tabs flex availability-modes" aria-label="Add availability">
+      <a href="#slot" className={single ? 'btn' : 'btn pale'} aria-current={single ? 'page' : undefined}>
+        Single slot
+      </a>
+      <a href="#hours" className={single ? 'btn pale' : 'btn'} aria-current={!single ? 'page' : undefined}>
+        Recurring hours
+      </a>
+    </nav>
+  );
+}
+
 function WindowFields({
+  endDate,
   perDay,
   index = '',
   today,
@@ -94,6 +108,7 @@ function WindowFields({
             }}
           />
         </label>
+        {endDate}
         {!perDay && <TimeFields index={index} range={weekly} />}
       </div>
       {perDay &&
@@ -106,6 +121,15 @@ function WindowFields({
               </div>
             ),
         )}
+      {weekly && (
+        <label>
+          Session duration
+          <select className="input" name="duration">
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+          </select>
+        </label>
+      )}
       <label>
         Meeting format
         <select
@@ -261,12 +285,12 @@ export function RequestForm({ params, requests, sessions, user, lecturer, today,
           )}
           <Panel title="Choosing a time">
             <p>
-              {!lecturer && !original && 'Request at least 2 hours ahead. '}Choose{' '}
+              {!lecturer && !original && 'Suggest a time at least 2 hours ahead. Your advisor will review your request. '}Choose{' '}
               {lecturer ? 'one time' : 'up to three times'} in the next 90 days. Each session lasts
               30 or 60 minutes, Monday–Friday, 08:00–17:30 MYT. The other person must agree before a
               time is reserved.
             </p>
-            {!lecturer && (
+            {!lecturer && !original && !params.reply && (
               <div className="bottom">
                 <Link to="book">See available slots</Link>
               </div>
@@ -401,7 +425,8 @@ function BatchReview({ preview, remove = false }) {
       {!remove && (
         <p>
           {preview.blocked.length} blocked days · {preview.lunch} lunch overlaps · {preview.skipped}{' '}
-          past or occupied times skipped
+          past or conflicting times skipped
+          {preview.blocked.length > 0 && <span> · Blocked on {preview.blocked.map(formatWeekdayDate).join(', ')}</span>}
         </p>
       )}
       {preview.count === 0 ? (
@@ -421,6 +446,36 @@ function BatchReview({ preview, remove = false }) {
     </section>
   );
 }
+function IndividualSlots({ slots }) {
+  const now = useScheduleTime();
+  const editable = slots.filter((s) => !s.private && !s.is_booked &&
+    Date.parse(s.date + 'T' + s.start_time + '+08:00') > now);
+  const dates = [...new Set(editable.map((s) => s.date))];
+  const [selected, select] = useState('');
+  const date = dates.includes(selected) ? selected : dates[0];
+  return (
+    <Panel title="Individual slots" tone="stack">
+      {!date ? <p>No future unbooked slots to manage.</p> : (
+        <>
+          <label>
+            Date
+            <select className="input" value={date} onChange={(e) => select(e.target.value)}>
+              {dates.map((d) => <option key={d} value={d}>{formatWeekdayDate(d)}</option>)}
+            </select>
+          </label>
+          {editable.filter((s) => s.date === date).map((s) => (
+            <div className="flex" key={s.id}>
+              <Timing slot={s} />
+              <Link to={'slot?id=' + s.id}>Edit</Link>
+              <Link to={'remove?id=' + s.id}>Remove</Link>
+            </div>
+          ))}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function RemoveRange({ today, finish }) {
   const [preview, set] = useState(null);
   async function remove(data) {
@@ -433,7 +488,7 @@ function RemoveRange({ today, finish }) {
     }
   }
   return (
-    <Panel title="Remove availability">
+    <Panel title="Bulk removal">
       <p>
         Only future, unbooked public slots within these dates will be removed. Pending and confirmed
         appointments stay in place.
@@ -483,6 +538,7 @@ export function Hours({ today, blocked, finish, slots, sessions, params }) {
   )?.venue;
   const [first, setFirst] = useState(workday(today));
   const [days, setDays] = useState([0, 1, 2, 3, 4]);
+  const [gap, setGap] = useState(0);
   const [lunch, setLunch] = useState(false);
   const [preview, setPreview] = useState(null);
   const [period, setPeriod] = useState('week');
@@ -528,7 +584,7 @@ export function Hours({ today, blocked, finish, slots, sessions, params }) {
             ? 'Block dates'
             : mode === 'manage'
               ? 'Manage availability'
-              : 'Create availability'
+              : 'Add availability'
         }
         subtitle="Monday–Friday · 08:00–17:30 MYT · Up to 90 days ahead"
       >
@@ -536,150 +592,138 @@ export function Hours({ today, blocked, finish, slots, sessions, params }) {
       </Heading>
       {mode === 'manage' ? (
         <div className="stack">
-          <Panel title="Individual times">
-            <p>
-              Choose a date on your calendar and expand Manage slots to edit or remove individual
-              times.
-            </p>
-            <Link to="availability">View calendar</Link> <Link to="slot">Add a time slot</Link>
-          </Panel>
+          <IndividualSlots slots={slots} />
           <RemoveRange today={today} finish={finish} />
         </div>
       ) : mode !== 'block' ? (
-        <Panel title="Weekly schedule">
-          <Form
-            label={preview ? 'Publish availability' : 'Preview slots'}
-            disabled={preview?.count === 0 || (period !== 'weekly' && !days.length)}
-            submit={publish}
-            invalidate={() => setPreview(null)}
-          >
-            <div className="flex">
-              {[
-                ['week', 'One week'],
-                ['month', 'One month'],
-                ['custom', 'Custom range'],
-                ['weekly', 'Repeat weekly'],
-              ].map(([id, text]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={period === id}
-                  className={'btn ' + (period === id ? '' : 'pale')}
-                  onClick={() => {
-                    setPeriod(id);
-                    setPreview(null);
-                  }}
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
-            {period !== 'weekly' && (
-              <div>
-                <h4>Available weekdays</h4>
-                <div className="day-options">
-                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-pressed={days.includes(i)}
-                      onClick={() => {
-                        setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
-                        setPreview(null);
-                      }}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-                {!days.length && <p>Select at least one weekday.</p>}
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={split}
-                    onChange={(e) => setSplit(e.target.checked)}
-                  />{' '}
-                  Set different hours for each weekday
-                </label>
-              </div>
-            )}
-            <input
-              type="hidden"
-              name="repeat"
-              value={period === 'weekly' ? 'weekly' : 'weekdays'}
-            />
-            <WindowFields
-              today={today}
-              weekly
-              perDay={perDay}
-              location={location}
-              first={first}
-              setFirst={setFirst}
+        <>
+          <AvailabilityModes />
+          <Panel tone="recurring-hours">
+            <Form
+              label={preview ? 'Publish availability' : 'Preview slots'}
+              disabled={preview?.count === 0 || (period !== 'weekly' && !days.length)}
+              submit={publish}
+              invalidate={() => setPreview(null)}
             >
-              {true}
-            </WindowFields>
-            <label>
-              End date
+              <label>
+                Schedule length
+                <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
+                  <option value="week">One week</option>
+                  <option value="month">One month</option>
+                  <option value="custom">Custom date range</option>
+                  <option value="weekly">Same day each week</option>
+                </select>
+              </label>
+              {period !== 'weekly' && (
+                <div>
+                  <h4>Available weekdays</h4>
+                  <div className="day-options">
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-pressed={days.includes(i)}
+                        onClick={() => {
+                          setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
+                          setPreview(null);
+                        }}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  {!days.length && <p>Select at least one weekday.</p>}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={split}
+                      onChange={(e) => setSplit(e.target.checked)}
+                    />{' '}
+                    Set different hours for each weekday
+                  </label>
+                </div>
+              )}
               <input
-                required
-                className="input"
-                name="until"
-                type="date"
-                min={first}
-                max={shift(today, 90)}
-                value={last}
-                readOnly={period === 'week' || period === 'month'}
-                onChange={(e) => setUntil(e.target.value)}
+                type="hidden"
+                name="repeat"
+                value={period === 'weekly' ? 'weekly' : 'weekdays'}
               />
-            </label>
-            <div className="flex">
-              <label>
-                Session length
-                <select className="input" name="duration">
-                  <option value="30">30 minutes</option>
-                  <option value="60">1 hour</option>
-                </select>
-              </label>
-              <label>
-                Break
-                <select className="input" name="gap">
-                  {[0, 30, 60, 90, 120].map((n) => (
-                    <option key={n} value={n}>
-                      {n ? n + ' minutes' : 'None'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label>
-              <input type="checkbox" checked={lunch} onChange={(e) => setLunch(e.target.checked)} />{' '}
-              Leave a lunch break
-            </label>
-            {lunch && (
-              <div className="flex">
-                {['lunch_start', 'lunch_end'].map((name, n) => (
-                  <label key={name}>
-                    {n ? 'Resume at' : 'Break starts'}
-                    <select name={name} className="input" defaultValue={n ? '13:00' : '12:00'}>
-                      {Array.from(
-                        { length: 20 },
-                        (_, i) =>
-                          String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
-                      ).map((time) => (
-                        <option key={time}>{time}</option>
+              <WindowFields
+                today={today}
+                weekly
+                perDay={perDay}
+                location={location}
+                first={first}
+                setFirst={(date) => {
+                  setFirst(date);
+                  if (date > until) setUntil(date);
+                }}
+                endDate={period === 'week' || period === 'month' ? (
+                  <div>
+                    <input type="hidden" name="until" value={last} />
+                    {last && <span aria-live="polite">Ends {formatWeekdayDate(last)}</span>}
+                  </div>
+                ) : (
+                  <label>
+                    End date
+                    <input required className="input" name="until" type="date"
+                      min={first} max={shift(today, 90)} value={until}
+                      onChange={(e) => setUntil(e.target.value)} />
+                  </label>
+                )}
+              >
+                {true}
+              </WindowFields>
+              <details className="optional-breaks">
+                <summary>
+                  Optional breaks
+                  {gap > 0 && ' · ' + gap + ' min gap'}
+                  {lunch && ' · Lunch enabled'}
+                </summary>
+                <div className="stack">
+                  <label>
+                    Gap between sessions
+                    <select className="input" name="gap" value={gap}
+                      onChange={(e) => setGap(Number(e.target.value))}>
+                      {[0, 30, 60, 90, 120].map((n) => (
+                        <option key={n} value={n}>
+                          {n ? n + ' minutes' : 'None'}
+                        </option>
                       ))}
                     </select>
                   </label>
-                ))}
+                  <label>
+                    <input type="checkbox" checked={lunch} onChange={(e) => setLunch(e.target.checked)} />{' '}
+                    Include lunch break
+                  </label>
+                  {lunch && (
+                    <div className="flex">
+                      {['lunch_start', 'lunch_end'].map((name, n) => (
+                        <label key={name}>
+                          {n ? 'Resume at' : 'Break starts'}
+                          <select name={name} className="input" defaultValue={n ? '13:00' : '12:00'}>
+                            {Array.from(
+                              { length: 20 },
+                              (_, i) =>
+                                String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
+                            ).map((time) => (
+                              <option key={time}>{time}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </details>
+              <BatchReview preview={preview} />
+              <div className="note">
+                Skips weekends, blocked dates, past times and existing slots. Only complete sessions
+                are published.
               </div>
-            )}
-            <BatchReview preview={preview} />
-            <div className="note">
-              Skips weekends, blocked dates, past times and existing slots. Only complete sessions
-              are published.
-            </div>
-          </Form>
-        </Panel>
+            </Form>
+          </Panel>
+        </>
       ) : (
         <div className="grid equal">
           <Panel title="Block a date">

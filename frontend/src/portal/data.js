@@ -80,7 +80,7 @@ export async function loadPortal(user) {
     due,
     completed,
     slots: slots
-      .filter((s) => lecturer || availableToStudents(s))
+      .filter((s) => lecturer || availableToStudents(s, Date.now(), workflow.blocked))
       .sort(sortSlots),
   };
 }

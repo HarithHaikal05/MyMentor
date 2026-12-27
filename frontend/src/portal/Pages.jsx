@@ -345,7 +345,8 @@ function Directory({ people, semester, params, past, query, setQuery }) {
     </>
   );
 }
-function Profile({ lecturer, person, semester, upcoming, past, completed }) {
+function Profile({ lecturer, person, semester, upcoming, past, completed, pendingBookings, requests }) {
+  const pending = pendingBookings.length > 0 || requests.some((p) => p.state === 'pending');
   const mine = (a) => (lecturer ? a.student === person.id : a.when.lecturer === person.id);
   const next = person && upcoming.find(mine);
   return (
@@ -382,7 +383,11 @@ function Profile({ lecturer, person, semester, upcoming, past, completed }) {
               {next ? (
                 <Link to={'appointment?id=' + next.id}>View appointment</Link>
               ) : (
-                !lecturer && <Link to="book">Book a consultation</Link>
+                !lecturer && (
+                  <Link to={pending ? 'appointments?show=requests' : 'book'}>
+                    {pending ? 'View pending request' : 'Book a consultation'}
+                  </Link>
+                )
               )}
             </Panel>
           </div>
@@ -513,6 +518,7 @@ export default function Pages(props) {
   if (page === 'hours' && lecturer) return <Hours {...props} />;
   if (page === 'appointments') {
     const pending = props.requests.filter((p) => p.state === 'pending');
+    const count = pending.length + props.pendingBookings.length;
     const list =
       params.show === 'requests'
         ? pending
@@ -533,16 +539,15 @@ export default function Pages(props) {
     return (
       <>
         <Heading title="Appointments" subtitle="Your consultation schedule and history.">
-          <div className="flex">
-            {!lecturer && (
-              <a className="btn" href="#request">
-                Suggest another time
-              </a>
-            )}
-            <a className="btn pale" href={lecturer ? '#availability' : '#book'}>
-              {lecturer ? 'Consultation hours' : 'Book available slot'}
-            </a>
-          </div>
+          {lecturer ? (
+            <Link to="availability">Consultation hours</Link>
+          ) : count ? (
+            params.show !== 'requests' && (
+              <a className="btn" href="#appointments?show=requests">View pending request</a>
+            )
+          ) : (
+            <a className="btn" href="#book">Book a consultation</a>
+          )}
         </Heading>
         <Tabs
           {...props}
@@ -551,7 +556,7 @@ export default function Pages(props) {
             requests:
               (lecturer ? 'Awaiting approval' : 'Pending') +
               ' · ' +
-              (pending.length + props.pendingBookings.length),
+              count,
             past: 'Past',
             cancelled: 'Cancelled',
           }}
@@ -567,11 +572,16 @@ export default function Pages(props) {
               empty={
                 params.show === 'requests'
                   ? 'No pending requests.'
-                  : 'No appointments in this view.'
+                  : params.show === 'past' || params.show === 'cancelled'
+                    ? 'No appointments in this view. Check Upcoming for scheduled consultations.'
+                    : count
+                      ? 'No upcoming appointments. Check pending requests for updates.'
+                      : lecturer
+                        ? 'No upcoming appointments. Add consultation hours to receive bookings.'
+                        : 'No upcoming appointments. Book a consultation with your advisor.'
               }
             />
           )}
-          {!items.length&&!list.length&&<Link to={lecturer?'availability':params.show==='requests'?'request':'book'}>{lecturer?'Manage consultation hours':params.show==='requests'?'Suggest a time':'Find an available slot'}</Link>}
           <div className="bottom">
             <button className="action" onClick={props.refresh}>
               Refresh appointments

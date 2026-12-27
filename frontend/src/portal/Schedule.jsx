@@ -1,7 +1,7 @@
 import { Planner, TimeFields } from './Planner';
-import { workday } from './workdays';
+import { workday, availableToStudents, useScheduleTime } from './workdays';
 import { useState } from 'react';
-import { Venue } from './Workflow';
+import { AvailabilityModes, Venue } from './Workflow';
 import Calendar from '../components/scheduling/Calendar';
 import {
   bookAppointment,
@@ -45,36 +45,40 @@ function Submit({ children, action, label, back, danger }) {
   );
 }
 export function Cancel({ session, finish }) {
+  const pending = session.booking_status === 'pending';
   return (
-    <Panel title="Cancel appointment">
+    <Panel title={pending ? 'Withdraw request' : 'Cancel appointment'}>
       <Event session={session} />
       <Submit
-        label="Confirm cancellation"
+        label={pending ? 'Withdraw request' : 'Confirm cancellation'}
         danger
         back={'appointment?id=' + session.id}
         action={async ({ reason }) => {
           await cancelAppointment(session.id, reason.trim());
-          finish('appointments?show=cancelled', 'Appointment cancelled.');
+          finish('appointments?show=cancelled', pending ? 'Request withdrawn.' : 'Appointment cancelled.');
         }}
       >
         <label>
-          Reason for cancellation
+          {pending ? 'Reason for withdrawal' : 'Reason for cancellation'}
           <textarea className="input" name="reason" required minLength={3} maxLength={500} />
         </label>
       </Submit>
     </Panel>
   );
 }
-export function Booking({ slots: available, user, finish }) {
+export function Booking({ slots: published, user, finish, blocked }) {
+  const now = useScheduleTime();
+  const available = published.filter((s) => availableToStudents(s, now, blocked));
+  const multipleFormats = new Set(available.map((s) => s.meeting_format)).size > 1;
   const [review, setReview] = useState(null);
   const [topic, setTopic] = useState('');
   const [format, setFormat] = useState('');
-  const slots = available.filter((s) => !format || s.meeting_format === format);
+  const slots = available.filter((s) => !multipleFormats || !format || s.meeting_format === format);
   const [date, setDate] = useState('');
   const [id, setId] = useState();
   const day = slots.filter((s) => s.date === (date || slots[0]?.date));
-  const slot = id == null ? day[0] : day.find((s) => s.id === id);
-  if (review)
+  const slot = day.find((s) => s.id === id);
+  if (review && slot?.id === review.id)
     return (
       <>
         <Heading title="Review booking" />
@@ -112,10 +116,8 @@ export function Booking({ slots: available, user, finish }) {
         subtitle={
           user.assigned_advisor && 'Choose a date and time with ' + user.assigned_advisor.name + '.'
         }
-      >
-        <Link to="request">Suggest another time</Link>
-      </Heading>
-      {available.length > 0 && (
+      />
+      {multipleFormats && (
         <div className="tabs flex">
           {[
             ['', 'All formats'],
@@ -140,18 +142,14 @@ export function Booking({ slots: available, user, finish }) {
       )}
       {!slots.length ? (
         <Panel title="No available times">
-          <p>There are no matching slots at least 24 hours ahead.</p>
-          {user.assigned_advisor ? (
-            <Link to="request">Suggest another time</Link>
-          ) : (
-            <Link to="advisor">Check advisor details</Link>
-          )}
+          <p>Available times require at least 24 hours' notice.</p>
+          {!user.assigned_advisor && <Link to="advisor">Check advisor details</Link>}
         </Panel>
       ) : (
         <div className="grid equal">
           <div className="mm-scheduling">
             <Calendar
-              selectedDate={slot?.date || date}
+              selectedDate={day[0]?.date || date}
               availableDates={slots.map((s) => s.date)}
               onDateSelect={(value) => {
                 setDate(value);
@@ -159,24 +157,30 @@ export function Booking({ slots: available, user, finish }) {
               }}
             />
             <div className="note">
-              Select a highlighted day. Only slots at least 24 hours ahead are shown.
+              Available times require at least 24 hours' notice.
             </div>
           </div>
-          <Panel title={formatWeekdayDate(slot?.date || date)}>
+          <Panel title={formatWeekdayDate(day[0]?.date || date)}>
+            <div className="flex booking-times" role="group" aria-label="Available times in Malaysia">
+              {day.map((s) => (
+                <button
+                  type="button"
+                  key={s.id}
+                  aria-pressed={s.id === id}
+                  className={'btn ' + (id === s.id ? '' : 'pale')}
+                  onClick={() => {
+                    setReview(null);
+                    setId(s.id);
+                  }}
+                >
+                  {formatTime(s.start_time)} – {formatTime(s.end_time)}
+                </button>
+              ))}
+            </div>
             {slot ? (
               <Submit back="appointments" label="Review booking" action={() => setReview(slot)}>
-                <div className="flex">
-                  {day.map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      aria-pressed={s.id === slot.id}
-                      className={'btn ' + (slot.id === s.id ? '' : 'pale')}
-                      onClick={() => setId(s.id)}
-                    >
-                      {formatTime(s.start_time)}
-                    </button>
-                  ))}
+                <div className="note">
+                  <Timing slot={slot} />
                 </div>
                 <label>
                   Discussion topic
@@ -191,14 +195,17 @@ export function Booking({ slots: available, user, finish }) {
                     placeholder="What would you like to discuss?"
                   />
                 </label>
-                <div className="note">
-                  <Timing slot={slot} />
-                </div>
               </Submit>
             ) : (
-              <p>That time is no longer available. Choose another date.</p>
+              <p>{day.length ? 'Select a time to continue.' : 'Choose another available date.'}</p>
             )}
           </Panel>
+        </div>
+      )}
+      {user.assigned_advisor && (
+        <div className="bottom flex">
+          <strong>Can't find a suitable time?</strong>
+          <a className={slots.length ? 'action' : 'btn'} href="#request">Suggest another time</a>
         </div>
       )}
     </>
@@ -219,16 +226,13 @@ export function Availability(props) {
         >
           <div className="flex">
             <a href="#hours" className="btn">
-              Create availability
+              + Add availability
             </a>
             <a href="#hours?mode=block" className="action">
               Block dates
             </a>
             <a href="#hours?mode=manage" className="action">
-              Manage availability
-            </a>
-            <a href="#slot" className="action">
-              + Add a time slot
+              Manage
             </a>
           </div>
         </Heading>
@@ -256,9 +260,10 @@ export function Availability(props) {
     );
   return (
     <>
-      <Heading title={current ? 'Edit time slot' : 'Add a time slot'}>
+      <Heading title={current ? 'Edit time slot' : 'Add availability'}>
         <Link to="availability">Availability</Link>
       </Heading>
+      {!current && <AvailabilityModes single />}
       <div className="grid equal">
         <div className="mm-scheduling">
           <Calendar

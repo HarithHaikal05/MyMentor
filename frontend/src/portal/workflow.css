@@ -31,3 +31,42 @@
   height: auto;
   min-height: 46px;
 }
+
+.campus .optional-breaks {
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+.campus .optional-breaks summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.campus .optional-breaks > div {
+  margin-top: 12px;
+}
+.campus .recurring-hours .workflow {
+  margin-top: 0;
+}
+.campus .recurring-hours .day-options {
+  margin-bottom: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.campus .day-options [aria-pressed='false'] {
+  background: transparent;
+  color: inherit;
+}
+.campus :is(.availability-modes, .workflow, .day-plan, .mm-scheduling, .booking-times) :focus-visible {
+  outline: 3px solid var(--p);
+  outline-offset: 3px;
+}
+.campus .booking-times {
+  margin-bottom: 12px;
+}
+.campus .availability-modes .btn {
+  white-space: normal;
+}
+@media (max-width: 540px) {
+  .campus .availability-modes .btn {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+}

@@ -1,3 +1,14 @@
+import { useState, useEffect } from 'react';
+
+export function useScheduleTime() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 export const shift = (day, n) =>
   new Date(Date.parse(day) + 86400000 * n).toISOString().slice(0, 10);
 export const weekday = (day) => [1, 2, 3, 4, 5].includes(new Date(day).getUTCDay());
@@ -24,8 +35,9 @@ export function bookable(slot) {
   );
 }
 
-export function availableToStudents(slot, now = Date.now()) {
+export function availableToStudents(slot, now = Date.now(), blocked = []) {
   return (
+    !blocked.includes(slot.date) &&
     !slot.private &&
     !slot.is_booked &&
     bookable(slot) &&
