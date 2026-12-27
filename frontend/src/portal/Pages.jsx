@@ -3,7 +3,7 @@ import { Planner, Decision } from './Planner';
 import AcademicProfile from './AcademicProfile';
 import { LiveSession, RequestForm, RequestList, Proposal, Hours } from './Workflow';
 import { useMemo, useState } from 'react';
-import { BellRing, Check, ChevronRight } from 'lucide-react';
+import { BellRing, Check, ChevronRight, RefreshCw } from 'lucide-react';
 import { formatWeekdayDate, initials } from '../lib/format';
 import { notificationsApi } from '../modules/notifications/api';
 import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
@@ -262,7 +262,7 @@ function Alerts({
     </>
   );
 }
-function Tabs({ page, params, options }) {
+function Tabs({ page, params, options, children }) {
   return (
     <div className="tabs flex">
       {Object.entries(options).map(([key, label]) => (
@@ -274,6 +274,7 @@ function Tabs({ page, params, options }) {
           {label}
         </a>
       ))}
+      {children}
     </div>
   );
 }
@@ -540,7 +541,7 @@ export default function Pages(props) {
       <>
         <Heading title="Appointments" subtitle="Your consultation schedule and history.">
           {lecturer ? (
-            <Link to="availability">Consultation hours</Link>
+            <Link to="availability">Availability</Link>
           ) : count ? (
             params.show !== 'requests' && (
               <a className="btn" href="#appointments?show=requests">View pending request</a>
@@ -555,19 +556,24 @@ export default function Pages(props) {
             upcoming: 'Upcoming',
             requests:
               (lecturer ? 'Awaiting approval' : 'Pending') +
-              ' · ' +
-              count,
+              (count ? ' · ' + count : ''),
             past: 'Past',
             cancelled: 'Cancelled',
           }}
-        />
-        <Panel>
+        >
+          <button className="action appointment-refresh" onClick={props.refresh}
+            title="Refresh appointments" aria-label="Refresh appointments">
+            <RefreshCw size={17} aria-hidden="true" />
+          </button>
+        </Tabs>
+        <Panel tone="appointment-list">
           <RequestList items={list} />
           {lecturer && params.show==='requests' && items.length>0 ? items.map(a=><div className="approval-row" key={a.id}>
-            <Sessions items={[a]} lecturer/><Decision a={a} lecturer finish={finish} quick/>
+            <Sessions items={[a]} lecturer appointmentRow /><Decision a={a} lecturer finish={finish} quick/>
           </div>) : (!list.length || items.length > 0) && (
             <Sessions
               items={items}
+              appointmentRow
               lecturer={lecturer}
               empty={
                 params.show === 'requests'
@@ -582,11 +588,6 @@ export default function Pages(props) {
               }
             />
           )}
-          <div className="bottom">
-            <button className="action" onClick={props.refresh}>
-              Refresh appointments
-            </button>
-          </div>
         </Panel>
       </>
     );

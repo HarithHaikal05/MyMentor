@@ -5,7 +5,7 @@ import { formatWeekdayDate } from '../lib/format';
 import { apiRequest } from '../lib/api';
 import './planner.css';
 
-import { useScheduleTime, shift, weekday, availableToStudents } from './workdays';
+import { useScheduleTime, shift, workday, weekday, availableToStudents } from './workdays';
 const times = Array.from(
   { length: 20 },
   (_, i) => String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
@@ -18,7 +18,7 @@ export function TimeFields({ index = '', slot, range = false, startAt }) {
   return (
     <>
       <label className="grow">
-        Start (MYT)
+        Start time
         <select
           className="input"
           name={'start_time' + index}
@@ -35,7 +35,7 @@ export function TimeFields({ index = '', slot, range = false, startAt }) {
         </select>
       </label>
       <label className="grow">
-        End (MYT)
+        End time
         <select
           className="input"
           name={'end_time' + index}
@@ -161,20 +161,42 @@ export function Decision({ a, lecturer, finish, quick = false }) {
   return quick ? controls : <Panel title="Pending approval">{controls}</Panel>;
 }
 
-function Week({ date, select, slots, bookings, proposals, today, now }) {
+function dailyActivity(slots, bookings, proposals, now) {
+  const days = new Map();
+  function add(date, status) {
+    if (!days.has(date)) days.set(date, {});
+    const day = days.get(date);
+    day[status] = (day[status] || 0) + 1;
+  }
+  for (const slot of slots) {
+    if (slot.private || slot.is_booked) continue;
+    if (availableToStudents(slot, now)) add(slot.date, 'Available');
+    else if (Date.parse(slot.date + 'T' + slot.start_time + '+08:00') > now)
+      add(slot.date, 'Booking closed');
+  }
+  for (const a of bookings) {
+    if (a.booking_status === 'accepted') add(a.when.date, 'Confirmed');
+    if (a.booking_status === 'pending' && a.status === 'scheduled') add(a.when.date, 'Pending');
+  }
+  for (const p of proposals) {
+    for (const date of new Set(p.options.map((w) => w.date))) add(date, 'Pending');
+  }
+  return days;
+}
+
+function Week({ date, select, activity }) {
   const monday = shift(date, -((new Date(date).getUTCDay() + 6) % 7));
   return (
     <Panel title={'Week of ' + formatWeekdayDate(monday)}>
       <div className="flex">
         {[
           [-7, 'Previous'],
-          [0, 'Today'],
           [7, 'Next'],
         ].map(([offset, label]) => (
           <button
             className="action"
             key={label}
-            onClick={() => select(offset ? shift(date, offset) : today)}
+            onClick={() => select(shift(date, offset))}
           >
             {label}
           </button>
@@ -183,18 +205,16 @@ function Week({ date, select, slots, bookings, proposals, today, now }) {
       <div className="week-days">
         {Array.from({ length: 5 }, (_, i) => {
           const d = shift(monday, i);
-          const sessions = bookings.filter((a) => a.when.date === d);
-          const waiting = sessions.filter(
-            (a) => a.booking_status === 'pending' && a.status === 'scheduled',
-          ).length;
-          const open = slots.filter((s) => s.date === d && availableToStudents(s, now)).length;
+          const counts = Object.entries(activity.get(d) || {});
           return (
             <button key={d} aria-pressed={date === d} onClick={() => select(d)}>
               <strong>{formatWeekdayDate(d)}</strong>
-              <small>
-                {open + ' available'} ·{' '}
-                {sessions.filter((a) => a.booking_status === 'accepted').length} confirmed ·{' '}
-                {waiting + proposals.filter((w) => w.date === d).length} pending
+              <small className="week-counts">
+                {counts.length ? counts.map(([status, count]) => (
+                  <span className={'plan-state ' + status} key={status}>
+                    {count} {status.toLowerCase()}
+                  </span>
+                )) : 'No availability'}
               </small>
             </button>
           );
@@ -214,15 +234,16 @@ export function Planner({
   finish,
 }) {
   const [weekly, toggle] = useState(false);
+  const [calendarKey, resetMonth] = useState(0);
   const [date, select] = useState(initial);
   const now = useScheduleTime();
   const bookings = sessions.filter((a) => a.status !== 'cancelled');
-  const proposals = requests
-    .filter((p) => p.state === 'pending')
-    .flatMap((p) => p.options.map((w) => ({ ...w, p })));
-  const days = [
-    ...new Set([...slots, ...bookings.map((a) => a.when), ...proposals].map((w) => w.date)),
-  ];
+  const pendingRequests = requests.filter((p) => p.state === 'pending');
+  const proposals = pendingRequests.flatMap((p) => p.options.map((w) => ({ ...w, p })));
+  const decisions = pendingRequests.filter((p) => !p.mine);
+  const waiting = bookings.filter((a) => a.status === 'scheduled' && a.booking_status === 'pending');
+  const approvalCount = waiting.length + decisions.length;
+  const activity = dailyActivity(slots, bookings, pendingRequests, now);
   const closed = !weekday(date);
   const groups = [];
   times.slice(0, -1).forEach((t, i) => {
@@ -311,70 +332,78 @@ export function Planner({
   ));
   const timeline = (
     <Panel title={formatWeekdayDate(date)}>
-      <p>08:00 – 17:30 · Malaysia time · Standard bookings close 24 hours ahead</p>
-      <div className="day-plan">{rows}</div>
+      {closed ? <p>No consultations on weekends.</p> : (
+        <>
+          <p>{compact ? 'Malaysia time · ' : ''}Standard bookings close 24 hours ahead.</p>
+          <div className="day-plan">{rows}</div>
+        </>
+      )}
     </Panel>
   );
   if (compact) return timeline;
   return (
-    <div className="grid equal">
-      <div className="stack">
-        <div className="flex">
-          {['Month', 'Week'].map((v, i) => (
-            <button
-              key={v}
-              className={'btn ' + (weekly === !!i ? '' : 'pale')}
-              aria-pressed={weekly === !!i}
-              onClick={() => toggle(!!i)}
-            >
-              {v}
-            </button>
-          ))}
-          {!weekly && (
-            <button className="action" onClick={() => select(today)}>
-              Today
-            </button>
-          )}
-        </div>
+    <div className="stack availability-plan">
+      <div className="flex">
+        {['Month', 'Week'].map((v, i) => (
+          <button
+            key={v}
+            className={'btn ' + (weekly === !!i ? '' : 'pale')}
+            aria-pressed={weekly === !!i}
+            onClick={() => {
+              if (i) select(workday(date));
+              toggle(!!i);
+            }}
+          >
+            {v}
+          </button>
+        ))}
+        <button className="action" onClick={() => {
+          select(today);
+          resetMonth((key) => key + 1);
+          if (!weekday(today)) toggle(false);
+        }}>
+          Today
+        </button>
+      </div>
+      <div className="grid equal">
         {weekly ? (
-          <Week {...{ date, select, slots, bookings, proposals, today, now }} />
+          <Week {...{ date, select, activity }} />
         ) : (
           <div className="mm-scheduling">
             <Calendar
+              key={calendarKey}
               browse
               selectedDate={date}
-              availableDates={days}
+              activity={activity}
               onDateSelect={select}
             />
           </div>
         )}
-        <Panel title="Awaiting approval">
-          {!bookings.some((a) => a.status === 'scheduled' && a.booking_status === 'pending') &&
-            !requests.some((p) => p.state === 'pending' && !p.mine) && (
-              <p>No requests awaiting your decision.</p>
-            )}
-          {bookings
-            .filter((a) => a.status === 'scheduled' && a.booking_status === 'pending')
-            .map((a) => (
-              <div className="item" key={a.id}>
-                <Link to={'appointment?id=' + a.id}>
-                  {a.student_name} · {a.when.date} · {a.when.start_time.slice(0, 5)}
-                </Link>
-              </div>
-            ))}
-          {requests
-            .filter((p) => p.state === 'pending' && !p.mine)
-            .map((p) => (
-              <div className="item" key={p.id}>
-                <Link to={'proposal?id=' + p.id}>
-                  {p.name} · {p.purpose}
-                </Link>
-              </div>
-            ))}
-          <Link to="appointments?show=requests">View all requests</Link>
-        </Panel>
+        <div className="stack">
+          {timeline}
+          {approvalCount === 0 ? (
+            <p className="approval-empty">No requests awaiting approval.</p>
+          ) : (
+            <Panel title={'Awaiting approval · ' + approvalCount}>
+              {waiting.map((a) => (
+                <div className="item" key={a.id}>
+                  <Link to={'appointment?id=' + a.id}>
+                    {a.student_name} · {a.when.date} · {a.when.start_time.slice(0, 5)}
+                  </Link>
+                </div>
+              ))}
+              {decisions.map((p) => (
+                <div className="item" key={p.id}>
+                  <Link to={'proposal?id=' + p.id}>
+                    {p.name} · {p.purpose}
+                  </Link>
+                </div>
+              ))}
+              <Link to="appointments?show=requests">View all requests</Link>
+            </Panel>
+          )}
+        </div>
       </div>
-      {timeline}
     </div>
   );
 }

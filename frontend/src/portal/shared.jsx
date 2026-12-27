@@ -1,5 +1,5 @@
 import { bookingLabel, attendanceLabel } from './status';
-import { Clock, CalendarDays, NotebookPen } from 'lucide-react';
+import { Clock, CalendarDays, NotebookPen, ChevronRight } from 'lucide-react';
 import { formatTime, formatDate } from '../lib/format';
 export function Link({ to, children }) {
   return (
@@ -63,6 +63,7 @@ export function Sessions({
   items,
   lecturer,
   records = false,
+  appointmentRow = false,
   empty = 'No consultations to show.',
 }) {
   if (!items.length) return <p>{empty}</p>;
@@ -78,8 +79,9 @@ export function Sessions({
       <div className="grow">
         <h3>{lecturer ? a.student_name : a.purpose}</h3>
         <p>
-          {lecturer ? a.purpose + ' · ' : ''}
+          {lecturer && (appointmentRow ? <>{a.purpose}<br /></> : a.purpose + ' · ')}
           {formatDate(a.when.date)} · {formatTime(a.when.start_time)}
+          {appointmentRow && a.when.end_time && ` – ${formatTime(a.when.end_time)}`}
           {['ended', 'incomplete', 'completed'].includes(a.status) && ' · ' + attendanceLabel(a)}
           {a.cancellation_reason && ' · ' + a.cancellation_reason}
         </p>
@@ -91,6 +93,7 @@ export function Sessions({
       >
         {bookingLabel(a)}
       </span>
+      {appointmentRow && <ChevronRight size={18} aria-hidden="true" />}
     </a>
   ));
 }

@@ -75,40 +75,42 @@ export function AvailabilityModes({ single = false }) {
   );
 }
 
+function DateField({ today, index = '', first, setFirst }) {
+  return (
+    <label>
+      {setFirst ? 'First date' : 'Date'}
+      <input
+        className="input"
+        name={'date' + index}
+        type="date"
+        min={today}
+        max={shift(today, 90)}
+        required
+        value={first}
+        onChange={(e) => {
+          const d = e.target.value;
+          e.target.setCustomValidity(d && !weekday(d) ? 'Choose Monday to Friday.' : '');
+          setFirst?.(d);
+        }}
+      />
+    </label>
+  );
+}
+
 function WindowFields({
-  endDate,
   perDay,
   index = '',
   today,
   children,
   weekly = false,
-  first,
-  setFirst,
   location,
 }) {
   const [format, setFormat] = useState('in_person');
   return (
     <fieldset>
-      <legend>{weekly ? 'Consultation hours' : 'Option ' + (Number(index) + 1)}</legend>
+      <legend>{weekly ? 'Consultation details' : 'Option ' + (Number(index) + 1)}</legend>
       <div className="flex">
-        <label>
-          {weekly ? 'First date' : 'Date'}
-          <input
-            className="input"
-            name={'date' + index}
-            type="date"
-            min={today}
-            max={shift(today, 90)}
-            required
-            value={first}
-            onChange={(e) => {
-              const d = e.target.value;
-              e.target.setCustomValidity(d && !weekday(d) ? 'Choose Monday to Friday.' : '');
-              setFirst?.(d);
-            }}
-          />
-        </label>
-        {endDate}
+        {!weekly && <DateField today={today} index={index} />}
         {!perDay && <TimeFields index={index} range={weekly} />}
       </div>
       {perDay &&
@@ -574,7 +576,7 @@ export function Hours({ today, finish, slots, params }) {
         title={managing ? 'Manage availability' : 'Add availability'}
         subtitle="Monday–Friday · 08:00–17:30 MYT · Up to 90 days ahead"
       >
-        <Link to="availability">Consultation hours</Link>
+        <Link to="availability">Back to availability</Link>
       </Heading>
       {managing ? (
         <div className="stack">
@@ -591,75 +593,78 @@ export function Hours({ today, finish, slots, params }) {
               submit={publish}
               invalidate={() => setPreview(null)}
             >
-              <label>
-                Schedule length
-                <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
-                  <option value="week">One week</option>
-                  <option value="month">One month</option>
-                  <option value="custom">Custom date range</option>
-                  <option value="weekly">Same day each week</option>
-                </select>
-              </label>
-              {period !== 'weekly' && (
-                <div>
-                  <h4>Available weekdays</h4>
-                  <div className="day-options">
-                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
-                      <button
-                        key={name}
-                        type="button"
-                        aria-pressed={days.includes(i)}
-                        onClick={() => {
-                          setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
-                          setPreview(null);
-                        }}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                  {!days.length && <p>Select at least one weekday.</p>}
+              <div className="hours-columns">
+                <fieldset>
+                  <legend>Schedule</legend>
                   <label>
-                    <input
-                      type="checkbox"
-                      checked={split}
-                      onChange={(e) => setSplit(e.target.checked)}
-                    />{' '}
-                    Set different hours for each weekday
+                    Schedule length
+                    <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
+                      <option value="week">One week</option>
+                      <option value="month">One month</option>
+                      <option value="custom">Custom date range</option>
+                      <option value="weekly">Same day each week</option>
+                    </select>
                   </label>
-                </div>
-              )}
-              <input
-                type="hidden"
-                name="repeat"
-                value={period === 'weekly' ? 'weekly' : 'weekdays'}
-              />
-              <WindowFields
-                today={today}
-                weekly
-                perDay={perDay}
-                location={location}
-                first={first}
-                setFirst={(date) => {
-                  setFirst(date);
-                  if (date > until) setUntil(date);
-                }}
-                endDate={period === 'week' || period === 'month' ? (
-                  <div>
-                    <input type="hidden" name="until" value={last} />
-                    {last && <span aria-live="polite">Ends {formatWeekdayDate(last)}</span>}
-                  </div>
-                ) : (
-                  <label>
-                    End date
-                    <input required className="input" name="until" type="date"
-                      min={first} max={shift(today, 90)} value={until}
-                      onChange={(e) => setUntil(e.target.value)} />
-                  </label>
-                )}
-              >
-                {true}
-              </WindowFields>
+                  {period !== 'weekly' && (
+                    <div>
+                      <h4>Available weekdays</h4>
+                      <div className="day-options">
+                        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
+                          <button
+                            key={name}
+                            type="button"
+                            aria-pressed={days.includes(i)}
+                            onClick={() => {
+                              setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i]);
+                              setPreview(null);
+                            }}
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                      {!days.length && <p>Select at least one weekday.</p>}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={split}
+                          onChange={(e) => setSplit(e.target.checked)}
+                        />{' '}
+                        Set different hours for each weekday
+                      </label>
+                    </div>
+                  )}
+                  <input
+                    type="hidden"
+                    name="repeat"
+                    value={period === 'weekly' ? 'weekly' : 'weekdays'}
+                  />
+                  <DateField
+                    today={today}
+                    first={first}
+                    setFirst={(date) => {
+                      setFirst(date);
+                      if (date > until) setUntil(date);
+                    }}
+                  />
+                  {period === 'week' || period === 'month' ? (
+                    <div>
+                      <input type="hidden" name="until" value={last} />
+                      {last && <span aria-live="polite">Ends on {formatWeekdayDate(last)}</span>}
+                    </div>
+                  ) : (
+                    <label>
+                      End date
+                      <input required className="input" name="until" type="date"
+                        min={first} max={shift(today, 90)} value={until}
+                        onChange={(e) => setUntil(e.target.value)} />
+                    </label>
+                  )}
+                </fieldset>
+                <WindowFields weekly perDay={perDay} location={location}>
+                  {true}
+                </WindowFields>
+              </div>
               <details className="optional-breaks">
                 <summary>
                   Optional breaks

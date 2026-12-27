@@ -39,7 +39,7 @@ function Submit({ children, action, label, back, danger }) {
         <button disabled={busy} className={'btn ' + (danger ? 'danger' : '')}>
           {busy ? 'Saving…' : label}
         </button>
-        <a href={'#' + back}>Go back</a>
+        {back && <a href={'#' + back}>Go back</a>}
       </div>
     </form>
   );
@@ -222,7 +222,7 @@ export function Availability(props) {
       <>
         <Heading
           title="Availability"
-          subtitle="Select a day to view availability and requests · Mon–Fri, 08:00–17:30 MYT."
+          subtitle="Monday–Friday · 08:00–17:30 MYT"
         >
           <div className="flex">
             <a href="#hours" className="btn">
@@ -233,7 +233,7 @@ export function Availability(props) {
             </a>
           </div>
         </Heading>
-        <Planner {...props} initial={params.date || today} />
+        <Planner {...props} initial={params.date || workday(today)} />
       </>
     );
   if (((params.id || remove) && !current) || current?.is_booked)
@@ -257,8 +257,11 @@ export function Availability(props) {
     );
   return (
     <>
-      <Heading title={current ? 'Edit time slot' : 'Add availability'}>
-        <Link to="availability">Availability</Link>
+      <Heading
+        title={current ? 'Edit time slot' : 'Add availability'}
+        subtitle="Monday–Friday · 08:00–17:30 MYT · Up to 90 days ahead"
+      >
+        <Link to="availability">Back to availability</Link>
       </Heading>
       {!current && <AvailabilityModes single />}
       <div className="grid equal">
@@ -270,9 +273,8 @@ export function Availability(props) {
             onDateSelect={setDate}
           />
         </div>
-        <Panel title={formatWeekdayDate(date)}>
+        <Panel title={formatWeekdayDate(date)} tone="single-slot">
           <Submit
-            back="availability"
             label="Save time slot"
             action={async (fields) => {
               const values = { ...fields, date };
@@ -281,7 +283,7 @@ export function Availability(props) {
               finish('availability?date=' + date, 'Time slot saved.');
             }}
           >
-            <div className="flex">
+            <div className="slot-times">
               <TimeFields slot={current} startAt={params.start} />
             </div>
             <label>

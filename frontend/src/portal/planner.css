@@ -43,10 +43,6 @@
   color: #12614d;
   background: #d8f7ea;
 }
-.campus .plan-state.Weekend {
-  color: #94263b;
-  background: #fbe3e7;
-}
 .campus .day-options,
 .campus .week-days {
   display: grid;
@@ -143,3 +139,76 @@
 .campus .plan-state.Booking { background: #eeeaf5; color: #564968; }
 .campus .day-range { padding-block: .75rem; border-bottom: 1px solid #ded6e7; }
 .campus .day-range strong { min-width: 6rem; }
+
+.campus .availability-plan .activity-dots,
+.campus .availability-plan .week-counts {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.campus .availability-plan .activity-dots {
+  position: absolute;
+  bottom: 3px;
+  gap: 2px;
+}
+.campus .availability-plan .activity-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #756e82;
+}
+.campus .availability-plan .activity-dot.Available { background: #078264; }
+.campus .availability-plan .activity-dot.Confirmed { background: #7434aa; }
+.campus .availability-plan .activity-dot.Pending { background: #c35c00; }
+.campus .availability-plan .mm-calendar-day .activity-dot {
+  width: 5px;
+  height: 5px;
+}
+.campus .availability-plan .selected .activity-dot {
+  box-shadow: 0 0 0 1px white;
+}
+.campus .availability-plan .past-day:not(.selected) > span:first-child {
+  opacity: .76;
+}
+.campus .availability-plan .mm-calendar-legend {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.campus .availability-plan .approval-empty {
+  font-size: .9rem;
+  padding-inline: 6px;
+}
+.campus .tabs .appointment-refresh {
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.campus .appointment-list .item > svg {
+  flex-shrink: 0;
+}
+.campus :is(.availability-plan, .single-slot, .appointment-list) :focus-visible,
+.campus .appointment-refresh:focus-visible {
+  outline: 2px solid var(--p);
+  outline-offset: 3px;
+}
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Available { background: #51d9ac; }
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Confirmed { background: #c491f4; }
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Pending { background: #ffb663; }
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Booking { background: #bbc0cd; }
+@media (max-width: 540px) {
+  .campus .appointment-list a.item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .campus .appointment-list a.item > .pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .campus .appointment-list a.item > svg {
+    grid-area: 1 / 3;
+  }
+}

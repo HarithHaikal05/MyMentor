@@ -24,6 +24,7 @@ export default function Calendar({
   onDateSelect,
   allowAllDates = false,
   browse = false,
+  activity,
 }) {
   const today = getToday();
   const lastDate = new Date(Date.parse(today) + 90 * 86400000).toISOString().slice(0, 10);
@@ -132,6 +133,8 @@ export default function Calendar({
             const isAvailable =
               availableDates.includes(date);
 
+            const counts = activity?.get(date);
+            const markers = Object.keys(counts || {});
             const isSelected =
               selectedDate === date;
 
@@ -156,7 +159,7 @@ export default function Calendar({
                 type="button"
                 disabled={isDisabled}
                 aria-label={`${dateLabel}${
-                  browse && isAvailable ? ', scheduled activity' : isAvailable
+                  browse ? markers.map((key) => ', ' + counts[key] + ' ' + key).join('') : isAvailable
                     ? ', consultation slots available'
                     : ''
                 }`}
@@ -167,6 +170,7 @@ export default function Calendar({
                 className={[
                   'mm-calendar-day',
                   isAvailable && 'available',
+                  browse && date < today && 'past-day',
                   isSelected && 'selected',
                   isToday && 'today',
                   allowAllDates && 'selectable',
@@ -175,6 +179,11 @@ export default function Calendar({
               >
                 <span>{day}</span>
 
+                {markers.length > 0 && (
+                  <span className="activity-dots" aria-hidden="true">
+                    {markers.map((key) => <i className={'activity-dot ' + key} key={key} />)}
+                  </span>
+                )}
                 {isAvailable && (
                   <span
                     className="mm-calendar-dot"
@@ -188,10 +197,17 @@ export default function Calendar({
       </div>
 
       <div className="mm-calendar-legend">
-        <span className="mm-legend-item">
-          <span className="mm-legend-square" />
-          {browse ? 'Scheduled activity' : allowAllDates ? 'Has time slots' : 'Available'}
-        </span>
+        {browse ? ['Available', 'Confirmed', 'Pending', 'Booking closed'].map((key) => (
+          <span className="mm-legend-item" key={key}>
+            <i className={'activity-dot ' + key} aria-hidden="true" />
+            {key}
+          </span>
+        )) : (
+          <span className="mm-legend-item">
+            <span className="mm-legend-square" />
+            {allowAllDates ? 'Has time slots' : 'Available'}
+          </span>
+        )}
 
         <span className="mm-legend-item">
           <span className="mm-legend-square selected" />
