@@ -130,15 +130,54 @@
 }
 
 .campus.unified-topbar .nav > a {
-  height: auto;
-  padding: 8px 14px;
-  gap: 7px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 11px;
+  gap: 0;
+  justify-content: center;
   border-radius: 999px;
   color: #463a5b;
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
-  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
+  overflow: hidden;
+  transition:
+    padding 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    gap 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 420ms ease,
+    color 420ms ease,
+    box-shadow 420ms ease,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.campus.unified-topbar .nav > a svg {
+  flex-shrink: 0;
+}
+
+.campus.unified-topbar .nav > a .nav-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transform: translateX(-6px);
+  transition:
+    max-width 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 580ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.campus.unified-topbar .nav > a:hover,
+.campus.unified-topbar .nav > a:focus-visible {
+  padding: 0 15px 0 12px;
+  gap: 8px;
+}
+
+.campus.unified-topbar .nav > a:hover .nav-label,
+.campus.unified-topbar .nav > a:focus-visible .nav-label {
+  max-width: 140px;
+  opacity: 1;
+  transform: translateX(0);
 }
 
 .campus.unified-topbar.faculty .nav > a:nth-child(5) {
@@ -158,10 +197,7 @@
   background: rgba(255, 255, 255, 0.78);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow:
-    0 4px 14px rgba(76, 29, 115, 0.12),
-    inset 0 0 0 1px rgba(76, 29, 115, 0.20),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(76, 29, 115, 0.24);
 }
 
 .campus.unified-topbar .nav > a.active:after {
@@ -187,10 +223,7 @@
   background: rgba(255, 255, 255, 0.82);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow:
-    0 4px 14px rgba(180, 83, 9, 0.12),
-    inset 0 0 0 1.5px rgba(217, 119, 6, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 0 0 1.5px rgba(217, 119, 6, 0.44);
 }
 
 .campus.unified-topbar.faculty .nav > a.active svg {

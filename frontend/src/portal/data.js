@@ -2,6 +2,7 @@ import { availableToStudents } from './workdays';
 import { apiRequest } from '../lib/api';
 import { getAppointments, getAvailabilitySlots } from '../services/schedulingApi';
 import { notificationsApi } from '../modules/notifications/api';
+import { getSentimentOverview } from '../sentiment/api';
 
 export const localDate = () =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
@@ -10,11 +11,12 @@ const sortSlots = (a, b) => timeKey(a).localeCompare(timeKey(b));
 export async function loadPortal(user) {
   const lecturer = user.role === 'lecturer';
   // History reconciles expired appointments before the schedule is read.
-  const [history, terms, alerts, students] = await Promise.allSettled([
+  const [history, terms, alerts, students, sentiment] = await Promise.allSettled([
     apiRequest('/history/', { base: '/api/consultation' }),
     notificationsApi.getSemesters(),
     notificationsApi.getAlerts(user.role.toUpperCase()),
     lecturer ? apiRequest('/advisees/', { base: '/api/accounts' }) : [],
+    lecturer ? getSentimentOverview() : null,
   ]);
   const [appointments, slots, workflow] = await Promise.all([
     getAppointments(),
@@ -68,6 +70,8 @@ export async function loadPortal(user) {
     today,
     semester,
     people,
+    sentimentSummary: sentiment.status === 'fulfilled' ? sentiment.value?.summary || null : null,
+    sentimentItems: sentiment.status === 'fulfilled' ? sentiment.value?.items || [] : [],
     alerts: alerts.value || [],
     sessions,
     upcoming,

@@ -22,47 +22,20 @@ function formatScore(score) {
   return `${sign}${score.toFixed(2)}`;
 }
 
-function formatPct(ratio, digits = 1) {
+function formatPct(ratio, digits = 0) {
   if (typeof ratio !== 'number' || Number.isNaN(ratio)) return '—';
   return `${(ratio * 100).toFixed(digits)}%`;
 }
 
-function formatPolarityPct(score) {
-  if (typeof score !== 'number' || Number.isNaN(score)) return null;
-  const clamped = Math.max(-1, Math.min(1, score));
-  const positivePct = Math.round(((clamped + 1) / 2) * 100);
-  return {
-    positivePct,
-    negativePct: 100 - positivePct,
-  };
-}
-
-function getHeroSentimentDisplay(sentiment) {
-  if (!sentiment) return null;
+function getHeroSentimentLabel(sentiment) {
+  if (!sentiment) return '';
   const pos = sentiment.scores?.positive ?? 0;
   const neu = sentiment.scores?.neutral ?? 0;
   const neg = sentiment.scores?.negative ?? 0;
-  const polarity = formatPolarityPct(sentiment.compound_score);
 
-  if (sentiment.label === 'Concerning') {
-    return {
-      primary: `${formatPct(neg)} Negative`,
-      secondary: `${formatPct(pos)} Positive · ${formatPct(neu)} Neutral`,
-      polarity,
-    };
-  }
-  if (sentiment.label === 'Positive') {
-    return {
-      primary: `${formatPct(pos)} Positive`,
-      secondary: `${formatPct(neg)} Negative · ${formatPct(neu)} Neutral`,
-      polarity,
-    };
-  }
-  return {
-    primary: `${formatPct(neu)} Neutral`,
-    secondary: `${formatPct(pos)} Positive · ${formatPct(neg)} Negative`,
-    polarity,
-  };
+  if (sentiment.label === 'Concerning') return `${formatPct(neg)} Negative`;
+  if (sentiment.label === 'Positive') return `${formatPct(pos)} Positive`;
+  return `${formatPct(neu)} Neutral`;
 }
 
 function formatDate(dateStr) {
@@ -260,7 +233,7 @@ export default function SentimentOverview() {
           <div className="stack side">
             <Panel
               tone={sentiment?.label === 'Concerning' ? 'plum stack' : 'stack'}
-              title={sentiment?.label === 'Concerning' ? undefined : 'VADER sentiment breakdown'}
+              title={sentiment?.label === 'Concerning' ? undefined : 'Sentiment breakdown'}
             >
               {sentiment?.label === 'Concerning' && (
                 <div className="cap">
@@ -270,30 +243,20 @@ export default function SentimentOverview() {
               )}
 
               {sentiment ? (() => {
-                const hero = getHeroSentimentDisplay(sentiment);
+                const heroLabel = getHeroSentimentLabel(sentiment);
                 const posPct = (sentiment.scores?.positive ?? 0) * 100;
                 const neuPct = (sentiment.scores?.neutral ?? 0) * 100;
                 const negPct = (sentiment.scores?.negative ?? 0) * 100;
                 return (
                 <>
                   <div className="sentiment-score-hero">
-                    <span className="sentiment-score-num">
-                      {hero.primary}
-                    </span>
-                    <span className="sentiment-score-scale">
-                      {hero.secondary}
-                    </span>
-                    {hero.polarity && (
-                      <span className="sentiment-score-polarity">
-                        Overall index: {hero.polarity.positivePct}% positive / {hero.polarity.negativePct}% negative (VADER {formatScore(sentiment.compound_score)})
-                      </span>
-                    )}
+                    <span className="sentiment-score-num">{heroLabel}</span>
                   </div>
 
                   <div
                     className="sentiment-split-bar"
                     role="img"
-                    aria-label={`Positive ${posPct.toFixed(1)}%, Neutral ${neuPct.toFixed(1)}%, Negative ${negPct.toFixed(1)}%`}
+                    aria-label={`Positive ${Math.round(posPct)}%, Neutral ${Math.round(neuPct)}%, Negative ${Math.round(negPct)}%`}
                   >
                     <span className="sentiment-bar-pos" style={{ width: `${posPct}%` }} />
                     <span className="sentiment-bar-neu" style={{ width: `${neuPct}%` }} />
@@ -316,7 +279,7 @@ export default function SentimentOverview() {
                   </div>
 
                   <div className="sentiment-tokens-block">
-                    <div className="sentiment-label">Preprocessed NLP tokens</div>
+                    <div className="sentiment-label">Key words</div>
                     {sentiment.lemmatized_tokens?.length > 0 ? (
                       <div className="sentiment-tokens">
                         {sentiment.lemmatized_tokens.map((tok, idx) => (
@@ -385,25 +348,30 @@ export default function SentimentOverview() {
         }
       >
         <div className="distribution" aria-hidden="true">
-          <span style={{ flex: summary.positive_count, background: '#167561' }} />
-          <span style={{ flex: summary.neutral_count, background: '#7c3aed' }} />
-          <span style={{ flex: summary.concerning_count, background: '#d97706' }} />
-          <span style={{ flex: summary.pending_analysis_count, background: '#c9c2d6' }} />
+          <span className="sentiment-bar-pos" style={{ flex: summary.positive_count }} />
+          <span className="sentiment-bar-neu" style={{ flex: summary.neutral_count }} />
+          <span className="sentiment-bar-neg" style={{ flex: summary.concerning_count }} />
+          <span className="sentiment-bar-pending" style={{ flex: summary.pending_analysis_count }} />
         </div>
 
-        {summary.analyzed_count > 0 && (
-          <div className="sentiment-summary-pcts">
-            <span className="sentiment-pct-dot is-pos">
-              Positive {Math.round((summary.positive_count / summary.analyzed_count) * 100)}%
-            </span>
-            <span className="sentiment-pct-dot is-neu">
-              Neutral {Math.round((summary.neutral_count / summary.analyzed_count) * 100)}%
-            </span>
-            <span className="sentiment-pct-dot is-neg">
-              Concerning {Math.round((summary.concerning_count / summary.analyzed_count) * 100)}%
-            </span>
-          </div>
-        )}
+        {summary.analyzed_count > 0 && (() => {
+          const posShare = Math.round((summary.positive_count / summary.analyzed_count) * 100);
+          const neuShare = Math.round((summary.neutral_count / summary.analyzed_count) * 100);
+          const negShare = Math.round((summary.concerning_count / summary.analyzed_count) * 100);
+          return (
+            <div className="sentiment-summary-pcts">
+              {posShare > 0 && (
+                <span className="sentiment-pct-dot is-pos">Positive {posShare}%</span>
+              )}
+              {neuShare > 0 && (
+                <span className="sentiment-pct-dot is-neu">Neutral {neuShare}%</span>
+              )}
+              {negShare > 0 && (
+                <span className="sentiment-pct-dot is-neg">Concerning {negShare}%</span>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="flex sentiment-filters">
           {[
@@ -462,20 +430,32 @@ export default function SentimentOverview() {
                   </p>
                 </div>
                 <div className="flex sentiment-row-right">
-                  {sentiment ? (
-                    <>
-                      <span className="sentiment-row-score">
-                        <span className="sentiment-row-pos">
-                          {formatPct(sentiment.scores?.positive, 0)} pos
-                        </span>
-                        <span aria-hidden="true"> · </span>
-                        <span className="sentiment-row-neg">
-                          {formatPct(sentiment.scores?.negative, 0)} neg
-                        </span>
-                      </span>
-                      <span className={'pill ' + pill.tone}>{pill.label}</span>
-                    </>
-                  ) : (
+                  {sentiment ? (() => {
+                    const posPct = Math.round((sentiment.scores?.positive ?? 0) * 100);
+                    const negPct = Math.round((sentiment.scores?.negative ?? 0) * 100);
+                    const neuPct = Math.round((sentiment.scores?.neutral ?? 0) * 100);
+                    return (
+                      <>
+                        {(posPct > 0 || negPct > 0 || neuPct > 0) && (
+                          <span className="sentiment-row-score">
+                            {posPct > 0 && (
+                              <span className="sentiment-row-pos">{posPct}% positive</span>
+                            )}
+                            {posPct > 0 && negPct > 0 && (
+                              <span aria-hidden="true"> · </span>
+                            )}
+                            {negPct > 0 && (
+                              <span className="sentiment-row-neg">{negPct}% negative</span>
+                            )}
+                            {posPct === 0 && negPct === 0 && neuPct > 0 && (
+                              <span>{neuPct}% neutral</span>
+                            )}
+                          </span>
+                        )}
+                        <span className={'pill ' + pill.tone}>{pill.label}</span>
+                      </>
+                    );
+                  })() : (
                     <span className="pill amber">Pending</span>
                   )}
                   <ArrowRight size={17} aria-hidden="true" />

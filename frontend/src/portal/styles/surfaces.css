@@ -105,18 +105,14 @@
   height: 46px;
   padding: 0 24px;
   font-weight: 800;
-  box-shadow:
-    0 10px 24px rgba(245, 158, 11, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: none;
 }
 
 .campus.unified-topbar .hero .btn.orange:hover {
   transform: translateY(-2px);
   background: linear-gradient(135deg, #ffce82 0%, #f59e0b 100%);
   color: #1a0829;
-  box-shadow:
-    0 14px 28px rgba(245, 158, 11, 0.44),
-    inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  box-shadow: none;
   text-decoration: none;
 }
 
@@ -469,6 +465,59 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 
+.campus.unified-topbar .student-notice-modal {
+  max-width: 460px;
+  max-height: none;
+  overflow: visible;
+  padding: 28px 30px 24px;
+  border-radius: 22px;
+}
+
+.campus.unified-topbar .student-notice-head {
+  margin-bottom: 16px;
+}
+
+.campus.unified-topbar .student-notice-head h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #240c3a;
+}
+
+.campus.unified-topbar .student-notice-sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #5c5070;
+}
+
+.campus.unified-topbar .student-notice-list {
+  margin: 0 0 22px;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #2e2440;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.campus.unified-topbar .student-notice-list li::marker {
+  color: #672891;
+}
+
+.campus.unified-topbar .student-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 14px;
+  border-top: 1px solid rgba(76, 29, 115, 0.12);
+}
+
+.campus.unified-topbar .student-notice-actions .btn {
+  min-width: 108px;
+  justify-content: center;
+}
+
 .campus.unified-topbar .inbox-toast {
   background: linear-gradient(
     180deg,
@@ -508,7 +557,7 @@
   background: rgba(76, 29, 115, 0.06);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow: 0 4px 12px rgba(31, 10, 50, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: none;
   color: var(--ink, #1a1026);
   font: inherit;
   font-weight: 700;
@@ -611,7 +660,7 @@
 .mm-theme-option.is-active {
   border-color: var(--p, #4c1d73);
   background: rgba(76, 29, 115, 0.10);
-  box-shadow: 0 6px 18px rgba(76, 29, 115, 0.14);
+  box-shadow: none;
 }
 
 .mm-theme-option:focus-visible {
@@ -787,17 +836,22 @@
 }
 
 .campus .sentiment-bar-pos {
-  background: #10b981;
+  background: var(--sent-pos, #158062);
   min-width: 0;
 }
 
 .campus .sentiment-bar-neu {
-  background: #8b5cf6;
+  background: var(--sent-neu, #e09f09);
   min-width: 0;
 }
 
 .campus .sentiment-bar-neg {
-  background: #ef4444;
+  background: var(--sent-neg, #d1364c);
+  min-width: 0;
+}
+
+.campus .sentiment-bar-pending {
+  background: var(--sent-pending, #cfc7dc);
   min-width: 0;
 }
 
@@ -825,15 +879,460 @@
 }
 
 .campus .sentiment-pct-dot.is-pos::before {
-  background: #167561;
+  background: var(--sent-pos, #158062);
 }
 
 .campus .sentiment-pct-dot.is-neu::before {
-  background: #7c3aed;
+  background: var(--sent-neu, #e09f09);
 }
 
 .campus .sentiment-pct-dot.is-neg::before {
-  background: #d97706;
+  background: var(--sent-neg, #d1364c);
+}
+
+/* Lecturer Home Dashboard — Feedback summary pie chart & recent reflections */
+.campus .panel.feedback-summary-panel {
+  padding: 18px 22px;
+}
+
+.campus .panel.feedback-summary-panel .title {
+  margin-bottom: 12px;
+}
+
+.campus .feedback-dash-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 1.4fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.campus .feedback-pie-wrap {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 6px 0 4px;
+}
+
+.campus .feedback-pie-chart {
+  position: relative;
+  width: 158px;
+  height: 158px;
+  flex-shrink: 0;
+}
+
+.campus .feedback-dash-recent {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.campus .feedback-dash-subhead {
+  font-size: 11.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mid);
+}
+
+.campus .feedback-dash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campus .feedback-dash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(76, 29, 115, 0.05);
+  border: 1px solid rgba(76, 29, 115, 0.10);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.campus .feedback-dash-row:hover {
+  background: rgba(76, 29, 115, 0.09);
+  border-color: rgba(76, 29, 115, 0.22);
+  text-decoration: none;
+}
+
+.campus .feedback-dash-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.campus .feedback-dash-row-text strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campus .feedback-dash-row-text span {
+  font-size: 12.5px;
+  color: var(--mid);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 820px) {
+  .campus .feedback-dash-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .campus .feedback-dash-recent {
+    padding-left: 0;
+    padding-top: 16px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.campus .feedback-pie-chart svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.campus .feedback-pie-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.campus .feedback-pie-center strong {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.campus .feedback-pie-center span {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--mid);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+.campus .feedback-pie-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.campus .feedback-pie-legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.campus .feedback-pie-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.campus .feedback-pie-label {
+  color: var(--mid);
+  font-weight: 600;
+}
+
+.campus .feedback-pie-legend strong {
+  margin-left: auto;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.campus .feedback-pie-legend small {
+  font-weight: 600;
+  color: var(--mid);
+}
+
+@media (max-width: 520px) {
+  .campus .feedback-pie-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .campus .feedback-pie-legend {
+    width: 100%;
+  }
+}
+
+/* Lecturer Home Dashboard — KPI Strip & Page-Sorted Overview Grid */
+.campus .lecturer-dashboard {
+  gap: 20px;
+}
+
+.campus .lecturer-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.campus .lecturer-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), var(--glass-inset);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.campus .lecturer-kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(76, 29, 115, 0.30);
+  text-decoration: none;
+}
+
+/* Per-card subtle frosted color identities (Light Mode) */
+.campus .lecturer-kpi-card.kpi-students {
+  background: linear-gradient(145deg, rgba(124, 58, 237, 0.24) 0%, rgba(237, 228, 255, 0.72) 100%);
+  border-color: rgba(109, 40, 217, 0.42);
+}
+
+.campus .lecturer-kpi-card.kpi-appointments,
+.campus.unified-topbar .panel.dash-card-appointments {
+  background: linear-gradient(145deg, rgba(59, 130, 246, 0.24) 0%, rgba(224, 239, 255, 0.72) 100%);
+  border-color: rgba(37, 99, 235, 0.40);
+}
+
+.campus .lecturer-kpi-card.kpi-hours,
+.campus.unified-topbar .panel.dash-card-hours {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.25) 0%, rgba(254, 243, 212, 0.74) 100%);
+  border-color: rgba(217, 119, 6, 0.44);
+}
+
+.campus .lecturer-kpi-card.kpi-records,
+.campus.unified-topbar .panel.dash-card-records {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.24) 0%, rgba(218, 250, 237, 0.72) 100%);
+  border-color: rgba(5, 150, 105, 0.42);
+}
+
+.campus .lecturer-kpi-card.kpi-feedback,
+.campus.unified-topbar .panel.dash-card-feedback {
+  background: linear-gradient(145deg, rgba(225, 29, 72, 0.20) 0%, rgba(255, 228, 235, 0.74) 100%);
+  border-color: rgba(225, 29, 72, 0.38);
+}
+
+.campus .lecturer-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mid);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.campus .lecturer-kpi-value {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.campus .lecturer-kpi-value small {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--mid);
+}
+
+.campus .lecturer-kpi-sub {
+  font-size: 12.5px;
+  color: var(--mid);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campus .kpi-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.campus .kpi-dot.is-amber {
+  background: var(--sent-neu, #e09f09);
+}
+
+.campus .kpi-dot.is-red {
+  background: var(--sent-neg, #d1364c);
+}
+
+.campus .lecturer-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.campus .lecturer-dash-grid > .panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.campus .lecturer-dash-grid > .panel .bottom {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.campus .dash-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.campus .dash-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.campus .dash-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 13.5px;
+  color: #ffffff;
+}
+
+.campus .dash-mini-row small {
+  color: rgba(247, 240, 255, 0.80);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.campus .dash-slot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.campus .dash-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(76, 29, 115, 0.05);
+  border: 1px solid rgba(76, 29, 115, 0.10);
+  font-size: 13.5px;
+}
+
+.campus .dash-slot-row strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.campus .dash-slot-row span {
+  color: var(--mid);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.campus .dash-record-due {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(76, 29, 115, 0.05);
+  border: 1px solid rgba(76, 29, 115, 0.10);
+}
+
+.campus .dash-record-due strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.campus .dash-record-due p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--mid);
+}
+
+@media (max-width: 1100px) {
+  .campus .lecturer-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .campus .lecturer-dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .campus .lecturer-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .campus .lecturer-kpi-card {
+    padding: 13px 14px;
+  }
+  .campus .lecturer-kpi-value {
+    font-size: 24px;
+  }
+  .campus .dash-record-due,
+  .campus .dash-slot-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
 }
 
 .campus .sentiment-row-pos {

@@ -214,7 +214,7 @@ export function Availability(props) {
     return (
       <>
         <Heading
-          title="Consultation hours"
+          title="Availability"
           subtitle="Select a day to view availability and requests · Mon–Fri, 08:00–17:30 MYT."
         >
           <div className="flex">

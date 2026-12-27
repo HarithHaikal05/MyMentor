@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+
+const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes of inactivity
+const ACTIVITY_THROTTLE_MS = 15 * 1000;
 import './styles/scheduling.css';
 import SchedulingLogin from './pages/scheduling/SchedulingLogin';
 import Portal from './portal/Portal';
@@ -42,6 +45,65 @@ export default function App() {
 
     restoreSession();
   }, []);
+
+  // ==========================================
+  // AUTO-LOGOUT AFTER 10 MINUTES OF INACTIVITY
+  // ==========================================
+  useEffect(() => {
+    if (!user) return undefined;
+
+    let timerId = null;
+    let lastActivityAt = Date.now();
+    let timedOut = false;
+
+    function triggerIdleLogout() {
+      if (timedOut) return;
+      timedOut = true;
+      try {
+        window.sessionStorage.removeItem(`mymentor-portal-notice-seen:${user.id}`);
+      } catch {
+        // Ignore storage errors.
+      }
+      logoutUser().catch(() => {});
+      setUser(null);
+      setShowLogoutConfirm(false);
+      setError('You were signed out after 10 minutes of inactivity.');
+      window.location.hash = '#login';
+    }
+
+    function scheduleTimer(delayMs) {
+      if (timerId) window.clearTimeout(timerId);
+      timerId = window.setTimeout(triggerIdleLogout, Math.max(0, delayMs));
+    }
+
+    function recordActivity() {
+      const now = Date.now();
+      if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return;
+      lastActivityAt = now;
+      scheduleTimer(IDLE_TIMEOUT_MS);
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState !== 'visible') return;
+      const elapsed = Date.now() - lastActivityAt;
+      if (elapsed >= IDLE_TIMEOUT_MS) {
+        triggerIdleLogout();
+      } else {
+        scheduleTimer(IDLE_TIMEOUT_MS - elapsed);
+      }
+    }
+
+    scheduleTimer(IDLE_TIMEOUT_MS);
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+    events.forEach((evt) => window.addEventListener(evt, recordActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, recordActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user]);
 
   // ==========================================
   // LOGIN

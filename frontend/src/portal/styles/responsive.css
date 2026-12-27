@@ -164,8 +164,8 @@
   color: #b45309;
 }
 
-/* Auto-switch Lecturer nav to frosted hamburger before 6 tabs can ever wrap or overlap (<= 1380px) */
-@media (max-width: 1380px) {
+/* Auto-switch Lecturer icon nav to frosted hamburger before expanded pill can overlap (<= 1080px) */
+@media (max-width: 1080px) {
   .campus.unified-topbar.faculty > header > div {
     display: flex;
     flex-wrap: nowrap;
@@ -180,8 +180,8 @@
   }
 }
 
-/* Auto-switch Student nav to frosted hamburger before 4 tabs can ever wrap or overlap (<= 1150px) */
-@media (max-width: 1150px) {
+/* Auto-switch Student icon nav to frosted hamburger before expanded pill can overlap (<= 990px) */
+@media (max-width: 990px) {
   .campus.unified-topbar.learner > header > div {
     display: flex;
     flex-wrap: nowrap;
@@ -192,6 +192,22 @@
     display: none;
   }
   .campus.unified-topbar.learner .mobile-menu-trigger {
+    display: inline-flex;
+  }
+}
+
+/* Touch devices without hover: show hamburger drawer so labels are always visible */
+@media (hover: none) {
+  .campus.unified-topbar > header > div {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .campus.unified-topbar .nav {
+    display: none;
+  }
+  .campus.unified-topbar .mobile-menu-trigger {
     display: inline-flex;
   }
 }
@@ -411,6 +427,7 @@
   .campus.unified-topbar .hero,
   .campus.unified-topbar .panel,
   .campus.unified-topbar .nav > a,
+  .campus.unified-topbar .nav > a .nav-label,
   .campus.unified-topbar .inbox-link,
   .campus.unified-topbar .exit-btn,
   .campus.unified-topbar .hero .btn.orange,

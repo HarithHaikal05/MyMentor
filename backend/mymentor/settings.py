@@ -64,6 +64,10 @@ PASSWORD_RESET_MAX_AGE = int(
     os.getenv('PASSWORD_RESET_MAX_AGE', '3600')
 )
 
+# Sliding inactivity session timeout (default: 10 minutes = 600 seconds)
+SESSION_COOKIE_AGE = int(os.getenv('SESSION_COOKIE_AGE', '600'))
+SESSION_SAVE_EVERY_REQUEST = True
+
 # Lightweight cache-based throttling. Fine for a single-process demo;
 # use a shared cache (for example Redis) when deploying more than one worker.
 LOGIN_THROTTLE_LIMIT = int(os.getenv('LOGIN_THROTTLE_LIMIT', '5'))

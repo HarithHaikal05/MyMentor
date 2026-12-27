@@ -25,7 +25,7 @@
   background: #4c1d73;
   border-color: #4c1d73;
   color: #ffffff;
-  box-shadow: 0 6px 16px rgba(76, 29, 115, 0.22);
+  box-shadow: none;
 }
 
 .mm-auth-page .mm-button:not(:disabled):hover {

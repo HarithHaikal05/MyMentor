@@ -24,8 +24,9 @@ export default function MobileNavMenu({
     if (!open) return undefined;
 
     function updatePosition() {
-      const threshold = lecturer ? 1380 : 1150;
-      if (window.innerWidth > threshold) {
+      const isTouch = window.matchMedia('(hover: none)').matches;
+      const threshold = lecturer ? 1080 : 990;
+      if (!isTouch && window.innerWidth > threshold) {
         onOpenChange(false);
         return;
       }

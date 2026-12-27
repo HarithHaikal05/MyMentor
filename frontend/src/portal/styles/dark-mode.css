@@ -4,6 +4,8 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --scrollbar-thumb: rgba(196, 155, 255, 0.24);
+  --scrollbar-thumb-hover: rgba(196, 155, 255, 0.46);
   --ink: #f3eefb;
   --usm: #c49bff;
   --mm-primary: #c49bff;
@@ -28,6 +30,10 @@
   --ring-track: rgba(255, 255, 255, 0.12);
   --ring-start: #9b6bff;
   --ring-end: #d8bfff;
+  --sent-pos: #34d399;
+  --sent-neu: #fbbf24;
+  --sent-neg: #f45d74;
+  --sent-pending: rgba(255, 255, 255, 0.22);
   --glass-bg: linear-gradient(
     145deg,
     rgba(38, 28, 58, 0.66) 0%,
@@ -96,10 +102,7 @@
 :root[data-theme='dark'] .campus.unified-topbar.learner .nav > a.active {
   color: #efe5ff;
   background: rgba(167, 139, 250, 0.22);
-  box-shadow:
-    0 4px 16px rgba(0, 0, 0, 0.26),
-    inset 0 0 0 1px rgba(196, 155, 255, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(196, 155, 255, 0.36);
 }
 
 :root[data-theme='dark'] .campus.unified-topbar.learner .nav > a.active svg {
@@ -109,10 +112,7 @@
 :root[data-theme='dark'] .campus.unified-topbar.faculty .nav > a.active {
   color: #fde68a;
   background: rgba(251, 191, 36, 0.16);
-  box-shadow:
-    0 4px 16px rgba(0, 0, 0, 0.28),
-    inset 0 0 0 1px rgba(251, 191, 36, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.42);
 }
 
 :root[data-theme='dark'] .campus.unified-topbar.faculty .nav > a.active svg {
@@ -201,7 +201,7 @@
   background: #6d28d9;
   border-color: #8b5cf6;
   color: #ffffff;
-  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.36);
+  box-shadow: none;
 }
 
 :root[data-theme='dark'] .campus .btn:not(:disabled):hover,
@@ -599,6 +599,26 @@
   color: #f3eefb;
 }
 
+:root[data-theme='dark'] .campus.unified-topbar .student-notice-head h2 {
+  color: #f7f4fc;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .student-notice-sub {
+  color: #b7adc9;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .student-notice-list {
+  color: #e6dcf7;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .student-notice-list li::marker {
+  color: #c49bff;
+}
+
+:root[data-theme='dark'] .campus.unified-topbar .student-notice-actions {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
 :root[data-theme='dark'] .campus.unified-topbar .inbox-modal-close {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.14);
@@ -681,12 +701,58 @@
 :root[data-theme='dark'] .mm-theme-option.is-active {
   border-color: #c49bff;
   background: rgba(167, 139, 250, 0.22);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  box-shadow: none;
 }
 
 :root[data-theme='dark'] .mm-theme-option.is-active .mm-theme-icon {
   background: #9b6bff;
   color: #ffffff;
+}
+
+:root[data-theme='dark'] .campus .dash-slot-row,
+:root[data-theme='dark'] .campus .dash-record-due,
+:root[data-theme='dark'] .campus .feedback-dash-row {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.11);
+}
+
+:root[data-theme='dark'] .campus .feedback-dash-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(196, 155, 255, 0.30);
+}
+
+:root[data-theme='dark'] .campus .lecturer-kpi-card:hover {
+  border-color: rgba(196, 155, 255, 0.34);
+}
+
+/* Per-card subtle frosted color identities (Dark Mode) */
+:root[data-theme='dark'] .campus .lecturer-kpi-card.kpi-students {
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.22) 0%, rgba(28, 20, 48, 0.72) 100%);
+  border-color: rgba(167, 139, 250, 0.34);
+}
+
+:root[data-theme='dark'] .campus .lecturer-kpi-card.kpi-appointments,
+:root[data-theme='dark'] .campus.unified-topbar .panel.dash-card-appointments {
+  background: linear-gradient(145deg, rgba(59, 130, 246, 0.18) 0%, rgba(22, 24, 46, 0.74) 100%);
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+:root[data-theme='dark'] .campus .lecturer-kpi-card.kpi-hours,
+:root[data-theme='dark'] .campus.unified-topbar .panel.dash-card-hours {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.17) 0%, rgba(34, 24, 34, 0.74) 100%);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+:root[data-theme='dark'] .campus .lecturer-kpi-card.kpi-records,
+:root[data-theme='dark'] .campus.unified-topbar .panel.dash-card-records {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.16) 0%, rgba(18, 30, 38, 0.74) 100%);
+  border-color: rgba(52, 211, 153, 0.26);
+}
+
+:root[data-theme='dark'] .campus .lecturer-kpi-card.kpi-feedback,
+:root[data-theme='dark'] .campus.unified-topbar .panel.dash-card-feedback {
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.16) 0%, rgba(34, 18, 36, 0.74) 100%);
+  border-color: rgba(251, 113, 133, 0.28);
 }
 
 :root[data-theme='dark'] .campus .mm-scheduling {

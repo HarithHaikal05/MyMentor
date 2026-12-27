@@ -2,6 +2,43 @@
    1. SHARED TOKENS & HIGH-CONTRAST PILL BUTTONS (LIGHT MODE DEFAULT)
    -------------------------------------------------------------------------- */
 
+:root {
+  --scrollbar-thumb: rgba(76, 29, 115, 0.22);
+  --scrollbar-thumb-hover: rgba(76, 29, 115, 0.42);
+}
+
+/* Minimal slim scrollbar across page & scrollable panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-corner {
+  display: none;
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
 .campus {
   --p: #4c1d73;
   --ink: #1a1026;
@@ -86,7 +123,7 @@
   border: 1px solid #4c1d73;
   color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 6px 16px rgba(76, 29, 115, 0.22);
+  box-shadow: none;
 }
 
 .campus .btn:not(:disabled):hover,
@@ -95,7 +132,7 @@
   background: #371357;
   border-color: #371357;
   color: #ffffff;
-  box-shadow: 0 10px 22px rgba(55, 19, 87, 0.28);
+  box-shadow: none;
   filter: none;
 }
 
@@ -106,7 +143,7 @@
   background: rgba(255, 255, 255, 0.84);
   border: 1px solid rgba(76, 29, 115, 0.26);
   color: #3b155e;
-  box-shadow: 0 4px 12px rgba(31, 10, 50, 0.06);
+  box-shadow: none;
 }
 
 .campus .btn.pale:not(:disabled):hover,

@@ -20,6 +20,7 @@ import NotificationDetailModal from './NotificationModal';
 import NotificationBell from './NotificationBell';
 import SignOutMenu from './SignOutMenu';
 import MobileNavMenu from './MobileNavMenu';
+import StudentNoticeModal from './StudentNoticeModal';
 import './campus.css';
 import './portal-theme.css';
 
@@ -29,14 +30,14 @@ const faculty = [
   home,
   ['students', 'Students', Users],
   dates,
-  ['availability', 'Hours', Clock],
+  ['availability', 'Availability', Clock],
   ['records', 'Records', BookOpen],
   ['feedback', 'Feedback', ChartColumn],
 ];
 const student = [
   home,
   dates,
-  ['records', 'My learning', BookOpen],
+  ['records', 'Academic', BookOpen],
   ['advisor', 'My advisor', UserRound],
 ];
 const aliases = {
@@ -89,10 +90,37 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
   const idleTimerRef = useRef(null);
   const lastScrollYRef = useRef(0);
   const lecturer = user.role === 'lecturer';
+  const portalNoticeKey = `mymentor-portal-notice-seen:${user.id}`;
+  const [showPortalNotice, setShowPortalNotice] = useState(() => {
+    if (!['student', 'lecturer'].includes(user.role)) return false;
+    try {
+      return !window.sessionStorage.getItem(`mymentor-portal-notice-seen:${user.id}`);
+    } catch {
+      return true;
+    }
+  });
   const page = aliases[path] || path || 'dashboard';
   useEffect(() => {
     bellOpenRef.current = bellOpen || signOutOpen;
   }, [bellOpen, signOutOpen]);
+  function dismissPortalNotice() {
+    try {
+      window.sessionStorage.setItem(portalNoticeKey, '1');
+    } catch {
+      // Ignore storage errors in private browsing.
+    }
+    setShowPortalNotice(false);
+  }
+
+  function handleConfirmLogout() {
+    try {
+      window.sessionStorage.removeItem(portalNoticeKey);
+    } catch {
+      // Ignore storage errors.
+    }
+    handleLogout();
+  }
+
   function refresh() {
     setVersion((v) => v + 1);
   }
@@ -325,7 +353,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     <SignOutMenu
       open={signOutOpen}
       onOpenChange={handleSignOutOpenChange}
-      onConfirm={handleLogout}
+      onConfirm={handleConfirmLogout}
       loggingOut={loggingOut}
     />
   );
@@ -335,11 +363,12 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
         <a
           key={route}
           href={'#' + route}
+          aria-label={label}
           aria-current={(groups[page] || page) === route ? 'page' : undefined}
           className={(groups[page] || page) === route ? 'active' : ''}
         >
-          <Icon size={18} />
-          {label}
+          <Icon size={18} aria-hidden="true" />
+          <span className="nav-label">{label}</span>
         </a>
       ))}
     </nav>
@@ -446,7 +475,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
           <section className="panel stack">
             <h1>Sign out of MyMentor?</h1>
             <div className="flex">
-              <button disabled={loggingOut} className="btn" onClick={handleLogout}>
+              <button disabled={loggingOut} className="btn" onClick={handleConfirmLogout}>
                 Yes, sign out
               </button>
               <a className="btn pale" href="#dashboard">
@@ -509,6 +538,12 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
         sessions={data?.sessions || []}
         people={data?.people || []}
         onClose={() => setSelectedAlert(null)}
+      />
+      <StudentNoticeModal
+        open={showPortalNotice}
+        lecturer={lecturer}
+        semester={data?.semester}
+        onClose={dismissPortalNotice}
       />
     </div>
   );

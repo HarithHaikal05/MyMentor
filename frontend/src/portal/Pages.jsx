@@ -579,7 +579,7 @@ export default function Pages(props) {
     return (
       <>
         <Heading
-          title={lecturer ? 'Session records' : 'My learning'}
+          title={lecturer ? 'Session records' : 'Academic'}
           subtitle={semester?.semester_name || 'Consultation history'}
         />
         {!lecturer && (
