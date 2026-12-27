@@ -10,7 +10,7 @@ import {
   MessageSquare,
   X,
 } from 'lucide-react';
-import { ALERT_META, formatFriendlyRelative } from './notificationHelpers';
+import { formatFriendlyRelative, getAlertMeta } from './notificationHelpers';
 
 function iconForAlert(type) {
   switch (type) {
@@ -148,7 +148,9 @@ export default function NotificationBell({
       ) : (
         <div className="bell-card-list">
           {latestUnread.map((item) => {
-            const meta = ALERT_META[item.notification_type] || ALERT_META.GENERAL;
+            const meta = getAlertMeta(item.notification_type, {
+              lecturer: item.recipient_role === 'LECTURER',
+            });
             const Icon = iconForAlert(item.notification_type);
             return (
               <button

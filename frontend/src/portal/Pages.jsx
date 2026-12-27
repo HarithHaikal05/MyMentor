@@ -9,9 +9,9 @@ import { notificationsApi } from '../modules/notifications/api';
 import { LecturerMenteeTracking } from '../modules/notifications/Module4App';
 import { groupAlertsByPeriod } from '../modules/notifications/alertGroups';
 import {
-  ALERT_META,
   cleanNotificationMessage,
   formatFriendlyRelative,
+  getAlertMeta,
 } from './notificationHelpers';
 import NotificationDetailModal from './NotificationModal';
 import LecturerNotificationTools from './LecturerNotificationTools';
@@ -202,7 +202,7 @@ function Alerts({
                   {open && (
                     <div className="notif-group-body">
                       {group.items.map((a) => {
-                        const meta = ALERT_META[a.notification_type] || ALERT_META.GENERAL;
+                        const meta = getAlertMeta(a.notification_type, { lecturer });
                         return (
                           <button
                             type="button"

@@ -1252,3 +1252,74 @@ class ParallelBackendAPITests(APITestCase):
         )
         self.assertEqual(res_all.status_code, 201)
         self.assertEqual(res_all.data["sent_count"], 2)
+
+    def test_booking_notifies_both_advisor_and_student(self):
+        from scheduling.services import book_appointment
+
+        slot = self._slot(days_offset=3)
+        apt = book_appointment(self.student, slot.id, "FYP planning")
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.lecturer,
+                appointment=apt,
+                notification_type="APPOINTMENT_BOOKED",
+                title__icontains="New appointment booked",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt,
+                notification_type="APPOINTMENT_BOOKED",
+                title__icontains="Booking request sent",
+            ).exists()
+        )
+
+    def test_expired_pending_booking_notifies_student(self):
+        from scheduling.services import update_expired_appointments
+
+        past_slot = self._slot(days_offset=-1)
+        apt = Appointment.objects.create(
+            student=self.student,
+            slot=past_slot,
+            purpose="Missed approval",
+            status=Appointment.Status.SCHEDULED,
+            booking_status=Appointment.BookingStatus.PENDING,
+        )
+
+        updated = update_expired_appointments()
+        self.assertEqual(updated, 1)
+        apt.refresh_from_db()
+        self.assertEqual(apt.status, Appointment.Status.CANCELLED)
+        self.assertEqual(apt.cancellation_reason, "Expired without approval")
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.student,
+                appointment=apt,
+                notification_type="APPOINTMENT_CANCELLED",
+                title__icontains="expired",
+            ).exists()
+        )
+
+    def test_check_compliance_counts_verified_attended_sessions(self):
+        # Two verified (attended) sessions still waiting on student reflection
+        for offset in (-5, -2):
+            slot = self._slot(days_offset=offset)
+            Appointment.objects.create(
+                student=self.student,
+                slot=slot,
+                purpose="Attended session",
+                status=Appointment.Status.INCOMPLETE,
+                verified_at=timezone.now() + timedelta(days=offset),
+            )
+
+        self.client.force_authenticate(user=self.lecturer)
+        res = self.client.post(
+            "/api/notifications/escalations/check_compliance/",
+            {"student_id": self.student.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data["compliant"])
+        self.assertEqual(res.data["completed_sessions"], 2)

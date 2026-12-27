@@ -358,8 +358,12 @@ def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True
         )
 
     if notify:
-        from notifications.services import notify_advisor_appointment_booked
+        from notifications.services import (
+            notify_advisor_appointment_booked,
+            notify_student_booking_submitted,
+        )
         notify_advisor_appointment_booked(appointment)
+        notify_student_booking_submitted(appointment)
 
     return appointment
 
@@ -613,6 +617,8 @@ def update_expired_appointments():
             appointment.cancellation_reason = 'Expired without approval'
             appointment.save()
             Proposal.objects.filter(original=appointment, state='pending').update(state='expired')
+            from notifications.services import notify_student_booking_expired
+            notify_student_booking_expired(appointment)
             updated_count += 1
         elif end_datetime <= timezone.now():
             finish_session(appointment)

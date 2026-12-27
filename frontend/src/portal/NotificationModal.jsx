@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { Bell, CalendarDays, Clock, X } from 'lucide-react';
 import { formatDateTime, formatWeekdayDate, initials } from '../lib/format';
 import {
-  ALERT_META,
   cleanNotificationMessage,
   formatFriendlyRelative,
+  getAlertMeta,
 } from './notificationHelpers';
 
 export default function NotificationDetailModal({
@@ -25,7 +25,7 @@ export default function NotificationDetailModal({
 
   if (!alert) return null;
 
-  const meta = ALERT_META[alert.notification_type] || ALERT_META.GENERAL;
+  const meta = getAlertMeta(alert.notification_type, { lecturer });
   const linkedSession = alert.appointment
     ? sessions.find((s) => s.id === alert.appointment)
     : null;
@@ -156,6 +156,13 @@ export default function NotificationDetailModal({
               lecturer && (
                 <a className="btn" href="#cases" onClick={onClose}>
                   Review mentee cases
+                </a>
+              )}
+            {!alert.appointment &&
+              alert.notification_type === 'NON_COMPLIANCE' &&
+              !lecturer && (
+                <a className="btn" href="#book" onClick={onClose}>
+                  Book a consultation
                 </a>
               )}
             {!alert.appointment &&

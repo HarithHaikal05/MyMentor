@@ -568,12 +568,16 @@ class EscalationViewSet(viewsets.ModelViewSet):
         raw_completed = request.data.get('completed_sessions')
         if raw_completed is None and student_user is not None:
             from scheduling.models import Appointment
-            completed_sessions = Appointment.objects.filter(
-                student=student_user,
-                status=Appointment.Status.COMPLETED,
-                slot__date__gte=semester.start_date,
-                slot__date__lte=semester.end_date,
-            ).count()
+            completed_sessions = (
+                Appointment.objects.filter(
+                    student=student_user,
+                    slot__date__gte=semester.start_date,
+                    slot__date__lte=semester.end_date,
+                )
+                .exclude(status=Appointment.Status.CANCELLED)
+                .filter(Q(verified_at__isnull=False) | Q(status=Appointment.Status.COMPLETED))
+                .count()
+            )
         elif raw_completed is None:
             completed_sessions = None
         else:

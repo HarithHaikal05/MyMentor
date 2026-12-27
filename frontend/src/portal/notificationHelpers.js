@@ -80,6 +80,19 @@ export const ALERT_META = {
   },
 };
 
+export function getAlertMeta(notificationType, { lecturer = false } = {}) {
+  if (notificationType === 'NON_COMPLIANCE' && !lecturer) {
+    return {
+      label: 'Consultation Reminder',
+      shortLabel: 'Reminder',
+      ctaLabel: 'Book a consultation',
+      tone: 'amber',
+      hint: 'Book a consultation slot with your academic advisor to stay on track this semester.',
+    };
+  }
+  return ALERT_META[notificationType] || ALERT_META.GENERAL;
+}
+
 export function cleanNotificationMessage(text) {
   if (!text) return '';
   return text

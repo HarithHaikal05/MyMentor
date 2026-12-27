@@ -170,6 +170,25 @@ def notify_advisor_appointment_booked(appointment):
     )
 
 
+def notify_student_booking_submitted(appointment):
+    """Notify the student that their booking request has been sent to their advisor."""
+    slot = appointment.slot
+    lecturer_name = _display_name(slot.lecturer)
+    student = appointment.student
+    when = _format_slot_when(slot)
+
+    return notify_user(
+        student,
+        notification_type='APPOINTMENT_BOOKED',
+        title=f"Booking request sent to {lecturer_name}",
+        message=(
+            f"Your consultation request with {lecturer_name} on {when} has been sent "
+            f"and is waiting for advisor approval. Purpose: {appointment.purpose}"
+        ),
+        appointment=appointment,
+    )
+
+
 # ==========================================
 # TRIGGER 3: Upcoming appointment reminder (<= 24h)
 # ==========================================
@@ -430,6 +449,32 @@ def notify_student_booking_decision(appointment, accepted: bool, reason: str = '
         notification_type='APPOINTMENT_STATUS',
         title=title,
         message=message,
+        appointment=appointment,
+    )
+
+
+def notify_student_booking_expired(appointment):
+    """Notify the student when a pending booking expires without advisor approval."""
+    slot = appointment.slot
+    student = appointment.student
+    lecturer_name = _display_name(slot.lecturer)
+    when = _format_slot_when(slot)
+
+    if has_notification(
+        recipient=student,
+        notification_type='APPOINTMENT_CANCELLED',
+        appointment=appointment,
+    ):
+        return None
+
+    return notify_user(
+        student,
+        notification_type='APPOINTMENT_CANCELLED',
+        title=f"Booking request expired ({lecturer_name})",
+        message=(
+            f"Your pending consultation request with {lecturer_name} on {when} "
+            f"expired without advisor approval. Please book another available slot."
+        ),
         appointment=appointment,
     )
 
