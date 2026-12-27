@@ -479,29 +479,6 @@ def notify_student_booking_expired(appointment):
     )
 
 
-def notify_student_attendance_marked(appointment):
-    """Notify the student after attendance is recorded by the advisor."""
-    if appointment.attendance_status == 'attended':
-        return notify_student_reflection_due(appointment)
-
-    if appointment.attendance_status == 'not_attended':
-        slot = appointment.slot
-        lecturer_name = _display_name(slot.lecturer)
-        when = _format_slot_when(slot)
-        return notify_user(
-            appointment.student,
-            notification_type='APPOINTMENT_STATUS',
-            title="Consultation marked as not attended",
-            message=(
-                f"You were marked as not attended for your consultation with "
-                f"{lecturer_name} on {when}. Please reschedule a new slot with your advisor."
-            ),
-            appointment=appointment,
-        )
-
-    return None
-
-
 # ==========================================
 # CONSULTATION HOURS (BATCH), SUMMARY & PROPOSALS
 # ==========================================

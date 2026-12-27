@@ -149,22 +149,25 @@ class WorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('Private room', str(response.data))
 
-    def test_late_attendance_transitions_ended_to_incomplete_for_consultation(self):
+    def test_manual_attendance_is_unavailable_before_and_after_session(self):
         a = self.book()
-        with patch('django.utils.timezone.now', return_value=self.now + timedelta(hours=1)):
-            update_expired_appointments()
-            a.refresh_from_db()
-            self.assertEqual(a.status, 'ended')
-            res = self.post(self.l, f'appointments/{a.pk}/attendance', attendance_status='attended')
-            self.assertEqual(res['status'], 'incomplete')
-            a.refresh_from_db()
-            self.assertIsNotNone(a.verified_at)
-            submit = self.client.post(
-                f'/api/consultation/{a.pk}/lecturer/',
-                {'lecturer_summary': 'Discussed study plan.', 'follow_up_questions': []},
-                format='json',
-            )
-            self.assertEqual(submit.status_code, 200)
+        self.client.force_authenticate(self.l)
+        for expected in ('scheduled', 'ended'):
+            if expected == 'ended':
+                with patch('django.utils.timezone.now', return_value=self.now + timedelta(hours=1)):
+                    update_expired_appointments()
+            for value in ('attended', 'not_attended'):
+                with self.subTest(status=expected, value=value):
+                    response = self.client.post(
+                        f'/api/scheduling/appointments/{a.pk}/attendance/',
+                        {'attendance_status': value}, format='json',
+                    )
+                    self.assertEqual(response.status_code, 404)
+                    a.refresh_from_db()
+                    self.assertEqual(a.status, expected)
+                    self.assertIsNone(a.verified_at)
+                    self.assertIsNone(a.attendance_marked_at)
+                    self.assertFalse(PostConsultationRecord.objects.filter(appointment_id=a.pk).exists())
 
     def test_guard_applies_to_slots_updates_and_proposals(self):
         slot = self.post(self.l, 'slots', 201, **self.w)

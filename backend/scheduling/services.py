@@ -506,69 +506,6 @@ def reject_appointment(appointment, lecturer, reason, *, reopen=True):
     return appointment
 
 
-@transaction.atomic
-def mark_appointment_attendance(appointment, lecturer, attendance_status):
-    slot = AvailabilitySlot.objects.select_for_update().get(
-        pk=appointment.slot_id
-    )
-    appointment = Appointment.objects.select_for_update().get(
-        pk=appointment.pk
-    )
-
-    if slot.lecturer_id != lecturer.id:
-        raise PermissionDenied(
-            "You cannot mark attendance for another lecturer's appointment."
-        )
-
-    if appointment.status == Appointment.Status.CANCELLED:
-        raise ValidationError(
-            "Attendance cannot be marked for a cancelled appointment."
-        )
-
-    if attendance_status not in (
-        Appointment.AttendanceStatus.ATTENDED,
-        Appointment.AttendanceStatus.NOT_ATTENDED,
-    ):
-        raise ValidationError(
-            "Invalid attendance status. Use 'attended' or 'not_attended'."
-        )
-
-    if appointment.booking_status != 'accepted':
-        raise ValidationError('Accept the booking before marking attendance.')
-    appointment.attendance_status = attendance_status
-    appointment.attendance_marked_at = timezone.now()
-
-    update_fields = ['attendance_status', 'attendance_marked_at', 'updated_at']
-
-    if attendance_status == Appointment.AttendanceStatus.ATTENDED:
-        if appointment.status in (
-            Appointment.Status.SCHEDULED,
-            Appointment.Status.ENDED,
-        ):
-            appointment.status = Appointment.Status.INCOMPLETE
-            update_fields.append('status')
-        if not appointment.verified_at:
-            appointment.verified_at = appointment.attendance_marked_at
-            update_fields.append('verified_at')
-        appointment.save(update_fields=update_fields)
-
-        from consultation.services import ensure_consultation_record
-        from notifications.services import notify_student_attendance_marked
-
-        ensure_consultation_record(appointment)
-        notify_student_attendance_marked(appointment)
-    else:
-        if appointment.status == Appointment.Status.SCHEDULED:
-            appointment.status = Appointment.Status.INCOMPLETE
-            update_fields.append('status')
-        appointment.save(update_fields=update_fields)
-
-        from notifications.services import notify_student_attendance_marked
-        notify_student_attendance_marked(appointment)
-
-    return appointment
-
-
 # ==========================================
 # UPDATE EXPIRED APPOINTMENTS
 # ==========================================

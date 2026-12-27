@@ -180,13 +180,3 @@ class RejectAppointmentSerializer(serializers.Serializer):
         allow_blank=False,
         trim_whitespace=True
     )
-
-
-class MarkAttendanceSerializer(serializers.Serializer):
-    attendance_status = serializers.ChoiceField(
-        choices=[
-            Appointment.AttendanceStatus.ATTENDED,
-            Appointment.AttendanceStatus.NOT_ATTENDED,
-        ],
-        required=True
-    )

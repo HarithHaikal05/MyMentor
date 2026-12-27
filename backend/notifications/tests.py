@@ -522,59 +522,24 @@ class ParallelBackendAPITests(APITestCase):
             ).exists()
         )
 
-    def test_mark_attendance_attended_vs_not_attended(self):
-        slot1 = self._slot(days_offset=-1)
-        apt1 = Appointment.objects.create(
-            student=self.student,
-            slot=slot1,
-            purpose="Review 1", booking_status="accepted",
-        )
-        self.client.force_authenticate(user=self.lecturer)
-        att_res = self.client.post(
-            f"/api/scheduling/appointments/{apt1.id}/attendance/",
-            {"attendance_status": "attended"},
-            format="json",
-        )
-        self.assertEqual(att_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(att_res.data["attendance_status"], "attended")
-        self.assertEqual(att_res.data["status"], "incomplete")
-        self.assertTrue(PostConsultationRecord.objects.filter(appointment_id=apt1.id).exists())
-        self.assertTrue(
-            Notification.objects.filter(
-                recipient=self.student,
-                appointment=apt1,
-                notification_type="SUMMARY_PENDING",
-            ).exists()
-        )
-
-        slot2 = self._slot(days_offset=-2)
-        apt2 = Appointment.objects.create(
-            student=self.student,
-            slot=slot2,
-            purpose="Review 2", booking_status="accepted",
-        )
-        abs_res = self.client.post(
-            f"/api/scheduling/appointments/{apt2.id}/attendance/",
-            {"attendance_status": "not_attended"},
-            format="json",
-        )
-        self.assertEqual(abs_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(abs_res.data["attendance_status"], "not_attended")
-        self.assertFalse(
-            Notification.objects.filter(
-                recipient=self.student,
-                appointment=apt2,
-                notification_type="SUMMARY_PENDING",
-            ).exists()
-        )
-        self.assertTrue(
-            Notification.objects.filter(
-                recipient=self.student,
-                appointment=apt2,
-                notification_type="APPOINTMENT_STATUS",
-                title__icontains="not attended",
-            ).exists()
-        )
+    def test_only_verified_sessions_trigger_reflection_reminders(self):
+        for offset, verified in ((-1, True), (-2, False)):
+            appointment = Appointment.objects.create(
+                student=self.student, slot=self._slot(days_offset=offset),
+                purpose='Review', booking_status='accepted',
+                verified_at=timezone.now() + timedelta(days=offset) if verified else None,
+            )
+            update_expired_appointments()
+            self.assertEqual(
+                PostConsultationRecord.objects.filter(appointment_id=appointment.pk).exists(), verified
+            )
+            self.assertEqual(
+                Notification.objects.filter(
+                    recipient=self.student, appointment=appointment,
+                    notification_type='SUMMARY_PENDING',
+                ).count(),
+                int(verified),
+            )
 
     def test_cancel_appointment_notifies_other_party(self):
         slot = self._slot(days_offset=4)

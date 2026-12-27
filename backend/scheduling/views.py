@@ -15,7 +15,6 @@ from .serializers import (
     AppointmentSerializer,
     CancelAppointmentSerializer,
     RejectAppointmentSerializer,
-    MarkAttendanceSerializer,
 )
 
 from .permissions import (
@@ -32,7 +31,6 @@ from .services import (
     cancel_appointment,
     accept_appointment,
     reject_appointment,
-    mark_appointment_attendance,
     update_expired_appointments,
     slot_datetime, MIN_NOTICE,
 )
@@ -209,7 +207,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 IsStudent()
             ]
 
-        if self.action in ('accept', 'reject', 'attendance'):
+        if self.action in ('accept', 'reject'):
             return [
                 IsAuthenticated(),
                 IsLecturer()
@@ -376,22 +374,5 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         )
         return Response(
             self.get_serializer(rejected_appointment).data,
-            status=status.HTTP_200_OK
-        )
-
-    # Mark appointment attendance (lecturer).
-    @action(detail=True, methods=['post'])
-    def attendance(self, request, pk=None):
-        appointment = self.get_object()
-        serializer = MarkAttendanceSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        updated_appointment = mark_appointment_attendance(
-            appointment=appointment,
-            lecturer=request.user,
-            attendance_status=serializer.validated_data['attendance_status'],
-        )
-        return Response(
-            self.get_serializer(updated_appointment).data,
             status=status.HTTP_200_OK
         )
