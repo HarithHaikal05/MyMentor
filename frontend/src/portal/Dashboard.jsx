@@ -178,7 +178,10 @@ export default function Dashboard({
   const next = upcoming[0];
   const minSessions = semester?.min_sessions || 2;
   const met = people.filter((s) => s.count >= minSessions).length;
-  const behindStudents = people.filter((s) => s.count < minSessions).slice(0, 2);
+  const notMet = people.length - met;
+  const sortedStudents = [...people].sort(
+    (a, b) => a.count - b.count || a.name.localeCompare(b.name),
+  );
   const pendingCount =
     pendingBookings.length + requests.filter((p) => p.state === 'pending').length;
   const futureSlots = slots.filter((s) => s.date >= today);
@@ -233,23 +236,30 @@ export default function Dashboard({
               </div>
               <h2>
                 {semester
-                  ? `${met} of ${people.length} met the target`
+                  ? notMet > 0
+                    ? `${notMet} of ${people.length} have not met the target`
+                    : `All ${people.length} students met the target`
                   : `${people.length} assigned students`}
               </h2>
               {semester && <progress value={met} max={people.length || 1} />}
-              {behindStudents.length > 0 ? (
+              {sortedStudents.length > 0 ? (
                 <div className="dash-mini-list">
-                  {behindStudents.map((s) => (
+                  {sortedStudents.map((s) => (
                     <div key={s.id} className="dash-mini-row">
                       <span>{s.name}</span>
-                      <small>
+                      <span
+                        className={
+                          'pill ' +
+                          (s.count >= minSessions ? 'green' : s.count > 0 ? 'amber' : 'red')
+                        }
+                      >
                         {s.count} / {minSessions} sessions
-                      </small>
+                      </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p>Every assigned student has met the semester target.</p>
+                <p>No assigned students yet.</p>
               )}
             </Panel>
 

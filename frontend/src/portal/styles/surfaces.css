@@ -1251,6 +1251,11 @@
   white-space: nowrap;
 }
 
+.campus .dash-mini-row .pill {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
 .campus .dash-slot-list {
   list-style: none;
   margin: 0;
