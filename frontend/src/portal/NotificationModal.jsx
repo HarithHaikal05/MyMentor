@@ -39,12 +39,9 @@ export default function NotificationDetailModal({
       ? people.find((p) => p.id === linkedSession.student)
       : null;
   const menteeMeta = linkedMentee
-    ? [
-        linkedMentee.year_of_study ? `Year ${linkedMentee.year_of_study}` : '',
-        linkedMentee.intake_batch ? `Batch ${linkedMentee.intake_batch}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'Assigned student'
+    ? linkedMentee.year_of_study
+      ? `Year ${linkedMentee.year_of_study}`
+      : 'Assigned student'
     : 'Assigned student';
   const relative = formatFriendlyRelative(alert.created_at);
 

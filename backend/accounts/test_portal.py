@@ -22,7 +22,7 @@ class PortalAccessTests(TestCase):
         self.assertEqual([row['id'] for row in data], [self.student.id])
         self.assertEqual(
             set(data[0]),
-            {'id', 'name', 'username', 'email', 'year_of_study', 'intake_batch'},
+            {'id', 'name', 'username', 'email', 'year_of_study'},
         )
 
     def test_student_and_guest_cannot_open_directory(self):

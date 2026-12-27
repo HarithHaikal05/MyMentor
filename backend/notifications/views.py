@@ -309,7 +309,6 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 'name': student_name,
                 'email': student.email,
                 'year_of_study': getattr(profile, 'year_of_study', None),
-                'intake_batch': getattr(profile, 'intake_batch', '') or '',
                 'completed_sessions': completed_count,
             })
 
@@ -355,7 +354,7 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def broadcast(self, request):
-        """Send an announcement to all assigned mentees, or filter by year or intake batch."""
+        """Send an announcement to all assigned mentees, or filter by year of study."""
         raw_scope = request.data.get('target_scope', 'all')
         raw_title = request.data.get('title', '')
         raw_message = request.data.get('message', '')
@@ -368,9 +367,9 @@ class NotificationViewSet(viewsets.ModelViewSet):
         title = raw_title.strip()
         message = raw_message.strip()
 
-        if target_scope not in ('all', 'year', 'batch'):
+        if target_scope not in ('all', 'year'):
             return Response(
-                {'error': 'target_scope must be one of: all, year, batch.'},
+                {'error': 'target_scope must be one of: all, year.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if not title:
@@ -425,21 +424,6 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 )
             qs = qs.filter(academic_profile__year_of_study=year_val)
             target_label = f'Year {year_val} mentees'
-        elif target_scope == 'batch':
-            raw_batch = request.data.get('intake_batch', '')
-            if not isinstance(raw_batch, str):
-                return Response(
-                    {'error': 'Please select or enter a valid intake batch code.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            batch_val = raw_batch.strip()
-            if not batch_val:
-                return Response(
-                    {'error': 'Please select or enter an intake batch code.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            qs = qs.filter(academic_profile__intake_batch__iexact=batch_val)
-            target_label = f'Intake Batch {batch_val}'
 
         matched = list(qs)
         if not matched:
@@ -467,7 +451,6 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 'name': student_name,
                 'email': student.email,
                 'year_of_study': getattr(profile, 'year_of_study', None),
-                'intake_batch': getattr(profile, 'intake_batch', '') or '',
             })
 
         log_audit(

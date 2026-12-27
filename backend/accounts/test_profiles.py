@@ -28,7 +28,6 @@ class ProfileTests(TestCase):
                 programme='Computing',
                 current_semester='Semester 3',
                 year_of_study=2,
-                intake_batch='',
                 gpa='3.67',
                 cgpa='3.67',
             ),
@@ -50,7 +49,6 @@ class ProfileTests(TestCase):
                 programme='Computing',
                 current_semester='Semester 3',
                 year_of_study=2,
-                intake_batch='',
                 gpa='3.67',
                 cgpa='3.67',
                 grades=[
@@ -282,27 +280,25 @@ class ProfileTests(TestCase):
         self.assertIsNone(profile.gpa)
         self.assertIsNone(profile.cgpa)
 
-    def test_intake_batch_saved_and_returned_by_advisees_and_profile(self):
+    def test_year_of_study_saved_and_returned_by_advisees_and_profile(self):
         profile = StudentProfile.objects.get(student=self.student)
         profile.year_of_study = 3
-        profile.intake_batch = '241'
-        profile.save(update_fields=['year_of_study', 'intake_batch'])
+        profile.save(update_fields=['year_of_study'])
 
-        # Lecturer advisees list exposes year_of_study and intake_batch
+        # Lecturer advisees list exposes year_of_study
         self.client.force_login(self.advisor)
         res = self.client.get('/api/accounts/advisees/')
         self.assertEqual(res.status_code, 200)
         items = res.json()
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]['year_of_study'], 3)
-        self.assertEqual(items[0]['intake_batch'], '241')
 
-        # Profile endpoint serializes intake_batch
+        # Profile endpoint serializes year_of_study
         prof_res = self.client.get(f'/api/accounts/advisees/{self.student.id}/')
         self.assertEqual(prof_res.status_code, 200)
-        self.assertEqual(prof_res.json()['intake_batch'], '241')
+        self.assertEqual(prof_res.json()['year_of_study'], 3)
 
-        # Signup persists optional intake_batch
+        # Signup persists optional year_of_study
         self.client.logout()
         signup_res = self.client.post(
             '/api/accounts/auth/signup/',
@@ -313,7 +309,6 @@ class ProfileTests(TestCase):
                 'matric_number': '169999',
                 'programme': 'Bachelor of Computer Science (Hons)',
                 'year_of_study': 1,
-                'intake_batch': '261',
                 'current_semester': 'Semester 1',
                 'password': 'StrongPassword123!',
                 'password_confirm': 'StrongPassword123!',
@@ -323,4 +318,4 @@ class ProfileTests(TestCase):
         )
         self.assertEqual(signup_res.status_code, 201)
         new_profile = StudentProfile.objects.get(student__username='hafiz_hakim')
-        self.assertEqual(new_profile.intake_batch, '261')
+        self.assertEqual(new_profile.year_of_study, 1)

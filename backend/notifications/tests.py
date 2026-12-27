@@ -1041,8 +1041,8 @@ class ParallelBackendAPITests(APITestCase):
             last_name="Student",
             assigned_advisor=other_lec,
         )
-        StudentProfile.objects.get_or_create(student=self.student, defaults={"year_of_study": 1, "intake_batch": "261"})
-        StudentProfile.objects.get_or_create(student=compliant_student, defaults={"year_of_study": 4, "intake_batch": "231"})
+        StudentProfile.objects.get_or_create(student=self.student, defaults={"year_of_study": 1})
+        StudentProfile.objects.get_or_create(student=compliant_student, defaults={"year_of_study": 4})
 
         # Give compliant_student 2 completed consultations inside the active semester
         for offset in (-5, -3):
@@ -1097,9 +1097,9 @@ class ParallelBackendAPITests(APITestCase):
             last_name="Student",
             assigned_advisor=self.lecturer,
         )
-        StudentProfile.objects.update_or_create(student=stu_zero, defaults={"year_of_study": 1, "intake_batch": "261"})
-        StudentProfile.objects.update_or_create(student=stu_partial, defaults={"year_of_study": 2, "intake_batch": "251"})
-        StudentProfile.objects.update_or_create(student=stu_done, defaults={"year_of_study": 3, "intake_batch": "241"})
+        StudentProfile.objects.update_or_create(student=stu_zero, defaults={"year_of_study": 1})
+        StudentProfile.objects.update_or_create(student=stu_partial, defaults={"year_of_study": 2})
+        StudentProfile.objects.update_or_create(student=stu_done, defaults={"year_of_study": 3})
 
         # 1 completed session for stu_partial
         slot_p = self._slot(days_offset=-4)
@@ -1177,7 +1177,7 @@ class ParallelBackendAPITests(APITestCase):
         )
         self.assertFalse(Notification.objects.filter(recipient=stu_done).exists())
 
-    def test_broadcast_by_all_year_and_batch(self):
+    def test_broadcast_by_all_and_year(self):
         from accounts.models import StudentProfile
 
         stu_y1 = self.student
@@ -1190,8 +1190,8 @@ class ParallelBackendAPITests(APITestCase):
             last_name="Student",
             assigned_advisor=self.lecturer,
         )
-        StudentProfile.objects.update_or_create(student=stu_y1, defaults={"year_of_study": 1, "intake_batch": "261"})
-        StudentProfile.objects.update_or_create(student=stu_y4, defaults={"year_of_study": 4, "intake_batch": "231"})
+        StudentProfile.objects.update_or_create(student=stu_y1, defaults={"year_of_study": 1})
+        StudentProfile.objects.update_or_create(student=stu_y4, defaults={"year_of_study": 4})
 
         # Student forbidden
         self.client.force_authenticate(user=stu_y1)
@@ -1228,23 +1228,21 @@ class ParallelBackendAPITests(APITestCase):
             Notification.objects.filter(recipient=stu_y1, notification_type="ANNOUNCEMENT", title="FYP Meeting").exists()
         )
 
-        # Target Batch 261 only
-        res_batch = self.client.post(
-            "/api/notifications/alerts/broadcast/",
-            {"target_scope": "batch", "intake_batch": "261", "title": "Welcome 261", "message": "Intro briefing."},
-            format="json",
-        )
-        self.assertEqual(res_batch.status_code, 201)
-        self.assertEqual(res_batch.data["sent_count"], 1)
-        self.assertEqual(res_batch.data["recipients"][0]["id"], stu_y1.id)
-
-        # Empty group -> 400
+        # Empty year group -> 400
         res_empty = self.client.post(
             "/api/notifications/alerts/broadcast/",
-            {"target_scope": "batch", "intake_batch": "999", "title": "Empty", "message": "Nobody here."},
+            {"target_scope": "year", "year_of_study": 3, "title": "Empty", "message": "Nobody here."},
             format="json",
         )
         self.assertEqual(res_empty.status_code, 400)
+
+        # Invalid scope -> 400
+        res_invalid = self.client.post(
+            "/api/notifications/alerts/broadcast/",
+            {"target_scope": "batch", "title": "Removed", "message": "Not supported."},
+            format="json",
+        )
+        self.assertEqual(res_invalid.status_code, 400)
 
         # Target all
         res_all = self.client.post(

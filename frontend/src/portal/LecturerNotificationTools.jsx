@@ -38,19 +38,6 @@ export default function LecturerNotificationTools({
       .map(([year, count]) => ({ year, count }));
   }, [people]);
 
-  const batchOptions = useMemo(() => {
-    const counts = new Map();
-    for (const p of people) {
-      const b = (p.intake_batch || '').trim();
-      if (b) {
-        counts.set(b, (counts.get(b) || 0) + 1);
-      }
-    }
-    return [...counts.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([batch, count]) => ({ batch, count }));
-  }, [people]);
-
   const [activeTab, setActiveTab] = useState('remind');
   const [remindFilter, setRemindFilter] = useState(() =>
     zeroMentees.length > 0 ? 'zero_only' : 'all_incomplete',
@@ -60,7 +47,6 @@ export default function LecturerNotificationTools({
 
   const [scope, setScope] = useState('all');
   const [selectedYear, setSelectedYear] = useState('');
-  const [selectedBatch, setSelectedBatch] = useState('');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
@@ -76,7 +62,6 @@ export default function LecturerNotificationTools({
   }, [open, onClose]);
 
   const effectiveYear = selectedYear || (yearOptions[0] ? String(yearOptions[0].year) : '');
-  const effectiveBatch = selectedBatch || (batchOptions[0] ? batchOptions[0].batch : '');
 
   const reminderOptions = [
     {
@@ -110,14 +95,8 @@ export default function LecturerNotificationTools({
       if (!effectiveYear) return [];
       return people.filter((p) => Number(p.year_of_study) === Number(effectiveYear));
     }
-    if (scope === 'batch') {
-      if (!effectiveBatch) return [];
-      return people.filter(
-        (p) => (p.intake_batch || '').trim().toLowerCase() === effectiveBatch.toLowerCase(),
-      );
-    }
     return people;
-  }, [people, scope, effectiveYear, effectiveBatch]);
+  }, [people, scope, effectiveYear]);
 
   if (!open) return null;
 
@@ -156,8 +135,6 @@ export default function LecturerNotificationTools({
     };
     if (scope === 'year') {
       payload.year_of_study = Number(effectiveYear);
-    } else if (scope === 'batch') {
-      payload.intake_batch = effectiveBatch;
     }
 
     setSendingBroadcast(true);
@@ -331,7 +308,6 @@ export default function LecturerNotificationTools({
               {[
                 { key: 'all', label: `All (${people.length})` },
                 { key: 'year', label: 'Study year' },
-                { key: 'batch', label: 'Intake batch' },
               ].map((item) => (
                 <button
                   key={item.key}
@@ -364,28 +340,6 @@ export default function LecturerNotificationTools({
                     yearOptions.map(({ year, count }) => (
                       <option key={year} value={String(year)}>
                         Year {year} ({count} {count === 1 ? 'student' : 'students'})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-            )}
-
-            {scope === 'batch' && (
-              <label className="lec-field">
-                <span>Intake batch</span>
-                <select
-                  className="input"
-                  value={effectiveBatch}
-                  onChange={(e) => setSelectedBatch(e.target.value)}
-                  disabled={batchOptions.length === 0}
-                >
-                  {batchOptions.length === 0 ? (
-                    <option value="">No intake batch recorded yet</option>
-                  ) : (
-                    batchOptions.map(({ batch, count }) => (
-                      <option key={batch} value={batch}>
-                        Batch {batch} ({count} {count === 1 ? 'student' : 'students'})
                       </option>
                     ))
                   )}

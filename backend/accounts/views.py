@@ -957,7 +957,6 @@ def advisees(request):
             'email': student.email,
             'username': student.username,
             'year_of_study': getattr(profile, 'year_of_study', None),
-            'intake_batch': getattr(profile, 'intake_batch', '') or '',
         })
     return JsonResponse(payload, safe=False)
 
@@ -986,7 +985,6 @@ def _serialize_profile(profile, student=None):
             'matric_number',
             'programme',
             'year_of_study',
-            'intake_batch',
             'current_semester',
             'gpa',
             'cgpa',
@@ -1006,12 +1004,12 @@ def _update_student_profile(student, data, *, allow_academic_results=False):
 
     profile, _ = StudentProfile.objects.get_or_create(student=student)
     allowed_fields = (
-        ('matric_number', 'programme', 'year_of_study', 'intake_batch', 'current_semester', 'gpa', 'cgpa')
+        ('matric_number', 'programme', 'year_of_study', 'current_semester', 'gpa', 'cgpa')
         if allow_academic_results
-        else ('matric_number', 'programme', 'year_of_study', 'intake_batch', 'current_semester')
+        else ('matric_number', 'programme', 'year_of_study', 'current_semester')
     )
     nullable_fields = {'matric_number', 'year_of_study', 'gpa', 'cgpa'}
-    string_fields = {'matric_number', 'programme', 'intake_batch', 'current_semester'}
+    string_fields = {'matric_number', 'programme', 'current_semester'}
     for field in allowed_fields:
         if field in data:
             value = data[field]

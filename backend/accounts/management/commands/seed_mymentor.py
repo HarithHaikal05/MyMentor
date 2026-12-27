@@ -98,13 +98,6 @@ SEMESTER_COURSES = {
     ],
 }
 
-YEAR_TO_BATCH = {
-    1: '261',
-    2: '251',
-    3: '241',
-    4: '231',
-}
-
 GRADE_BANDS = [
     ('A', 'A-', 'A', 'B+'),
     ('A-', 'B+', 'B+', 'A'),
@@ -278,7 +271,6 @@ class Command(BaseCommand):
                     'matric_number': f'160{idx + 1:03d}',
                     'programme': 'Bachelor of Computer Science (Hons)',
                     'year_of_study': year,
-                    'intake_batch': YEAR_TO_BATCH.get(year, ''),
                     'current_semester': sem_label,
                 },
             )
