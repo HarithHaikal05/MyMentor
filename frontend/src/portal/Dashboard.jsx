@@ -183,8 +183,6 @@ export default function Dashboard({
     pendingBookings.length + requests.filter((p) => p.state === 'pending').length;
   const futureSlots = slots.filter((s) => s.date >= today);
   const openSlots = futureSlots.filter((s) => !s.is_booked);
-  const bookedSlots = futureSlots.filter((s) => s.is_booked);
-  const totalFeedback = sentimentSummary?.total_feedback || 0;
   const concerningCount = sentimentSummary?.concerning_count || 0;
   const date = formatWeekdayDate(today);
   return (
@@ -209,10 +207,12 @@ export default function Dashboard({
               : date}
           </p>
         </div>
-        <a className="btn orange" href={lecturer ? '#availability' : '#request'}>
-          <CalendarPlus />
-          {lecturer ? 'Availability' : 'Suggest another time'}
-        </a>
+        {!lecturer && (
+          <a className="btn orange" href="#request">
+            <CalendarPlus />
+            Suggest another time
+          </a>
+        )}
       </div>
       {(pendingBookings.length > 0 || requests.some((p) => p.state === 'pending')) && (
         <div className="note">
@@ -224,74 +224,12 @@ export default function Dashboard({
 
       {lecturer ? (
         <div className="lecturer-dashboard stack">
-          <div className="lecturer-kpi-strip" aria-label="Portal overview">
-            <a className="lecturer-kpi-card kpi-students" href="#students">
-              <span className="lecturer-kpi-label">Student progress</span>
-              <strong className="lecturer-kpi-value">
-                {met}
-                <small> / {people.length}</small>
-              </strong>
-              <span className="lecturer-kpi-sub">
-                {people.length - met > 0
-                  ? `${people.length - met} behind target`
-                  : 'All on target'}
-              </span>
-            </a>
-
-            <a className="lecturer-kpi-card kpi-appointments" href="#appointments">
-              <span className="lecturer-kpi-label">
-                Consultations
-                {pendingCount > 0 && <span className="kpi-dot is-amber" aria-hidden="true" />}
-              </span>
-              <strong className="lecturer-kpi-value">{upcoming.length}</strong>
-              <span className="lecturer-kpi-sub">
-                {pendingCount > 0
-                  ? `${pendingCount} pending ${pendingCount === 1 ? 'request' : 'requests'}`
-                  : `${agenda.length} scheduled today`}
-              </span>
-            </a>
-
-            <a className="lecturer-kpi-card kpi-hours" href="#availability">
-              <span className="lecturer-kpi-label">Availability</span>
-              <strong className="lecturer-kpi-value">{openSlots.length}</strong>
-              <span className="lecturer-kpi-sub">
-                open · {bookedSlots.length} booked
-              </span>
-            </a>
-
-            <a className="lecturer-kpi-card kpi-records" href="#records">
-              <span className="lecturer-kpi-label">
-                Summaries due
-                {due.length > 0 && <span className="kpi-dot is-amber" aria-hidden="true" />}
-              </span>
-              <strong className="lecturer-kpi-value">{due.length}</strong>
-              <span className="lecturer-kpi-sub">
-                {completed.length} verified this sem
-              </span>
-            </a>
-
-            <a className="lecturer-kpi-card kpi-feedback" href="#feedback">
-              <span className="lecturer-kpi-label">
-                Feedback
-                {concerningCount > 0 && <span className="kpi-dot is-red" aria-hidden="true" />}
-              </span>
-              <strong className="lecturer-kpi-value">{totalFeedback}</strong>
-              <span className="lecturer-kpi-sub">
-                {concerningCount > 0
-                  ? `${concerningCount} concerning`
-                  : totalFeedback > 0
-                    ? 'No concerning flags'
-                    : 'No submissions yet'}
-              </span>
-            </a>
-          </div>
-
           <div className="lecturer-dash-grid">
             {/* Students */}
             <Panel tone="plum stack dash-card-students">
               <div className="dash-card-head">
                 <div className="cap">Student mentoring progress</div>
-                <Link to="students">Open students</Link>
+                <Link to="students">Review student progress</Link>
               </div>
               <h2>
                 {semester
@@ -313,16 +251,19 @@ export default function Dashboard({
               ) : (
                 <p>Every assigned student has met the semester target.</p>
               )}
-              <div className="bottom">
-                <Link to="students">Review student progress</Link>
-              </div>
             </Panel>
 
             {/* Appointments */}
             <Panel
               tone="dash-card-appointments"
               title="Upcoming consultations"
-              action={<Link to="appointments">All appointments</Link>}
+              action={
+                <Link to="appointments">
+                  {pendingCount > 0
+                    ? `Review ${pendingCount} pending`
+                    : 'Manage appointments'}
+                </Link>
+              }
             >
               <Sessions
                 items={agenda}
@@ -335,13 +276,6 @@ export default function Dashboard({
                   <Sessions items={[next]} lecturer />
                 </>
               )}
-              <div className="bottom">
-                <Link to="appointments">
-                  {pendingCount > 0
-                    ? `Review ${pendingCount} pending`
-                    : 'Manage appointments'}
-                </Link>
-              </div>
             </Panel>
 
             {/* Hours */}
@@ -374,7 +308,7 @@ export default function Dashboard({
             <Panel
               tone="dash-card-records"
               title="Pending session summaries"
-              action={<Link to="records">All records</Link>}
+              action={<Link to="records">View consultation records</Link>}
             >
               {due.length > 0 ? (
                 <div className="stack">
@@ -396,9 +330,6 @@ export default function Dashboard({
                   {completed.length === 1 ? 'session' : 'sessions'} this semester.
                 </p>
               )}
-              <div className="bottom">
-                <Link to="records">View consultation records</Link>
-              </div>
             </Panel>
 
             {/* Feedback — half-width aligned on left column */}
@@ -452,7 +383,7 @@ export default function Dashboard({
                       {formatWeekdayDate(a.when.date)} · {a.lecturer_name}
                     </p>
                   </div>
-                  <span className="action">Write reflection →</span>
+                  <span className="action">Write reflection</span>
                 </a>
               ))}
               <a className="item" href={past.length ? '#records' : '#advisor'}>
@@ -471,7 +402,7 @@ export default function Dashboard({
                       : 'Check your advisor’s details before your first session.'}
                   </p>
                 </div>
-                <span className="action">Open →</span>
+                <span className="action">Open</span>
               </a>
             </Panel>
           </div>

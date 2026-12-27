@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Sparkles,
   AlertTriangle,
   Clock,
@@ -172,14 +170,13 @@ export default function SentimentOverview() {
         <div className="flex sentiment-detail-bar">
           <button
             type="button"
-            className="btn pale"
+            className="action"
             onClick={() => {
               setBanner('');
               setError('');
               setSelectedId(null);
             }}
           >
-            <ArrowLeft size={16} />
             Back to feedback
           </button>
         </div>
@@ -458,7 +455,6 @@ export default function SentimentOverview() {
                   })() : (
                     <span className="pill amber">Pending</span>
                   )}
-                  <ArrowRight size={17} aria-hidden="true" />
                 </div>
               </button>
             );

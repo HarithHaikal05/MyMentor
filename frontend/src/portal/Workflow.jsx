@@ -291,7 +291,7 @@ export function RequestList({ items }) {
       <span className={'pill ' + (p.mine ? '' : 'amber')}>
         {p.state === 'pending' ? (p.mine ? 'Awaiting reply' : 'Review request') : p.state}
       </span>
-      <span className="action">View →</span>
+      <span className="action">View</span>
     </a>
   ));
 }
@@ -938,7 +938,7 @@ export function LiveSession({ session, lecturer, finish, requests }) {
               finish('record?id=' + id, 'Session ended.');
             }}
           >
-            Open consultation record →
+            Open consultation record
           </a>
         )}
         {latest.student_report && <p>Student report · {latest.student_report}</p>}

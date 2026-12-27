@@ -1,11 +1,10 @@
 import { bookingLabel, attendanceLabel } from './status';
-import { ArrowRight, Clock, CalendarDays, NotebookPen } from 'lucide-react';
+import { Clock, CalendarDays, NotebookPen } from 'lucide-react';
 import { formatTime, formatDate } from '../lib/format';
 export function Link({ to, children }) {
   return (
     <a className="action" href={'#' + to}>
       {children}
-      <ArrowRight />
     </a>
   );
 }
@@ -92,7 +91,6 @@ export function Sessions({
       >
         {bookingLabel(a)}
       </span>
-      <ArrowRight size={17} />
     </a>
   ));
 }

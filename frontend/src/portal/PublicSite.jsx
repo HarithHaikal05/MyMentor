@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight,
   ArrowUp,
   BookOpenCheck,
   CalendarCheck2,
@@ -245,7 +244,7 @@ export default function PublicSite({ path }) {
           </div>
 
           <div className="pub-header-actions">
-            <a className="pub-header-text-link" href="#lecturer-login">
+            <a className="pub-btn pub-btn-ghost pub-btn-sm" href="#lecturer-login">
               Lecturer sign in
             </a>
             <a className="pub-btn pub-btn-ghost pub-btn-sm" href="#login">
@@ -253,7 +252,6 @@ export default function PublicSite({ path }) {
             </a>
             <a className="pub-btn pub-btn-primary pub-btn-sm" href="#signup">
               <span>Create account</span>
-              <ArrowRight size={15} />
             </a>
             <button
               type="button"
@@ -337,7 +335,6 @@ export default function PublicSite({ path }) {
                   onClick={() => scrollToSection('about')}
                 >
                   <span>How it works</span>
-                  <ArrowRight size={16} />
                 </button>
               </div>
 

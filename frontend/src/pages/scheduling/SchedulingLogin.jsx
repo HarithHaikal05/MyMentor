@@ -60,8 +60,8 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
       title={lecturer ? 'Lecturer sign in' : 'Student sign in'}
       subtitle="Sign in to manage your academic consultations."
       switchRole={
-        <a className="mm-inline-link" href={lecturer ? '#login' : '#lecturer-login'}>
-          {lecturer ? 'Student' : 'Lecturer'} sign in →
+        <a className="pub-btn pub-btn-ghost pub-btn-sm" href={lecturer ? '#login' : '#lecturer-login'}>
+          {lecturer ? 'Student' : 'Lecturer'} sign in
         </a>
       }
       asideTitle={
@@ -141,7 +141,7 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
                   className="mm-inline-link"
                   href={error.actualRole === 'lecturer' ? '#lecturer-login' : '#login'}
                 >
-                  Switch to {error.actualRole === 'lecturer' ? 'Lecturer' : 'Student'} sign in →
+                  Switch to {error.actualRole === 'lecturer' ? 'Lecturer' : 'Student'} sign in
                 </a>
               </p>
             )}

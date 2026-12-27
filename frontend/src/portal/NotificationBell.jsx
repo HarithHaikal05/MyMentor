@@ -190,10 +190,10 @@ export default function NotificationBell({
         )}
         <a
           href="#notifications"
-          className="bell-footer-view-all"
+          className="action bell-footer-view-all"
           onClick={() => onOpenChange(false)}
         >
-          View all notifications →
+          View all notifications
         </a>
       </div>
     </div>

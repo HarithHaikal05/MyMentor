@@ -235,9 +235,41 @@
   color: #ffffff;
 }
 
-.campus.unified-topbar .panel.plum .cap,
-.campus.unified-topbar .panel.plum .action {
+.campus.unified-topbar .action,
+.bell-footer-view-all {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(76, 29, 115, 0.22);
+  background: rgba(255, 255, 255, 0.85);
+  color: #3b155e;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.campus.unified-topbar .action:hover,
+.bell-footer-view-all:hover {
+  background: #f6f1fc;
+  border-color: rgba(76, 29, 115, 0.42);
+  color: #240c3a;
+  text-decoration: none;
+}
+
+.campus.unified-topbar .panel.plum .cap {
   color: #ffd180;
+}
+
+.campus.unified-topbar .panel.plum .action {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 209, 128, 0.45);
+  color: #ffd180;
+}
+
+.campus.unified-topbar .panel.plum .action:hover {
+  background: rgba(255, 209, 128, 0.18);
+  border-color: rgba(255, 209, 128, 0.72);
+  color: #ffe4ad;
 }
 
 .campus.unified-topbar .panel.plum .bottom {
@@ -1118,36 +1150,6 @@
   transform: translateY(-2px);
   border-color: rgba(76, 29, 115, 0.30);
   text-decoration: none;
-}
-
-/* Per-card subtle frosted color identities (Light Mode) */
-.campus .lecturer-kpi-card.kpi-students {
-  background: linear-gradient(145deg, rgba(124, 58, 237, 0.24) 0%, rgba(237, 228, 255, 0.72) 100%);
-  border-color: rgba(109, 40, 217, 0.42);
-}
-
-.campus .lecturer-kpi-card.kpi-appointments,
-.campus.unified-topbar .panel.dash-card-appointments {
-  background: linear-gradient(145deg, rgba(59, 130, 246, 0.24) 0%, rgba(224, 239, 255, 0.72) 100%);
-  border-color: rgba(37, 99, 235, 0.40);
-}
-
-.campus .lecturer-kpi-card.kpi-hours,
-.campus.unified-topbar .panel.dash-card-hours {
-  background: linear-gradient(145deg, rgba(245, 158, 11, 0.25) 0%, rgba(254, 243, 212, 0.74) 100%);
-  border-color: rgba(217, 119, 6, 0.44);
-}
-
-.campus .lecturer-kpi-card.kpi-records,
-.campus.unified-topbar .panel.dash-card-records {
-  background: linear-gradient(145deg, rgba(16, 185, 129, 0.24) 0%, rgba(218, 250, 237, 0.72) 100%);
-  border-color: rgba(5, 150, 105, 0.42);
-}
-
-.campus .lecturer-kpi-card.kpi-feedback,
-.campus.unified-topbar .panel.dash-card-feedback {
-  background: linear-gradient(145deg, rgba(225, 29, 72, 0.20) 0%, rgba(255, 228, 235, 0.74) 100%);
-  border-color: rgba(225, 29, 72, 0.38);
 }
 
 .campus .lecturer-kpi-label {

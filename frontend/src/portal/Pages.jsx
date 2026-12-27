@@ -324,13 +324,19 @@ function Directory({ people, semester, params, past, query, setQuery }) {
               </div>
               <span
                 className={
-                  'pill ' + (semester ? (p.count >= semester.min_sessions ? 'green' : 'amber') : '')
+                  'pill ' +
+                  (semester
+                    ? p.count >= semester.min_sessions
+                      ? 'green'
+                      : p.count > 0
+                        ? 'amber'
+                        : 'red'
+                    : '')
                 }
               >
                 {p.count}
                 {semester ? ' of ' + semester.min_sessions : ' completed'}
               </span>
-              <span className="action">View profile →</span>
             </a>
           );
         })}
