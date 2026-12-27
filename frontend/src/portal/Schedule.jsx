@@ -66,9 +66,9 @@ export function Cancel({ session, finish }) {
     </Panel>
   );
 }
-export function Booking({ slots: published, user, finish, blocked }) {
+export function Booking({ slots: published, user, finish }) {
   const now = useScheduleTime();
-  const available = published.filter((s) => availableToStudents(s, now, blocked));
+  const available = published.filter((s) => availableToStudents(s, now));
   const multipleFormats = new Set(available.map((s) => s.meeting_format)).size > 1;
   const [review, setReview] = useState(null);
   const [topic, setTopic] = useState('');
@@ -212,7 +212,7 @@ export function Booking({ slots: published, user, finish, blocked }) {
   );
 }
 export function Availability(props) {
-  const { slots, page, params, finish, today, blocked } = props;
+  const { slots, page, params, finish, today } = props;
   const current = slots.find((s) => s.id === Number(params.id));
   const [format, setFormat] = useState(current?.meeting_format || 'in_person');
   const remove = page === 'remove';
@@ -265,7 +265,6 @@ export function Availability(props) {
         <div className="mm-scheduling">
           <Calendar
             allowAllDates
-            blocked={blocked}
             availableDates={slots.map((s) => s.date)}
             selectedDate={date}
             onDateSelect={setDate}

@@ -64,7 +64,6 @@ export async function loadPortal(user) {
     })) || [];
   return {
     requests: workflow.requests,
-    blocked: workflow.blocked,
     warnings,
     lecturer,
     today,
@@ -80,7 +79,7 @@ export async function loadPortal(user) {
     due,
     completed,
     slots: slots
-      .filter((s) => lecturer || availableToStudents(s, Date.now(), workflow.blocked))
+      .filter((s) => lecturer || availableToStudents(s, Date.now()))
       .sort(sortSlots),
   };
 }

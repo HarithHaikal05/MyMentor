@@ -426,7 +426,6 @@ function BatchReview({ preview, remove = false }) {
         <p>
           {preview.lunch} lunch overlaps · {preview.skipped}{' '}
           past or conflicting times skipped
-          {preview.blocked.length > 0 && <span> · Blocked on {preview.blocked.map(formatWeekdayDate).join(', ')}</span>}
         </p>
       )}
       {preview.count === 0 ? (
@@ -526,7 +525,7 @@ function RemoveRange({ today, finish }) {
     </Panel>
   );
 }
-export function Hours({ today, blocked, finish, slots, params }) {
+export function Hours({ today, finish, slots, params }) {
   // Older links to the block page now open Manage.
   const managing = params.mode === 'manage' || params.mode === 'block';
   const [split, setSplit] = useState(false);
@@ -569,10 +568,6 @@ export function Hours({ today, blocked, finish, slots, params }) {
       result.count + ' slots published. ' + result.skipped + ' past or overlapping times skipped.',
     );
   }
-  async function unblock({ date }) {
-    await send('hours', { action: 'unblock', date });
-    finish('hours?mode=manage', 'Date reopened.');
-  }
   return (
     <>
       <Heading
@@ -585,17 +580,6 @@ export function Hours({ today, blocked, finish, slots, params }) {
         <div className="stack">
           <IndividualSlots slots={slots} />
           <RemoveRange today={today} finish={finish} />
-          {blocked.length > 0 && (
-            <Panel title="Previously blocked dates">
-              <p>Unblocking a date makes eligible slots available to students again.</p>
-              {blocked.map((date) => (
-                <Form key={date} submit={unblock} label="Unblock" tone="pale">
-                  <input type="hidden" name="date" value={date} />
-                  <p>{formatWeekdayDate(date)}</p>
-                </Form>
-              ))}
-            </Panel>
-          )}
         </div>
       ) : (
         <>

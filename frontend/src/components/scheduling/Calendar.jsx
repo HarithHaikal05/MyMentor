@@ -23,7 +23,7 @@ export default function Calendar({
   selectedDate = '',
   onDateSelect,
   allowAllDates = false,
-  browse = false, blocked = [],
+  browse = false,
 }) {
   const today = getToday();
   const lastDate = new Date(Date.parse(today) + 90 * 86400000).toISOString().slice(0, 10);
@@ -139,7 +139,7 @@ export default function Calendar({
               date === today;
 
             const isDisabled =
-              browse ? false : allowAllDates ? date < today || date > lastDate || [0,6].includes(new Date(date).getUTCDay()) || blocked.includes(date) : !isAvailable;
+              browse ? false : allowAllDates ? date < today || date > lastDate || [0,6].includes(new Date(date).getUTCDay()) : !isAvailable;
 
             const dateLabel = new Date(
               `${date}T00:00:00`
@@ -156,7 +156,7 @@ export default function Calendar({
                 type="button"
                 disabled={isDisabled}
                 aria-label={`${dateLabel}${
-                  blocked.includes(date) ? ', blocked' : browse && isAvailable ? ', scheduled activity' : isAvailable
+                  browse && isAvailable ? ', scheduled activity' : isAvailable
                     ? ', consultation slots available'
                     : ''
                 }`}
@@ -166,7 +166,6 @@ export default function Calendar({
                 }
                 className={[
                   'mm-calendar-day',
-                  blocked.includes(date) && 'blocked',
                   isAvailable && 'available',
                   isSelected && 'selected',
                   isToday && 'today',

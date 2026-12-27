@@ -13,7 +13,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Appointment, AvailabilitySlot, BlockedDay, Proposal
+from .models import Appointment, AvailabilitySlot, Proposal
 from .permissions import IsLecturer
 from .services import (check_notice, check_pending, book_appointment, cancel_appointment, create_availability,
                        finish_session, slot_datetime, validate_slot_time, validate_hours, validate_venue, is_slot_booked)
@@ -89,8 +89,6 @@ def check_original(a):
 def check_window(student, lecturer, w, original=None):
     date, start, end = w['date'], w['start_time'], w['end_time']
     validate_slot_time(date, start, end)
-    if BlockedDay.objects.filter(lecturer=lecturer, date=date).exists():
-        raise ValidationError("Your advisor has blocked this date.")
     conflicts = AvailabilitySlot.objects.filter(
         lecturer=lecturer, date=date, is_active=True, start_time__lt=end, end_time__gt=start)
     slot = conflicts.filter(start_time=start, end_time=end, meeting_format=w['meeting_format']).first()
@@ -188,9 +186,8 @@ def proposals(request, pk=None):
             'previous': p.previous_id, 'reason': p.reason, 'created_at': p.created_at,
             'name': str(p.student if user.role == 'lecturer' else p.lecturer),
         } for p in query.select_related('student', 'lecturer')]
-        return Response({'requests': rows, 'blocked': list(BlockedDay.objects.filter(
-            lecturer_id=user.pk if user.role == 'lecturer' else user.assigned_advisor_id,
-            date__gte=timezone.localdate()).values_list('date', flat=True))})
+        # Older portal builds expect the blocked array even after date blocking was retired.
+        return Response({'requests': rows, 'blocked': []})
     if pk:
         existing = get_object_or_404(query, pk=pk)
         sid, lid = existing.student_id, existing.lecturer_id
@@ -243,18 +240,6 @@ def hours(request):
     day = fields.DateField().run_validation(request.data.get('date'))
     if not today <= day <= today + timedelta(days=90):
         raise ValidationError("Choose a date within the next 90 days.")
-    if action == 'unblock':
-        BlockedDay.objects.filter(lecturer=lecturer, date=day).delete()
-        return Response({'date': day})
-    if action == 'block':
-        slots = AvailabilitySlot.objects.filter(lecturer=lecturer, date=day, is_active=True)
-        affected = Appointment.objects.filter(slot__in=slots, status='scheduled')
-        pending = affected.filter(booking_status='pending').count()
-        confirmed = affected.exclude(booking_status='pending').count()
-        if pending or confirmed:
-            raise ValidationError(f"Resolve {pending} pending and {confirmed} confirmed bookings before blocking this date.")
-        BlockedDay.objects.get_or_create(lecturer=lecturer, date=day)
-        return Response({'date': day})
     if action in ('preview_remove', 'remove'):
         until = fields.DateField().run_validation(request.data.get('until'))
         if not day <= until <= today + timedelta(days=90):
@@ -302,22 +287,18 @@ def hours(request):
     step = length + timedelta(minutes=data['gap'])
     # The lecturer row is locked above for the entire batch.
     period = dict(lecturer=lecturer, date__range=(day, data['until']))
-    blocked = set(BlockedDay.objects.filter(**period).values_list('date', flat=True))
     existing = {}
     for slot in AvailabilitySlot.objects.filter(**period, is_active=True):
         existing.setdefault(slot.date, []).append((slot.start_time, slot.end_time))
     batch = []
     skipped = 0
-    skipped_days = []
     lunch_skips = 0
     now = timezone.now()
     while day <= data['until']:
         window = schedule.get(day.weekday(), data)
         start = datetime.combine(day, window['start_time'])
         stop = datetime.combine(day, window['end_time'])
-        if day.weekday() in weekdays and day in blocked:
-            skipped_days.append(str(day))
-        if day.weekday() in weekdays and day not in blocked:
+        if day.weekday() in weekdays:
             while start + length <= stop:
                 a, b = start.time(), (start + length).time()
                 if lunch and a < resume and b > lunch:
@@ -334,11 +315,11 @@ def hours(request):
     plan = [[str(r.date), str(r.start_time)[:5], str(r.end_time)[:5]] for r in batch]
     if action == 'preview':
         return Response(dict(plan=plan, count=count, skipped=skipped,
-                             blocked=skipped_days, lunch=lunch_skips))
+                             blocked=[], lunch=lunch_skips))
     if action == 'publish' and plan != request.data.get('plan'):
         raise ValidationError("Availability changed. Preview the new schedule before publishing.")
     if not count:
-        raise ValidationError("No sessions fit these hours and unblocked dates.")
+        raise ValidationError("No sessions fit the selected dates and hours.")
     AvailabilitySlot.objects.bulk_create(batch)
     first_opened, last_opened = batch[0].date, batch[-1].date
     from notifications.services import notify_students_hours_opened

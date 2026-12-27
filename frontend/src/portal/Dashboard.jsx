@@ -170,7 +170,6 @@ export default function Dashboard({
   people,
   past,
   slots = [],
-  blocked = [],
   sentimentSummary = null,
 }) {
   const hour = Number(
@@ -187,7 +186,7 @@ export default function Dashboard({
   const pendingCount =
     pendingBookings.length + requests.filter((p) => p.state === 'pending').length;
   const now = useScheduleTime();
-  const openSlots = slots.filter((s) => availableToStudents(s, now, blocked));
+  const openSlots = slots.filter((s) => availableToStudents(s, now));
   const concerningCount = sentimentSummary?.concerning_count || 0;
   const date = formatWeekdayDate(today);
   return (

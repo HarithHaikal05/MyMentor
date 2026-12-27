@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 
-from .models import AvailabilitySlot, Appointment, BlockedDay
+from .models import AvailabilitySlot, Appointment
 
 from .serializers import (
     AvailabilitySlotSerializer,
@@ -114,8 +114,6 @@ class AvailabilitySlotViewSet(viewsets.ModelViewSet):
                     date=now.date(),
                     start_time__gte=now.time()
                 )
-            ).exclude(
-                date__in=BlockedDay.objects.filter(lecturer_id=advisor_id).values("date")
             ).exclude(
                 id__in=booked_slot_ids
             )

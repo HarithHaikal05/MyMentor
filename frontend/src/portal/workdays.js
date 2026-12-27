@@ -35,9 +35,8 @@ export function bookable(slot) {
   );
 }
 
-export function availableToStudents(slot, now = Date.now(), blocked = []) {
+export function availableToStudents(slot, now = Date.now()) {
   return (
-    !blocked.includes(slot.date) &&
     !slot.private &&
     !slot.is_booked &&
     bookable(slot) &&

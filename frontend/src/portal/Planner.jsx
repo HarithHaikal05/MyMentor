@@ -161,7 +161,7 @@ export function Decision({ a, lecturer, finish, quick = false }) {
   return quick ? controls : <Panel title="Pending approval">{controls}</Panel>;
 }
 
-function Week({ date, select, slots, blocked, bookings, proposals, today, now }) {
+function Week({ date, select, slots, bookings, proposals, today, now }) {
   const monday = shift(date, -((new Date(date).getUTCDay() + 6) % 7));
   return (
     <Panel title={'Week of ' + formatWeekdayDate(monday)}>
@@ -187,12 +187,12 @@ function Week({ date, select, slots, blocked, bookings, proposals, today, now })
           const waiting = sessions.filter(
             (a) => a.booking_status === 'pending' && a.status === 'scheduled',
           ).length;
-          const open = slots.filter((s) => s.date === d && availableToStudents(s, now, blocked)).length;
+          const open = slots.filter((s) => s.date === d && availableToStudents(s, now)).length;
           return (
             <button key={d} aria-pressed={date === d} onClick={() => select(d)}>
               <strong>{formatWeekdayDate(d)}</strong>
               <small>
-                {blocked.includes(d) ? 'Blocked' : open + ' available'} ·{' '}
+                {open + ' available'} ·{' '}
                 {sessions.filter((a) => a.booking_status === 'accepted').length} confirmed ·{' '}
                 {waiting + proposals.filter((w) => w.date === d).length} pending
               </small>
@@ -207,7 +207,6 @@ function Week({ date, select, slots, blocked, bookings, proposals, today, now })
 export function Planner({
   today,
   slots,
-  blocked,
   requests,
   sessions,
   initial = today,
@@ -224,7 +223,7 @@ export function Planner({
   const days = [
     ...new Set([...slots, ...bookings.map((a) => a.when), ...proposals].map((w) => w.date)),
   ];
-  const closed = blocked.includes(date) || !weekday(date);
+  const closed = !weekday(date);
   const groups = [];
   times.slice(0, -1).forEach((t, i) => {
     const overlaps = (w) =>
@@ -237,7 +236,7 @@ export function Planner({
         ? 'Pending'
         : 'Confirmed'
       : closed
-        ? 'Blocked'
+        ? 'Weekend'
         : s
           ? availableToStudents(s, now)
             ? 'Available'
@@ -338,12 +337,11 @@ export function Planner({
           )}
         </div>
         {weekly ? (
-          <Week {...{ date, select, blocked, slots, bookings, proposals, today, now }} />
+          <Week {...{ date, select, slots, bookings, proposals, today, now }} />
         ) : (
           <div className="mm-scheduling">
             <Calendar
               browse
-              blocked={blocked}
               selectedDate={date}
               availableDates={days}
               onDateSelect={select}

@@ -43,13 +43,9 @@
   color: #12614d;
   background: #d8f7ea;
 }
-.campus .plan-state.Blocked {
+.campus .plan-state.Weekend {
   color: #94263b;
   background: #fbe3e7;
-}
-.campus .mm-calendar-day.blocked:not(.selected) {
-  background: #fbe3e7;
-  color: #94263b;
 }
 .campus .day-options,
 .campus .week-days {

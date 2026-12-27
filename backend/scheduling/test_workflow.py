@@ -6,7 +6,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from consultation.models import PostConsultationRecord
-from .models import Appointment, AvailabilitySlot, Proposal
+from .models import Appointment, AvailabilitySlot, BlockedDay, Proposal
 from .services import update_expired_appointments
 
 
@@ -81,20 +81,18 @@ class WorkflowTests(APITestCase):
         self.assertFalse(a.slot.is_active)
         self.assertEqual(Appointment.objects.get(status='scheduled').slot.venue,'Room 1')
 
-    def test_series_blocking_conflicts_and_room_privacy(self):
+    def test_series_ignores_legacy_blocks_and_preserves_room_privacy(self):
         values = dict(self.w,end_time='10:00',duration=30,until=str(self.day+timedelta(days=7)),venue='Private')
         self.post(self.s,'hours',403,**values)
         self.assertEqual(self.post(self.l,'hours',201,**values)['count'],4)
         self.post(self.l,'hours',400,**values)
-        self.post(self.l,'hours',action='block',date=str(self.day))
-        slot = AvailabilitySlot.objects.first()
-        self.post(self.s,'appointments',400,slot=slot.pk,purpose=self.topic)
+        BlockedDay.objects.create(lecturer=self.l, date=self.day)
+        self.client.force_authenticate(self.s)
         rows = self.client.get('/api/scheduling/slots/').data
-        self.assertEqual(len(rows),2)
-        self.assertNotIn('venue',rows[0])
-        self.post(self.l,'hours',action='unblock',date=str(self.day))
-        self.post(self.s,'appointments',201,slot=slot.pk,purpose=self.topic)
-        self.post(self.l,'hours',400,action='block',date=str(self.day))
+        self.assertEqual(len(rows), 4)
+        self.assertNotIn('venue', rows[0])
+        slot = AvailabilitySlot.objects.filter(date=self.day).first()
+        self.post(self.s, 'appointments', 201, slot=slot.pk, purpose=self.topic)
 
     def test_lecturer_cancellation_retires_slot(self):
         a = self.book()
@@ -180,14 +178,14 @@ class WorkflowTests(APITestCase):
             self.post(self.s, 'requests', 400, purpose=self.topic, options=[values])
         self.post(self.l, 'slots', 201, **dict(self.w,start_time='16:30',end_time='17:30'))
 
-    def test_weekdays_skip_blocks_and_preserve_existing(self):
-        self.post(self.l, 'hours', action='block', date=str(self.day+timedelta(days=1)))
+    def test_weekdays_ignore_legacy_blocks_and_preserve_existing(self):
+        BlockedDay.objects.create(lecturer=self.l, date=self.day + timedelta(days=1))
         self.post(self.l, 'slots', 201, **self.w)
         values = dict(self.w, start_time='08:00', end_time='17:30', duration=30,
                       until=str(self.day+timedelta(days=6)), repeat='weekdays', venue='Lab')
         result = self.post(self.l, 'hours', 201, **values)
-        self.assertEqual(result, {'count':75, 'skipped':1})
-        self.assertEqual(AvailabilitySlot.objects.count(), 76)
+        self.assertEqual(result, {'count':94, 'skipped':1})
+        self.assertEqual(AvailabilitySlot.objects.count(), 95)
         self.post(self.l, 'hours', 400, **values)
         self.post(self.l, 'hours', 400, **dict(values, duration=15))
 
@@ -216,18 +214,18 @@ class WorkflowTests(APITestCase):
         values = dict(self.w, start_time='09:00', end_time='14:00', weekdays=[0, 2, 4],
                       duration=60, lunch_start='12:00', lunch_end='13:00',
                       until=str(self.day + timedelta(days=6)), venue='Office')
-        self.post(self.l, 'hours', action='block', date=str(self.day+timedelta(days=2)))
+        BlockedDay.objects.create(lecturer=self.l, date=self.day + timedelta(days=2))
         preview = self.post(self.l, 'hours', action='preview', **values)
-        self.assertEqual(preview['count'], 8)
-        self.assertEqual(preview['lunch'], 2)
-        self.assertEqual(len(preview['blocked']), 1)
+        self.assertEqual(preview['count'], 12)
+        self.assertEqual(preview['lunch'], 3)
+        self.assertEqual(preview['blocked'], [])
         self.assertFalse(AvailabilitySlot.objects.exists())
         self.post(self.l, 'slots', 201, **self.w)
         self.post(self.l, 'hours', 400, action='publish', plan=preview['plan'], **values)
         self.assertEqual(AvailabilitySlot.objects.count(), 1)
         updated = self.post(self.l, 'hours', action='preview', **values)
         self.post(self.l, 'hours', 201, action='publish', plan=updated['plan'], **values)
-        self.assertEqual(AvailabilitySlot.objects.count(), 8)
+        self.assertEqual(AvailabilitySlot.objects.count(), 12)
         self.assertFalse(AvailabilitySlot.objects.filter(start_time='12:00').exists())
         self.post(self.l, 'hours', 400, action='preview', **dict(values, weekdays=[5]))
         self.post(self.l, 'hours', 400, action='preview', **dict(values, lunch_end='11:00'))
@@ -295,7 +293,15 @@ class WorkflowTests(APITestCase):
         schedule[1]['end_time'] = '18:00'
         self.post(self.l, 'hours', 400, action='preview', **values)
 
-    def test_block_explains_pending(self):
-        self.book(accepted=False)
-        error = self.post(self.l, 'hours', 400, action='block', date=str(self.day))
-        self.assertIn('1 pending', str(error))
+    def test_retired_date_actions_leave_legacy_rows_unchanged(self):
+        legacy = BlockedDay.objects.create(lecturer=self.l, date=self.day)
+        self.post(self.l, 'hours', 400, action='unblock', date=str(self.day))
+        self.post(self.l, 'hours', 400, action='block', date=str(self.day + timedelta(days=1)))
+        self.post(self.l, 'slots', 201, **self.w)
+        self.client.force_authenticate(self.s)
+        self.assertEqual(self.client.get('/api/scheduling/requests/').data['blocked'], [])
+        self.assertEqual(list(BlockedDay.objects.all()), [legacy])
+
+    def test_legacy_block_does_not_prevent_proposals(self):
+        BlockedDay.objects.create(lecturer=self.l, date=self.day)
+        self.propose()

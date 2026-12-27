@@ -8,7 +8,7 @@ from django.db import transaction, IntegrityError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError, PermissionDenied
 
-from .models import AvailabilitySlot, Appointment, BlockedDay, Proposal, validate_working_hours
+from .models import AvailabilitySlot, Appointment, Proposal, validate_working_hours
 
 
 # ==========================================
@@ -64,8 +64,6 @@ def check_slot_overlap(
     end_time,
     exclude_id=None
 ):
-    if BlockedDay.objects.filter(lecturer=lecturer, date=date).exists():
-        raise ValidationError("This date is blocked.")
     slots = AvailabilitySlot.objects.filter(
         lecturer=lecturer,
         date=date,
@@ -311,8 +309,6 @@ def book_appointment(student, slot_id, purpose, *, negotiated=False, notify=True
         raise ValidationError("This is a private appointment.")
     if student.assigned_advisor_id != slot.lecturer_id:
         raise PermissionDenied("Your advisor assignment has changed.")
-    if BlockedDay.objects.filter(lecturer=slot.lecturer, date=slot.date).exists():
-        raise ValidationError("This date is blocked.")
     active = Appointment.objects.filter(student=student, status='scheduled')
     if active.filter(
         slot__date=slot.date,
