@@ -22,3 +22,19 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment variables
+.env
+.env.local
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Local SQLite database
+db.sqlite3
+
+# Frontend
+node_modules/
+dist/

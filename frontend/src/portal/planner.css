@@ -1,0 +1,214 @@
+.campus .day-plan {
+  margin-top: 16px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.campus .plan-row {
+  display: grid;
+  grid-template-columns: 55px 1fr;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.campus .plan-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.campus .plan-row a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.campus .plan-state {
+  background: #f1f1f5;
+  color: #545064;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 9px;
+}
+.campus .plan-state.Confirmed {
+  color: #49266b;
+  background: #ede3fc;
+}
+.campus .plan-state.Pending {
+  color: #854000;
+  background: #fff0ce;
+}
+.campus .plan-state.Available {
+  color: #12614d;
+  background: #d8f7ea;
+}
+.campus .day-options,
+.campus .week-days {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.campus .day-options {
+  grid-template-columns: repeat(5, 1fr);
+}
+.campus .day-options button,
+.campus .week-days button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 3px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+}
+.campus .week-days button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 14px;
+}
+.campus .day-options [aria-pressed='true'],
+.campus .week-days [aria-pressed='true'] {
+  background: #49225f;
+  color: white;
+  border-color: #49225f;
+}
+.campus .week-days small {
+  font-size: 13px;
+  color: inherit;
+}
+.campus .batch-review {
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 12px;
+  border-left: 4px solid #ffab43;
+}
+.campus .batch-list {
+  max-height: 245px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.campus .batch-list details,
+.campus .day-plan details {
+  width: 100%;
+  padding: 7px 0;
+}
+.campus .batch-list summary,
+.campus .day-plan summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.campus .day-plan details .flex {
+  padding: 10px 0;
+}
+.campus .decision,
+.campus .plan-row p {
+  width: 100%;
+  min-width: 0;
+}
+.campus .approval-row {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.campus .decision textarea {
+  width: 100%;
+  min-height: 85px;
+}
+.campus .workflow .form-body {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.campus .plan-row {
+  padding: 15px 0;
+}
+.campus .plan-row time {
+  font-size: 13px;
+  line-height: 1.8;
+}
+.campus .plan-row .plan-state {
+  font-size: 13px;
+}
+.campus .decision .btn {
+  white-space: normal;
+}
+
+.campus .plan-state.Booking { background: #eeeaf5; color: #564968; }
+.campus .day-range { padding-block: .75rem; border-bottom: 1px solid #ded6e7; }
+.campus .day-range strong { min-width: 6rem; }
+
+.campus .availability-plan .activity-dots,
+.campus .availability-plan .week-counts {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.campus .availability-plan .activity-dots {
+  position: absolute;
+  bottom: 3px;
+  gap: 2px;
+}
+.campus .availability-plan .activity-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #756e82;
+}
+.campus .availability-plan .activity-dot.Available { background: #078264; }
+.campus .availability-plan .activity-dot.Confirmed { background: #7434aa; }
+.campus .availability-plan .activity-dot.Pending { background: #c35c00; }
+.campus .availability-plan .mm-calendar-day .activity-dot {
+  width: 5px;
+  height: 5px;
+}
+.campus .availability-plan .selected .activity-dot {
+  box-shadow: 0 0 0 1px white;
+}
+.campus .availability-plan .past-day:not(.selected) > span:first-child {
+  opacity: .76;
+}
+.campus .availability-plan .mm-calendar-legend {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.campus .availability-plan .approval-empty {
+  font-size: .9rem;
+  padding-inline: 6px;
+}
+.campus .tabs .appointment-refresh {
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.campus .appointment-list .item > svg {
+  flex-shrink: 0;
+}
+.campus :is(.availability-plan, .single-slot, .appointment-list) :focus-visible,
+.campus .appointment-refresh:focus-visible {
+  outline: 2px solid var(--p);
+  outline-offset: 3px;
+}
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Available { background: #51d9ac; }
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Confirmed { background: #c491f4; }
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Pending { background: #ffb663; }
+:root[data-theme='dark'] .campus .availability-plan .activity-dot.Booking { background: #bbc0cd; }
+@media (max-width: 540px) {
+  .campus .appointment-list a.item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .campus .appointment-list a.item > .pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .campus .appointment-list a.item > svg {
+    grid-area: 1 / 3;
+  }
+}

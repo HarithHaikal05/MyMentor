@@ -10,23 +10,86 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+from dotenv import load_dotenv
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
+
+
+def _env_list(name, default):
+    return [item.strip() for item in os.getenv(name, default).split(',') if item.strip()]
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-aa@#o90ccy4ji*n(*2ze_!_ntb(bpqea##+zj@akhtx9ge#xzt'
+SECRET_KEY = os.getenv(
+    'SECRET_KEY',
+    'django-insecure-aa@#o90ccy4ji*n(*2ze_!_ntb(bpqea##+zj@akhtx9ge#xzt',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'True').strip().lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
+CSRF_TRUSTED_ORIGINS = _env_list(
+    'CSRF_TRUSTED_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173',
+)
+
+# Frontend URL used to build links inside verification and reset emails.
+FRONTEND_BASE_URL = os.getenv(
+    'FRONTEND_BASE_URL',
+    'http://localhost:5173',
+).rstrip('/')
+
+# Self-service sign-up is limited to student accounts on these email domains.
+SIGNUP_EMAIL_DOMAINS = [
+    domain.strip().lower()
+    for domain in os.getenv(
+        'SIGNUP_EMAIL_DOMAINS',
+        'usm.my,student.usm.my',
+    ).split(',')
+    if domain.strip()
+]
+
+EMAIL_VERIFICATION_MAX_AGE = int(
+    os.getenv('EMAIL_VERIFICATION_MAX_AGE', '86400')
+)
+PASSWORD_RESET_MAX_AGE = int(
+    os.getenv('PASSWORD_RESET_MAX_AGE', '3600')
+)
+
+# Sliding inactivity session timeout (default: 10 minutes = 600 seconds)
+SESSION_COOKIE_AGE = int(os.getenv('SESSION_COOKIE_AGE', '600'))
+SESSION_SAVE_EVERY_REQUEST = True
+
+# Lightweight cache-based throttling. Fine for a single-process demo;
+# use a shared cache (for example Redis) when deploying more than one worker.
+LOGIN_THROTTLE_LIMIT = int(os.getenv('LOGIN_THROTTLE_LIMIT', '5'))
+LOGIN_THROTTLE_WINDOW = int(os.getenv('LOGIN_THROTTLE_WINDOW', '900'))
+SIGNUP_THROTTLE_LIMIT = int(os.getenv('SIGNUP_THROTTLE_LIMIT', '10'))
+SIGNUP_THROTTLE_WINDOW = int(os.getenv('SIGNUP_THROTTLE_WINDOW', '3600'))
+RESEND_VERIFICATION_COOLDOWN = int(
+    os.getenv('RESEND_VERIFICATION_COOLDOWN', '60')
+)
+PASSWORD_RESET_THROTTLE_LIMIT = int(
+    os.getenv('PASSWORD_RESET_THROTTLE_LIMIT', '5')
+)
+PASSWORD_RESET_THROTTLE_WINDOW = int(
+    os.getenv('PASSWORD_RESET_THROTTLE_WINDOW', '3600')
+)
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'mymentor-throttle',
+    }
+}
 
 # Application definition
 
@@ -37,14 +100,27 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+
+    # Third-party applications
+    'corsheaders',
+    'rest_framework',
+
+    # MyMentor applications
+    'accounts',
+    'scheduling',
+    'consultation',
+    'sentiment',
+    'notifications',
 ]
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'accounts.middleware.TabTokenAuthMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -72,10 +148,17 @@ WSGI_APPLICATION = 'mymentor.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+_db_sslmode = os.getenv('DB_SSLMODE', '').strip()
+
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.getenv('DB_NAME', 'mymentor_db'),
+        'USER': os.getenv('DB_USER', 'postgres'),
+        'PASSWORD': os.getenv('DB_PASSWORD', ''),
+        'HOST': os.getenv('DB_HOST', 'localhost'),
+        'PORT': os.getenv('DB_PORT', '5432'),
+        'OPTIONS': {'sslmode': _db_sslmode} if _db_sslmode else {},
     }
 }
 
@@ -104,7 +187,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Kuala_Lumpur'
 
 USE_I18N = True
 
@@ -120,8 +203,44 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+_email_host = os.getenv('EMAIL_HOST', '').strip()
+_email_backend = os.getenv(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if _email_host
+    else 'django.core.mail.backends.console.EmailBackend',
+).strip()
+_default_mailer = {'BACKEND': _email_backend}
+if _email_backend == 'django.core.mail.backends.smtp.EmailBackend' and _email_host:
+    _default_mailer['OPTIONS'] = {
+        'host': _email_host,
+        'port': int(os.getenv('EMAIL_PORT', '587')),
+        'username': os.getenv('EMAIL_HOST_USER', ''),
+        'password': os.getenv('EMAIL_HOST_PASSWORD', ''),
+        'use_tls': os.getenv('EMAIL_USE_TLS', 'true').strip().lower() in ('1', 'true', 'yes'),
+    }
+
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
+    'default': _default_mailer,
+}
+
+DEFAULT_FROM_EMAIL = os.getenv(
+    'DEFAULT_FROM_EMAIL',
+    'MyMentor <noreply@mymentor.usm.my>',
+)
+
+CORS_ALLOWED_ORIGINS = _env_list(
+    'CORS_ALLOWED_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000',
+)
+CORS_ALLOW_CREDENTIALS = True
+
+AUTH_USER_MODEL = 'accounts.User'
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'accounts.authentication.TabTokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'EXCEPTION_HANDLER': 'mymentor.exceptions.api_exception_handler',
 }

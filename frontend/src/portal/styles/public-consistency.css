@@ -1,0 +1,56 @@
+/* --------------------------------------------------------------------------
+   6. PRE-LOGIN CONSISTENCY (AUTH SCREENS — ALWAYS LIGHT MODE)
+   -------------------------------------------------------------------------- */
+
+.mm-auth-page .mm-button {
+  border-radius: 999px;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.mm-auth-page {
+  color-scheme: light;
+  --mm-primary: #4c1d73;
+  --mm-heading: #1a1026;
+  --mm-muted: #4a3f5e;
+}
+
+.mm-auth-page .mm-auth-main {
+  background-color: #f3effb;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 88% 8%, rgba(139, 92, 246, 0.14), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 12% 92%, rgba(251, 191, 36, 0.14), transparent 60%);
+}
+
+.mm-auth-page .mm-button {
+  background: #4c1d73;
+  border-color: #4c1d73;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.mm-auth-page .mm-button:not(:disabled):hover {
+  background: #371357;
+  border-color: #371357;
+  transform: translateY(-1px);
+}
+
+.mm-auth-page .mm-button:not(:disabled):active,
+.public-site a.cta:active {
+  transform: scale(0.97);
+}
+
+.mm-auth-page .mm-button-secondary {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(76, 29, 115, 0.26);
+  color: #3b155e;
+  box-shadow: none;
+}
+
+.mm-auth-page .mm-button-secondary:not(:disabled):hover {
+  background: #efe7fa;
+  color: #260d3d;
+}
+
+.mm-auth-page .mm-password-toggle {
+  border-radius: 999px;
+}
