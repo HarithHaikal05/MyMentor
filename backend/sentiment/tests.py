@@ -34,6 +34,28 @@ class SentimentPreprocessingUnitTests(TestCase):
         self.assertTrue(result['is_at_risk'])
         self.assertLess(result['score'], -0.05)
 
+    def test_academic_distress_idioms_and_manglish_flagged_concerning(self):
+        cases = [
+            'I am not coping well with the workload this semester and I feel like giving up.',
+            'Honestly I x okay. Too many assignments and I cant sleep properly.',
+            'Feeling overwhelmed and burnt out, I think I want to drop out.',
+        ]
+        for text in cases:
+            with self.subTest(text=text):
+                result = analyze_sentiment(text)
+                self.assertEqual(result['label'], 'Concerning')
+                self.assertTrue(result['is_at_risk'])
+                self.assertLess(result['score'], -0.05)
+
+    def test_nothing_and_not_bad_handled_without_lemmatizer_corruption(self):
+        brief = preprocess_text('Session ok. Nothing much to share.')
+        self.assertIn('nothing', brief['lemmatized_tokens'])
+
+        mild_pos = analyze_sentiment('Not bad, but I wish we had more time to talk about internship.')
+        self.assertEqual(mild_pos['label'], 'Positive')
+        self.assertFalse(mild_pos['is_at_risk'])
+        self.assertGreater(mild_pos['score'], 0.05)
+
 
 class SentimentAnalysisApiTests(APITestCase):
     def setUp(self):

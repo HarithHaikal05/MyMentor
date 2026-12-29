@@ -4,7 +4,42 @@ from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
 
 _analyzer = SentimentIntensityAnalyzer()
+
+# Domain-specific academic stress lexicon merged once at startup so VADER
+# recognizes university advising distress signals alongside general English.
+ACADEMIC_LEXICON = {
+    'burnout': -2.6,
+    'dropout': -2.8,
+    'giving_up': -2.7,
+    'insomnia': -2.0,
+    'overwhelm': -2.2,
+    'overwhelmed': -2.2,
+    'behind': -1.2,
+    'struggle': -1.8,
+    'struggling': -1.8,
+    'cope': 0.9,
+    'coping': 0.9,
+    'not_bad': 1.5,
+}
+_analyzer.lexicon.update(ACADEMIC_LEXICON)
 _LEXICON = _analyzer.lexicon
+
+# Normalize common informal contractions, academic distress idioms, and
+# Malaysian student (Manglish) short forms before tokenization.
+_NORMALIZATION_RULES = [
+    (re.compile(r"\bcant\b", re.IGNORECASE), "can't"),
+    (re.compile(r"\bdont\b", re.IGNORECASE), "don't"),
+    (re.compile(r"\bwont\b", re.IGNORECASE), "won't"),
+    (re.compile(r"\bx\s+(okay|ok|boleh|tahu|faham|larat|coping|cope)\b", re.IGNORECASE), r"not \1"),
+    (re.compile(r"\bsgt\b", re.IGNORECASE), "very"),
+    (re.compile(r"\btak\s+tahu\b", re.IGNORECASE), "confused"),
+    (re.compile(r"\btak\s+boleh\b", re.IGNORECASE), "cannot"),
+    (re.compile(r"\bnot\s+bad\b", re.IGNORECASE), "not_bad"),
+    (re.compile(r"\b(can't|cannot)\s+sleep\b", re.IGNORECASE), "insomnia"),
+    (re.compile(r"\b(giving|give)\s+up\b", re.IGNORECASE), "giving_up"),
+    (re.compile(r"\b(burnt|burned|burn)\s+out\b", re.IGNORECASE), "burnout"),
+    (re.compile(r"\b(drop|dropping)\s+out\b", re.IGNORECASE), "dropout"),
+]
 
 # Standard English stop-words with VADER-critical negations, boosters, and contrast
 # words explicitly excluded so polarity and emphasis rules remain accurate.
@@ -45,6 +80,8 @@ STOP_WORDS = frozenset({
 }) - VADER_PROTECTED_WORDS
 
 IRREGULAR_LEMMAS = {
+    'coping': 'cope',
+    'coped': 'cope',
     'better': 'good',
     'best': 'good',
     'worse': 'bad',
@@ -134,13 +171,21 @@ IRREGULAR_LEMMAS = {
     'results': 'result',
 }
 
-_TOKEN_PATTERN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+_TOKEN_PATTERN = re.compile(r"[A-Za-z]+(?:['_-][A-Za-z]+)*")
 _DOUBLE_CONSONANT_END = re.compile(r"([bcdfghjklmnpqrstvwxz])\1$")
 
 
+def normalize_text(text):
+    """Normalize informal contractions, Manglish negations, and academic idioms."""
+    cleaned = (text or '').strip()
+    for pattern, replacement in _NORMALIZATION_RULES:
+        cleaned = pattern.sub(replacement, cleaned)
+    return cleaned
+
+
 def tokenize_text(text):
-    """Split raw feedback into word tokens (preserving contractions)."""
-    return _TOKEN_PATTERN.findall(text or '')
+    """Split raw feedback into word tokens (preserving contractions and idioms)."""
+    return _TOKEN_PATTERN.findall(normalize_text(text))
 
 
 def remove_stopwords(tokens):
@@ -151,7 +196,7 @@ def remove_stopwords(tokens):
 def lemmatize_token(token):
     """Convert an English token into its base lemma form."""
     lower = token.lower()
-    if len(lower) <= 3 or "'" in lower:
+    if len(lower) <= 3 or "'" in lower or "_" in lower or lower in VADER_PROTECTED_WORDS:
         return lower
 
     if lower in IRREGULAR_LEMMAS:
