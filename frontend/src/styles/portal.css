@@ -61,7 +61,7 @@ body .mm-session-bar {
   padding: 3px 6px;
   font-size: 12px;
 }
-.mm-session-actions .mm-text-button:hover { text-decoration: underline; }
+.mm-session-actions .mm-text-button:hover { text-decoration: none; opacity: 0.82; }
 .portal {
   --mm-background: #f6f6fa;
   --mm-border: #e4e2eb;
@@ -91,7 +91,6 @@ body .mm-session-bar {
   background: transparent;
   border: none;
   border-bottom: 3px solid transparent;
-  border-radius: 0;
   color: #645a70;
   padding: 15px 2px;
   flex: none;

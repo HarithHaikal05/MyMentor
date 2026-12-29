@@ -2416,7 +2416,7 @@
 }
 
 .campus.unified-topbar .bell-footer-view-all:hover {
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 @media (max-width: 1024px) {

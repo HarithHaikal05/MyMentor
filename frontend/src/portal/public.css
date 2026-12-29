@@ -246,7 +246,7 @@
 }
 
 .pub-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .pub-btn-primary {
@@ -558,11 +558,11 @@
 }
 
 .pub-portal-card.is-student {
-  border-top: 4px solid #592581;
+  border-color: rgba(89, 37, 129, 0.32);
 }
 
 .pub-portal-card.is-lecturer {
-  border-top: 4px solid #f59e0b;
+  border-color: rgba(245, 158, 11, 0.45);
 }
 
 .pub-portal-top {

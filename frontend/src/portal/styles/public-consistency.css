@@ -2,9 +2,22 @@
    6. PRE-LOGIN CONSISTENCY (AUTH SCREENS — ALWAYS LIGHT MODE)
    -------------------------------------------------------------------------- */
 
+.mm-auth-page .mm-auth-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+
+.mm-auth-page .mm-auth-topbar .mm-auth-brand {
+  margin-bottom: 0;
+}
+
 .mm-auth-page .mm-button {
   border-radius: 999px;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, box-shadow 180ms ease;
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .mm-auth-page {
@@ -32,11 +45,28 @@
   background: #371357;
   border-color: #371357;
   transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.mm-auth-page .mm-button-gold {
+  background: linear-gradient(135deg, #f59e0b 0%, #ffbe55 100%);
+  border-color: rgba(255, 224, 166, 0.65);
+  color: #260e00;
+  box-shadow: 0 10px 24px rgba(180, 83, 9, 0.28);
+}
+
+.mm-auth-page .mm-button-gold:not(:disabled):hover {
+  background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+  border-color: rgba(255, 224, 166, 0.75);
+  color: #1c0900;
+  box-shadow: 0 14px 30px rgba(180, 83, 9, 0.36);
+  transform: translateY(-1px);
+  text-decoration: none;
 }
 
 .mm-auth-page .mm-button:not(:disabled):active,
 .public-site a.cta:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .mm-auth-page .mm-button-secondary {
@@ -49,8 +79,18 @@
 .mm-auth-page .mm-button-secondary:not(:disabled):hover {
   background: #efe7fa;
   color: #260d3d;
+  text-decoration: none;
 }
 
 .mm-auth-page .mm-password-toggle {
   border-radius: 999px;
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, border-color 180ms ease, color 160ms ease;
+}
+
+.mm-auth-page .mm-password-toggle:hover {
+  text-decoration: none;
+}
+
+.mm-auth-page .mm-password-toggle:not(:disabled):active {
+  transform: translateY(-50%) scale(0.98);
 }

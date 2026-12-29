@@ -244,7 +244,7 @@ export default function PublicSite({ path }) {
           </div>
 
           <div className="pub-header-actions">
-            <a className="pub-btn pub-btn-ghost pub-btn-sm" href="#lecturer-login">
+            <a className="pub-btn pub-btn-gold pub-btn-sm" href="#lecturer-login">
               Lecturer sign in
             </a>
             <a className="pub-btn pub-btn-ghost pub-btn-sm" href="#login">

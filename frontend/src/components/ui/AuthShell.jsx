@@ -63,11 +63,19 @@ export default function AuthShell({
 
         <main className="mm-auth-main">
           <div className="mm-auth-card">
-            <a className="mm-auth-brand" href="#/" aria-label="MyMentor home">
-              <img src={logo} alt="MyMentor" />
-            </a>
+            {switchRole ? (
+              <div className="mm-auth-topbar">
+                <a className="mm-auth-brand" href="#/" aria-label="MyMentor home">
+                  <img src={logo} alt="MyMentor" />
+                </a>
+                {switchRole}
+              </div>
+            ) : (
+              <a className="mm-auth-brand" href="#/" aria-label="MyMentor home">
+                <img src={logo} alt="MyMentor" />
+              </a>
+            )}
 
-            {switchRole}
             {(title || subtitle) && (
               <header className="mm-auth-heading">
                 {title && <h1>{title}</h1>}

@@ -313,7 +313,8 @@
 
 .m4-link-btn:hover {
   color: #3f1b60;
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 0.82;
 }
 
 .m4-btn {

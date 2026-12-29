@@ -60,7 +60,14 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
       title={lecturer ? 'Lecturer sign in' : 'Student sign in'}
       subtitle="Sign in to manage your academic consultations."
       switchRole={
-        <a className="pub-btn pub-btn-ghost pub-btn-sm" href={lecturer ? '#login' : '#lecturer-login'}>
+        <a
+          className={
+            lecturer
+              ? 'pub-btn pub-btn-ghost pub-btn-sm'
+              : 'pub-btn pub-btn-gold pub-btn-sm'
+          }
+          href={lecturer ? '#login' : '#lecturer-login'}
+        >
           {lecturer ? 'Student' : 'Lecturer'} sign in
         </a>
       }
@@ -166,7 +173,11 @@ export default function SchedulingLogin({ onLogin, lecturer, notice = '' }) {
             Forgot your password?
           </a>
         </p>
-        <button type="submit" className="mm-button mm-auth-submit" disabled={loading}>
+        <button
+          type="submit"
+          className={'mm-button mm-auth-submit' + (lecturer ? ' mm-button-gold' : '')}
+          disabled={loading}
+        >
           {loading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>

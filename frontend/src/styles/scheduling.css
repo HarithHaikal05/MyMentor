@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+/* Typography inherits Manrope bundled by the portal */
 
 .mm-scheduling {
   --mm-primary: #5b2b87;
@@ -11,7 +11,7 @@
   --mm-text: #21172d;
   --mm-muted: #5c5268;
 
-  font-family: "Inter", sans-serif;
+  font-family: "Manrope", system-ui, sans-serif;
   color: var(--mm-text);
   background: var(--mm-background);
   min-height: 100vh;
@@ -647,7 +647,8 @@ a.mm-text-button {
 
 button.mm-text-button:hover,
 a.mm-text-button:hover {
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 0.82;
 }
 
 button.mm-text-danger {
@@ -1031,7 +1032,8 @@ button.mm-text-danger {
 }
 
 .mm-session-bar button:hover {
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 0.82;
 }
 
 /* Navigation */
@@ -2860,7 +2862,7 @@ a.mm-text-button {
 .mm-feedback-content p { margin: 0; color: inherit; }
 .mm-feedback-dismiss { display: grid; place-items: center; min-width: 32px; min-height: 32px; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
 .mm-empty-icon { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #f1e8fa; color: #592881; font-size: 28px; }
-.mm-loading-state { font-family: Inter, Arial, sans-serif; }
+.mm-loading-state { font-family: "Manrope", system-ui, sans-serif; }
 @media (prefers-reduced-motion: reduce) {
   .mm-scheduling *, .mm-scheduling *::before, .mm-scheduling *::after, .mm-login-page *, .mm-session-bar *, .mm-loading-state * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
@@ -3235,6 +3237,7 @@ a.mm-text-button {
 
 .mm-password-toggle:hover {
   background: #f1e8fa;
+  text-decoration: none;
 }
 
 .mm-caps-hint {

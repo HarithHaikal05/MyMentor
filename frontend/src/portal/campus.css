@@ -601,10 +601,11 @@
     cursor: default;
     opacity: 0.65;
   }
-  a:hover,
+  a:hover {
+    text-decoration: none;
+  }
   button:not(:disabled):hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    text-decoration: none;
   }
   .btn:hover,
   .symbol:hover {
@@ -1479,7 +1480,8 @@
   cursor: pointer;
 }
 .campus .inbox-toast-link:hover {
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 0.82;
 }
 .campus .inbox-toast {
   position: fixed;
@@ -1529,7 +1531,8 @@
   text-decoration: none;
 }
 .campus .inbox-toast-body a:hover {
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 0.82;
 }
 .campus .inbox-toast-close {
   flex-shrink: 0;
