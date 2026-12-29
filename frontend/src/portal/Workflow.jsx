@@ -889,18 +889,20 @@ export function LiveSession({ session, lecturer, finish, requests }) {
             </>
           ))}
         {live && verified && lecturer && <Form submit={act('end')} label="End consultation" />}
-        {latest.status === 'incomplete' && !session.record && (
-          <a
-            className="action"
-            href={'#' + (lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + id}
-            onClick={(e) => {
-              e.preventDefault();
-              finish('record?id=' + id, 'Session ended.');
-            }}
-          >
-            Open consultation record
-          </a>
-        )}
+        {latest.status === 'incomplete' &&
+          latest.attendance_status !== 'not_attended' &&
+          !session.record && (
+            <a
+              className="action"
+              href={'#' + (lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + id}
+              onClick={(e) => {
+                e.preventDefault();
+                finish((lecturer ? 'lecturer-summary' : 'student-reflection') + '?id=' + id);
+              }}
+            >
+              {lecturer ? 'Write summary' : 'Write reflection'}
+            </a>
+          )}
         {latest.student_report && <p>Student report · {latest.student_report}</p>}
         {latest.lecturer_report && <p>Lecturer report · {latest.lecturer_report}</p>}
         {past && !verified && !report && ['scheduled', 'ended'].includes(latest.status) && (

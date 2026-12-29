@@ -125,7 +125,7 @@ export default function Portal({ user, path, params, hash, error, handleLogout, 
     setVersion((v) => v + 1);
   }
   function finish(route, message) {
-    setNotice({ route, message });
+    setNotice(message ? { route, message } : null);
     setData(null);
     refresh();
     window.location.hash = route;
